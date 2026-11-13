@@ -5,7 +5,7 @@
 $root = (Resolve-Path "$PSScriptRoot\..").Path
 python -m PyInstaller "$root\main.py" --name SteppeShield-HARMONY --noconfirm --clean --onedir --windowed `
     --paths "$root\src" --collect-submodules harmony `
-    --exclude-module openai --exclude-module keyring --exclude-module pydantic `
+    --hidden-import keyring.backends.Windows --copy-metadata keyring --hidden-import openai `
     --add-data "$root\data\pilot_v1;data\pilot_v1" --add-data "$root\data\knowledge;data\knowledge" `
     --add-data "$root\src\harmony\prompts;harmony\prompts" `
     --distpath "$root\build\dist" --workpath "$root\build\work" --specpath "$root\build"

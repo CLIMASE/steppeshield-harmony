@@ -49,6 +49,11 @@ pwsh scriptsuild.ps1          # -> build\dist\SteppeShield-HARMONY\SteppeShield
 pwsh scripts\smoke_exe.ps1      # runs the exe in --smoke mode from a copy outside the repo
 ```
 
+Analyst tab: type a question (or select a calendar row and press Ctrl+I). A rule card from the DB appears at once;
+the GPT-6.1 Sol answer replaces it after the validator passes it (links in "Основание" select calendar rows). An answer
+for a filter that changed meanwhile is marked as stale. Without a key or network the card stays, with the reason.
+Headless check of the packaged AI: `SteppeShield-HARMONY.exe --ask "question" --out r.json` (exit 0 AI, 2 card, 3 error).
+
 The CI `package` job builds the exe on a clean windows-latest VM, runs it with outbound network blocked and uploads it as an artifact. An unsigned exe can be blocked by Windows App Control / SmartScreen until code signing (T10).
 
 Expected oracle result: 31 hashes, 152 rows, 3395 detections, 98 empty rows, 7 acceptance checks, 0 failures.

@@ -70,7 +70,7 @@ def rule_card(conn, fs, reason):
     present = [r for r in rows if r["positive_count"] is not None]
     lines = [f"{r['row_id']}: {r['positive_count']} обнаружений, {r['positive_cells']} ячеек" for r in present[:5]]
     empty = len(rows) - len(present)
-    text = "Карточка по правилам (ИИ недоступен). "
+    text = "Карточка по правилам. "
     if not rows:
         text += ("В выбранном фильтре нет строк календаря: эта платформа или комбинация не входит в окно пилота. "
                  "Записей нет, наблюдаемость неизвестна.")

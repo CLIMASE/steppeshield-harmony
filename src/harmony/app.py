@@ -9,18 +9,21 @@ when there is no key or network.
 """
 import json
 import math
+import queue
+import threading
 from html import escape as esc
+from urllib.parse import unquote
 import sys
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QKeySequence, QPainter, QPen, QPolygonF, QShortcut
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QGraphicsEllipseItem,
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
-                               QGraphicsSimpleTextItem, QGraphicsView, QLabel, QMainWindow, QTableWidget,
-                               QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget, QHeaderView,
-                               QMessageBox)
+                               QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
+                               QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
+                               QVBoxLayout, QWidget, QHeaderView, QMessageBox)
 
 from . import analyst, db, ingest, tools
 from .filters import FilterState
@@ -232,10 +235,60 @@ class Calendar(QTableWidget):
             self.row_selected.emit(self.rows[sel[0].row()])
 
 
+def run_ask(db_path, provider_factory, question, fs, results):
+    """One ExplainService answer off the UI thread, with its own SQLite connection (WAL, same file).
+
+    The result goes into a queue that the window polls; no Qt object crosses threads."""
+    conn, res = None, None
+    try:
+        conn = db.connect(db_path)
+        res = analyst.ExplainService(conn, provider_factory()).answer(question, fs)
+    except Exception as e:              # never leave the panel waiting
+        reason = f"сбой аналитика: {type(e).__name__}"
+        try:
+            res = analyst.rule_card(conn, fs, reason) if conn else None
+            with conn:
+                conn.execute("INSERT INTO ai_log(ts_utc, filter_digest, question, answer_json, mode, validator_result) "
+                             "VALUES(strftime('%Y-%m-%dT%H:%M:%SZ','now'), ?, ?, NULL, 'card', ?)",
+                             (fs.digest(), question, json.dumps({"reason": reason}, ensure_ascii=False)))
+        except Exception:
+            pass
+        if res is None:                 # no DB at all: a minimal card that needs nothing
+            res = analyst.AiAnswer("card", {"text": "Аналитик сейчас недоступен. Данные смотрите в календаре.",
+                                            "evidence": [], "limitations": [], "filter_snapshot": fs.digest()},
+                                   fs.digest(), reason=reason)
+    finally:
+        if conn is not None:
+            conn.close()
+        results.put((res, question))
+
+
+def default_provider():
+    from .ai_provider import OpenAIProvider
+    return OpenAIProvider()
+
+
+def ai_status():
+    """Status-bar text without touching the network: is there a key at all?"""
+    try:
+        from .ai_provider import get_key
+        return "ИИ: ключ найден (GPT-6.1 Sol)" if get_key() else "ИИ: нет ключа — карточки по правилам"
+    except Exception:
+        return "ИИ: недоступен — карточки по правилам"
+
+
 class MainWindow(QMainWindow):
-    def __init__(self, conn):
+    def __init__(self, conn, db_path=None, provider_factory=None):
         super().__init__()
         self.conn = conn
+        self.db_path = db_path            # None / ":memory:" -> the analyst runs offline cards only
+        self.provider_factory = provider_factory or default_provider
+        self.pending = 0
+        self.ai_results = queue.Queue()
+        self.ai_timer = QTimer(self)
+        self.ai_timer.setInterval(100)
+        self.ai_timer.timeout.connect(self._poll_answers)
+        self.ai_timer.start()
         self.setWindowTitle("SteppeShield HARMONY")
         first = next(iter(WINDOWS.values()))
         self.bus = FilterBus(FilterState(*first, region_ids=frozenset({"east"})))
@@ -245,9 +298,24 @@ class MainWindow(QMainWindow):
         self.inspector = QTextBrowser()
         self.inspector.setOpenLinks(False)
         self.analyst_view = QTextBrowser()
-        tabs = QTabWidget()
+        self.analyst_view.setOpenLinks(False)
+        self.analyst_view.anchorClicked.connect(self._evidence_clicked)
+        self.question = QLineEdit()
+        self.question.setPlaceholderText("Вопрос аналитику о текущем фильтре…")
+        self.question.returnPressed.connect(self.ask)
+        self.ask_btn = QPushButton("Спросить")
+        self.ask_btn.clicked.connect(self.ask)
+        ask_row = QHBoxLayout()
+        ask_row.addWidget(self.question, 1)
+        ask_row.addWidget(self.ask_btn)
+        analyst_panel = QWidget()
+        lay = QVBoxLayout(analyst_panel)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.addWidget(self.analyst_view, 1)
+        lay.addLayout(ask_row)
+        self.tabs = tabs = QTabWidget()
         tabs.addTab(self.inspector, "Объект")
-        tabs.addTab(self.analyst_view, "Аналитик")
+        tabs.addTab(analyst_panel, "Аналитик")
         bottom = self._dock("ЛЕНТА ВРЕМЕНИ И КАЛЕНДАРЬ", self.calendar, Qt.BottomDockWidgetArea)
         right = self._dock("ИНСПЕКТОР", tabs, Qt.RightDockWidgetArea)
         left = self._dock("ФИЛЬТРЫ", self._filters(), Qt.LeftDockWidgetArea)
@@ -256,9 +324,15 @@ class MainWindow(QMainWindow):
         self.resizeDocks([left, right], [170, 280], Qt.Horizontal)
         self.inspector_dock = right
         right.hide()                     # opens on first selection (strategy: inspector after selection)
-        self.cursor_label, self.state_label = QLabel(), QLabel()
+        self.cursor_label, self.state_label, self.ai_label = QLabel(), QLabel(), QLabel()
         self.statusBar().addWidget(self.cursor_label, 1)
         self.statusBar().addPermanentWidget(self.state_label)
+        self.statusBar().addPermanentWidget(self.ai_label)
+        if not self.db_path or str(self.db_path) == ":memory:":
+            self.ai_label.setText("ИИ: карточки по правилам")
+        else:
+            self.ai_label.setText("ИИ: тестовый провайдер" if provider_factory else ai_status())
+        QShortcut(QKeySequence("Ctrl+I"), self, activated=self.ask_about_selection)
         self.map.cursor_moved.connect(self.cursor_label.setText)
         self.map.detection_clicked.connect(self.show_detection)
         self.calendar.row_selected.connect(self.select_row)
@@ -324,11 +398,93 @@ class MainWindow(QMainWindow):
                                        ", ".join(card.answer["limitations"]))
         snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
         more = " (показаны первые 200)" if self.calendar.truncated else ""
-        self.state_label.setText(f"{n_points} тчк · {n_rows} строк{more} · снимок {snap} · "
-                                 f"ИИ: карточки по правилам")
+        self.state_label.setText(f"{n_points} тчк · {n_rows} строк{more} · снимок {snap}")
         self.counts = {"detections_on_map": n_points, "calendar_rows": n_rows,
                        "empty_rows_labelled": sum(self.calendar.item(i, 4).text() == "нет записей"
                                                   for i in range(n_rows))}
+
+    # ---- analyst -----------------------------------------------------------
+    def ask_about_selection(self):
+        sel = self.calendar.selectionModel().selectedRows()
+        if sel and self.calendar.rows:
+            self.question.setText(f"Объясни строку {self.calendar.rows[sel[0].row()]['row_id']}")
+        self.ask()
+
+    def ask(self):
+        q = self.question.text().strip()
+        if self.pending:
+            self.statusBar().showMessage("Аналитик ещё отвечает на предыдущий вопрос", 4000)
+            return
+        if not q:
+            return
+        fs = self.bus.fs
+        self.inspector_dock.show()
+        self.tabs.setCurrentIndex(1)
+        card = analyst.rule_card(self.conn, fs, "")
+        self._render(card, q, note="Аналитик отвечает… Пока — карточка по правилам из базы.")
+        self._log_card(fs, q, card, "показана до ответа ИИ")
+        if not self.db_path or str(self.db_path) == ":memory:":
+            self._render(card, q, note="ИИ отключён в этом режиме: показана карточка по правилам.")
+            return
+        self.pending += 1
+        self.ask_btn.setEnabled(False)
+        self.ai_label.setText("ИИ: отвечает…")
+        threading.Thread(target=run_ask, args=(self.db_path, self.provider_factory, q, fs, self.ai_results),
+                         daemon=True).start()
+
+    def _log_card(self, fs, question, card, reason):
+        try:
+            with self.conn:
+                self.conn.execute(
+                    "INSERT INTO ai_log(ts_utc, filter_digest, question, answer_json, mode, validator_result) "
+                    "VALUES(strftime('%Y-%m-%dT%H:%M:%SZ','now'), ?, ?, ?, 'card', ?)",
+                    (fs.digest(), question, json.dumps(card.answer, ensure_ascii=False),
+                     json.dumps({"reason": reason}, ensure_ascii=False)))
+        except Exception:               # logging must never break the window
+            pass
+
+    def _poll_answers(self):
+        while not self.ai_results.empty():
+            self._answered(*self.ai_results.get_nowait())
+
+    def _answered(self, res, question):
+        self.pending -= 1
+        self.ask_btn.setEnabled(True)
+        self.ai_label.setText("ИИ: GPT-6.1 Sol" if res.mode == "ai" else "ИИ: карточка по правилам")
+        if res.filter_snapshot != self.bus.fs.digest():      # scenario S01: never shown as current
+            self._render(res, question, stale=True)
+        else:
+            self._render(res, question)
+
+    def _render(self, res, question, note="", stale=False):
+        a = res.answer
+        if stale:
+            head = ("<p style='color:%s'><b>Ответ относится к прежнему фильтру</b> — фильтр изменился, пока "
+                    "аналитик отвечал. Задайте вопрос заново.</p>" % FOCUS)
+        elif res.mode == "ai":
+            head = "<p style='color:%s'>Аналитик · GPT-6.1 Sol · ответ прошёл проверку</p>" % TEXT2
+        else:
+            head = "<p style='color:%s'>Карточка по правилам%s</p>" % (TEXT2, f": {esc(res.reason)}" if res.reason else "")
+        body = f"<p style='color:{TEXT2 if stale else TEXT}'>{esc(a['text'])}</p>"
+        ev = "".join(f"<li><a href='row:{esc(e)}' style='color:{TEXT}'>{esc(e)}</a></li>" if "|" in e and not stale
+                     else f"<li>{esc(e)}</li>" for e in a["evidence"])   # stale: no links into the new filter
+        lim = ", ".join(esc(x) for x in a["limitations"])
+        html = (f"<p style='color:{TEXT2}'>Вопрос: {esc(question)}</p>"
+                + (f"<p style='color:{TEXT2}'>{esc(note)}</p>" if note else "") + head + body
+                + (f"<p style='color:{TEXT2}'>Основание:</p><ul>{ev}</ul>" if ev else "")
+                + (f"<p style='color:{TEXT2}'>Ограничения: {lim}</p>" if lim else ""))
+        self.analyst_view.setHtml(html)
+
+    def _evidence_clicked(self, url):
+        target = unquote(url.toString())          # "|" in row ids arrives percent-encoded
+        if target.startswith("row:"):
+            rid = target[4:]
+            for i, r in enumerate(self.calendar.rows):
+                if r["row_id"] == rid:
+                    self.calendar.selectRow(i)
+                    self.calendar.scrollToItem(self.calendar.item(i, 0))
+                    return
+            self.statusBar().showMessage("Строка вне текущего фильтра или за пределами показанных строк", 4000)
 
     def select_row(self, row):
         self.inspector_dock.show()
@@ -400,11 +556,34 @@ def open_db(path=None):
 def main(argv=None):
     argv = list(sys.argv[1:] if argv is None else argv)
     smoke = argv[argv.index("--smoke") + 1] if "--smoke" in argv else None
+    if "--ask" in argv:
+        # Headless check of the packaged AI (key, SDK, tools, validator) on the default filter (June 2023, east).
+        # Windowed exe has no console: use --out and `Start-Process -Wait -PassThru` to read the exit code.
+        # Exit codes: 0 AI answer, 2 rule card (no key / no network / rejected), 3 error.
+        out = Path(argv[argv.index("--out") + 1]) if "--out" in argv and argv.index("--out") + 1 < len(argv) else None
+        try:
+            question = argv[argv.index("--ask") + 1]
+            db_file = Path(argv[argv.index("--db") + 1]) if "--db" in argv else user_db_path()
+            conn = open_db(db_file)
+            first = next(iter(WINDOWS.values()))
+            res = analyst.ExplainService(conn, default_provider()).answer(
+                question, FilterState(*first, region_ids=frozenset({"east"})))
+            report, code = {"mode": res.mode, "reason": res.reason, "answer": res.answer,
+                            "problems": res.problems, "seconds": round(res.seconds, 1)}, 0 if res.mode == "ai" else 2
+        except Exception as e:
+            report, code = {"mode": "error", "error": f"{type(e).__name__}: {e}"}, 3
+        text = json.dumps(report, ensure_ascii=False)
+        if out:
+            out.write_text(text, encoding="utf-8")
+        if sys.stdout:
+            print(text)
+        return code
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setStyleSheet(QSS)
     app.setFont(QFont("Segoe UI Variable", 9))
     try:
-        win = MainWindow(open_db(":memory:" if smoke else None))
+        path = ":memory:" if smoke else user_db_path()
+        win = MainWindow(open_db(path), db_path=path)
     except Exception as e:  # windowed exe has no console: show the reason instead of a silent crash
         if smoke:
             raise

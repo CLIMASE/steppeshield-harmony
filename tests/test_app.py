@@ -144,5 +144,144 @@ class Window(unittest.TestCase):
             shutil.rmtree(tmp)
 
 
+@unittest.skipIf(QApplication is None, "PySide6 not installed")
+class LiveAnalyst(unittest.TestCase):
+    """Analyst tab with a scripted provider on a real DB file (the worker opens its own connection)."""
+
+    @classmethod
+    def setUpClass(cls):
+        import json
+        import shutil
+        import tempfile
+        from harmony import app
+        from harmony.ai_provider import ProviderResponse, ScriptedProvider
+        cls.json, cls.shutil = json, shutil
+        cls.qapp = QApplication.instance() or QApplication([])
+        cls.tmp = Path(tempfile.mkdtemp())
+        cls.db_path = cls.tmp / "h.sqlite"
+        cls.ProviderResponse, cls.ScriptedProvider = ProviderResponse, ScriptedProvider
+        cls.script = []
+        cls.win = app.MainWindow(app.open_db(cls.db_path), db_path=cls.db_path,
+                                 provider_factory=lambda: ScriptedProvider(cls.script))
+        cls.win.show()
+        cls.qapp.processEvents()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.win.close()
+        cls.win.conn.close()
+        cls.shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def step(self, name, args):
+        call = {"call_id": name, "name": name, "arguments": self.json.dumps(args)}
+        return self.ProviderResponse(None, [call], [{"type": "function_call", **call}], {"input_tokens": 10})
+
+    def good(self, digest):
+        ans = {"text": "В east 2023-06-08 днём у Aqua 18 обнаружений; это не пожары.",
+               "evidence": ["semey_context_20230608_14|east|2023-06-08|D|aqua"],
+               "limitations": ["rule_01_empty_row_unknown", "rule_02_detection_not_fire"], "filter_snapshot": digest}
+        return [self.step("get_active_filter", {}),
+                self.step("get_coverage", {"date_from": None, "date_to": None, "region_ids": None}),
+                self.ProviderResponse(self.json.dumps(ans, ensure_ascii=False), [], [], {"output_tokens": 5})]
+
+    def wait(self):
+        # QTest.qWait keeps the GIL in PySide6 and starves the worker thread; sleep releases it.
+        import time
+        for _ in range(400):
+            if not self.win.pending:
+                return
+            time.sleep(0.025)
+            self.qapp.processEvents()
+        self.fail("analyst did not answer")
+
+    def ask(self, question):
+        self.win.question.setText(question)
+        self.win.ask()
+
+    def test_checked_answer_with_clickable_evidence(self):
+        type(self).script[:] = self.good(self.win.bus.fs.digest())
+        self.ask("Сколько обнаружений Aqua 8 июня днём?")
+        self.assertFalse(self.win.ask_btn.isEnabled())
+        self.wait()
+        text = self.win.analyst_view.toPlainText()
+        self.assertIn("ответ прошёл проверку", text)
+        self.assertIn("18 обнаружений", text)
+        import re
+        from PySide6.QtCore import QUrl
+        href = re.search(r'href="(row:[^"]+)"', self.win.analyst_view.toHtml()).group(1)   # the real link
+        self.win.analyst_view.anchorClicked.emit(QUrl(href))
+        sel = self.win.calendar.selectionModel().selectedRows()
+        self.assertEqual(self.win.calendar.rows[sel[0].row()]["row_id"],
+                         "semey_context_20230608_14|east|2023-06-08|D|aqua")
+        log = self.win.conn.execute("SELECT mode FROM ai_log ORDER BY id DESC LIMIT 1").fetchone()[0]
+        self.assertEqual(log, "ai")
+
+    def test_answer_for_old_filter_is_marked_stale(self):
+        type(self).script[:] = self.good(self.win.bus.fs.digest())
+        self.ask("Сколько обнаружений?")
+        self.win.checks["north"].setChecked(True)            # filter changes while the analyst works
+        try:
+            self.wait()
+            self.assertIn("Ответ относится к прежнему фильтру", self.win.analyst_view.toPlainText())
+        finally:
+            self.win.checks["north"].setChecked(False)
+
+    def test_offline_gives_card_with_reason(self):
+        type(self).script[:] = [ConnectionError("no network")]
+        self.ask("Что с данными?")
+        self.wait()
+        text = self.win.analyst_view.toPlainText()
+        self.assertIn("ИИ недоступен: ConnectionError", text)      # the reason, not just any card
+        self.assertTrue(self.win.ask_btn.isEnabled())
+
+    def test_ctrl_i_asks_about_selected_row(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        type(self).script[:] = [ConnectionError("offline")]
+        self.win.calendar.selectRow(0)
+        before = self.win.conn.execute("SELECT COUNT(*) FROM ai_log").fetchone()[0]
+        QTest.keyClick(self.win, Qt.Key_I, Qt.ControlModifier)
+        self.assertEqual(self.win.pending, 1)
+        self.wait()
+        q = self.win.question.text()
+        self.assertTrue(q.startswith("Объясни строку semey_context_20230608_14|"))
+        rows = self.win.conn.execute("SELECT question FROM ai_log WHERE id > (SELECT MAX(id) - 5 FROM ai_log)").fetchall()
+        self.assertGreater(self.win.conn.execute("SELECT COUNT(*) FROM ai_log").fetchone()[0], before)
+        self.assertIn(q, [r[0] for r in rows])
+
+    def test_worker_failure_never_hangs(self):
+        from harmony import app
+        w = app.MainWindow(self.win.conn, db_path=self.tmp / "missing" / "nope.sqlite",
+                           provider_factory=lambda: self.ScriptedProvider([]))
+        w.question.setText("q")
+        w.ask()
+        import time
+        for _ in range(200):
+            if not w.pending:
+                break
+            time.sleep(0.025)
+            self.qapp.processEvents()
+        self.assertEqual(w.pending, 0)
+        self.assertTrue(w.ask_btn.isEnabled())
+        self.assertIn("сбой аналитика", w.analyst_view.toPlainText())
+        w.close()
+
+    def test_second_question_while_busy_is_announced(self):
+        type(self).script[:] = self.good(self.win.bus.fs.digest())
+        self.ask("первый")
+        self.ask("второй")
+        self.assertIn("ещё отвечает", self.win.statusBar().currentMessage())
+        self.wait()
+
+    def test_memory_db_runs_offline_cards_only(self):
+        from harmony import app
+        w = app.MainWindow(app.open_db(":memory:"))
+        w.question.setText("q")
+        w.ask()
+        self.assertEqual(w.pending, 0)
+        self.assertIn("ИИ отключён", w.analyst_view.toPlainText())
+        w.close()
+
+
 if __name__ == "__main__":
     unittest.main()
