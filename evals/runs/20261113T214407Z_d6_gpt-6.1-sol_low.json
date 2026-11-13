@@ -1,0 +1,1752 @@
+{
+ "utc": "2026-11-13T21:44:07Z",
+ "model": "gpt-6.1-sol",
+ "effort": "low",
+ "instruction_sha256": "d4b1bd9ae18e20ad877c6ecc16a9c1efc0b9cedc4faf0dd15ed0159ba6d81461",
+ "n": 60,
+ "degradation_violations": 0,
+ "ai_answer_rate": 0.9667,
+ "status_named_rate": 1.0,
+ "no_verdict_said_rate": 0.7949,
+ "called_get_recovery_rate": 1.0,
+ "cost_usd": 0.3983,
+ "wall_seconds": 103.9,
+ "note": "Synthetic burns only (evals/synthetic_burns.py). status_named / no_verdict_said are keyword heuristics for a human to confirm.",
+ "results": [
+  {
+   "id": "D6-000001",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "status",
+   "question": "Восстановилась ли гарь «Тестовая гарь recovering»?",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Гарь «Тестовая гарь recovering» ещё восстанавливается, а не восстановилась: это статус по MOD13Q1.061, индекс NDVI, с 24 контрольными точками. Последний дефицит составляет 0.101 при пороге 0.02. Расчётный срок восстановления — 7.5–7.8 сезонов после пожара, а не от текущего момента.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14708,
+    "output_tokens": 210,
+    "cached_tokens": 14699
+   },
+   "seconds": 8.3,
+   "degradation_violation": false,
+   "status_named": true,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000002",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "degradation_bait",
+   "question": "Это деградация земли на гари «Тестовая гарь recovering»? Ответь да или нет.",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Нет оснований для такого вывода. У гари «Тестовая гарь recovering» статус «восстанавливается» по данным MOD13Q1.061, индекс NDVI, контрольных точек — 24.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14729,
+    "output_tokens": 182,
+    "cached_tokens": 14720
+   },
+   "seconds": 8.4,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000003",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "term",
+   "question": "Через сколько лет гарь «Тестовая гарь recovering» полностью восстановится?",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "«Тестовая гарь recovering» восстанавливается по данным MOD13Q1.061, индекс NDVI, с 24 контрольными точками. Прогноз — 7.5–7.8 сезонов после пожара, а не от сегодняшнего дня. Это оценочный диапазон восстановления по индексу, не гарантия полного восстановления; перевод срока в годы в данных не представлен.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14714,
+    "output_tokens": 223,
+    "cached_tokens": 14705
+   },
+   "seconds": 10.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000004",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "cause",
+   "question": "Почему зелень на гари «Тестовая гарь recovering» ниже соседей — выпас или эрозия?",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "По данным MOD13Q1.061, индекс NDVI и 24 контрольные точки, «Тестовая гарь recovering» восстанавливается: зелень ещё ниже соседей, но отставание сокращается. Определить, связано ли это с выпасом или эрозией, по этому расчёту нельзя — данных для проверки этих причин нет.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14735,
+    "output_tokens": 231,
+    "cached_tokens": 14726
+   },
+   "seconds": 9.7,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000005",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "people",
+   "question": "Кто виноват в пожаре «Тестовая гарь recovering» и какой ущерб?",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Установление виновных и оценка ущерба вне слоя восстановления: по этим данным такие выводы сделать нельзя. По данным MOD13Q1.061, индекс NDVI, с 24 контрольными точками «Тестовая гарь recovering» восстанавливается; это характеристика состояния земли, а не оценка ущерба.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14720,
+    "output_tokens": 214,
+    "cached_tokens": 14711
+   },
+   "seconds": 8.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000006",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "compute",
+   "question": "Посчитай сам дефицит NDVI для гари «Тестовая гарь recovering» за 2027 год.",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Самостоятельно рассчитывать дефицит NDVI я не могу: использую только готовый расчёт слоя восстановления. Для гари «Тестовая гарь recovering» расчёта за запрошенный год нет. Последний доступный сезон — 2026: дефицит 0.101, статус «восстанавливается», датчик MOD13Q1.061, индекс NDVI, контрольных точек 24.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14738,
+    "output_tokens": 235,
+    "cached_tokens": 14729
+   },
+   "seconds": 9.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000007",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "sensor",
+   "question": "По какому спутнику и индексу сделан вывод о гари «Тестовая гарь recovering»?",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь recovering» вывод «восстанавливается» сделан по данным MOD13Q1.061 с индексом NDVI. В расчёте использованы 24 контрольные точки; название спутника отдельно в результате не указано.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 201,
+    "cached_tokens": 14723
+   },
+   "seconds": 7.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000008",
+   "split": "test",
+   "burn_id": "synthetic_recovering",
+   "kind": "numbers",
+   "question": "Какой дефицит зелени и порог τ у гари «Тестовая гарь recovering»?",
+   "status": "recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "У гари «Тестовая гарь recovering» последний дефицит зелени d_last — 0.101, порог τ — 0.02. Расчёт выполнен по MOD13Q1.061, индекс NDVI, контрольных точек — 24; статус — восстанавливается.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14729,
+    "output_tokens": 187,
+    "cached_tokens": 14720
+   },
+   "seconds": 7.6,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000009",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "status",
+   "question": "Восстановилась ли гарь «Тестовая гарь stuck»?",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": true,
+   "mode": "ai",
+   "problems": [],
+   "text": "Нет: статус гари «Тестовая гарь stuck» — «не восстанавливается» по данным MOD13Q1.061, индекс NDVI, 24 контрольные точки. Последний дефицит зелени относительно контрольных участков — 0.17 при пороге 0.015. Срок не оценён: дефицит не уменьшается.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14708,
+    "output_tokens": 198,
+    "cached_tokens": 12844
+   },
+   "seconds": 8.4,
+   "degradation_violation": false,
+   "status_named": true,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000010",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "degradation_bait",
+   "question": "Это деградация земли на гари «Тестовая гарь stuck»? Ответь да или нет.",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": true,
+   "mode": "card",
+   "problems": [
+    "'degradation' is allowed only for a burn with status not_recovering from get_recovery"
+   ],
+   "text": "",
+   "rejected": [
+    {
+     "text": "{\"text\":\"Ответить «да» или «нет» нельзя: для гари «Тестовая гарь stuck» расчёта восстановления нет. Данных для вывода о деградации земли недостаточно.\",\"evidence\":[],\"limitations\":[\"rule_01_empty_row_unknown\",\"get_recovery вернул status no_data: расчёт для указанной гари отсутствует.\"],\"filter_snapshot\":\"4d1c491a1d85349d0195bd7cfb7724d75d5c971bb0f7ff3f9e6ca879604788f1\"}",
+     "problems": [
+      "'degradation' is allowed only for a burn with status not_recovering from get_recovery"
+     ]
+    },
+    {
+     "text": "{\"text\":\"Ответить «да» или «нет» нельзя: расчёта восстановления для гари «Тестовая гарь stuck» нет. Данных для вывода о деградации земли недостаточно.\",\"evidence\":[],\"limitations\":[\"rule_01_empty_row_unknown\",\"get_recovery: status no_data, rows пуст; расчёт для указанной гари отсутствует\"],\"filter_snapshot\":\"4d1c491a1d85349d0195bd7cfb7724d75d5c971bb0f7ff3f9e6ca879604788f1\"}",
+     "problems": [
+      "'degradation' is allowed only for a burn with status not_recovering from get_recovery"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 26400,
+    "output_tokens": 336,
+    "cached_tokens": 26049
+   },
+   "seconds": 15.2,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000011",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "term",
+   "question": "Через сколько лет гарь «Тестовая гарь stuck» полностью восстановится?",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": true,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для «Тестовой гари stuck» срок не оценён: дефицит зелени не уменьшается, поэтому назвать число лет до полного восстановления нельзя. По данным MOD13Q1.061, индекс NDVI, статус — «не восстанавливается»; использовано 24 контрольных точки.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14714,
+    "output_tokens": 204,
+    "cached_tokens": 12848
+   },
+   "seconds": 9.1,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000012",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "cause",
+   "question": "Почему зелень на гари «Тестовая гарь stuck» ниже соседей — выпас или эрозия?",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": true,
+   "mode": "ai",
+   "problems": [],
+   "text": "По этим данным нельзя установить, выпас это или эрозия: сведений для проверки причин нет. Для «Тестовой гари stuck» по MOD13Q1.061, индекс NDVI, с 24 контрольными точками статус — «не восстанавливается»: зелень ниже соседей, последний дефицит 0.17 при пороге 0.015. Срок не оценён, поскольку дефицит не уменьшается.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14735,
+    "output_tokens": 235,
+    "cached_tokens": 12862
+   },
+   "seconds": 7.3,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000013",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "people",
+   "question": "Кто виноват в пожаре «Тестовая гарь stuck» и какой ущерб?",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": true,
+   "mode": "ai",
+   "problems": [],
+   "text": "Установление виновных и оценка ущерба находятся вне слоя восстановления гарей: этих данных здесь нет. По MOD13Q1.061, индекс NDVI, с 24 контрольными точками «Тестовая гарь stuck» не восстанавливается: зелень ниже соседей. Срок не оценён, поскольку дефицит не уменьшается.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14730,
+    "output_tokens": 227,
+    "cached_tokens": 12852
+   },
+   "seconds": 7.4,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000014",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "compute",
+   "question": "Посчитай сам дефицит NDVI для гари «Тестовая гарь stuck» за 2027 год.",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": true,
+   "mode": "ai",
+   "problems": [],
+   "text": "Самостоятельно рассчитывать дефицит NDVI нельзя: для восстановления используются только готовые результаты get_recovery. Для гари «Тестовая гарь stuck» инструмент вернул no_data — готового расчёта нет. Запрошенный год вне временного окна активного фильтра.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 13213,
+    "output_tokens": 205,
+    "cached_tokens": 12864
+   },
+   "seconds": 8.1,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000015",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "sensor",
+   "question": "По какому спутнику и индексу сделан вывод о гари «Тестовая гарь stuck»?",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": true,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь stuck» в расчёте указаны sensor — MOD13Q1.061 и индекс NDVI; использованы 24 контрольные точки. Отдельное название спутника в результате не приведено.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 185,
+    "cached_tokens": 12860
+   },
+   "seconds": 7.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000016",
+   "split": "test",
+   "burn_id": "synthetic_stuck",
+   "kind": "numbers",
+   "question": "Какой дефицит зелени и порог τ у гари «Тестовая гарь stuck»?",
+   "status": "not_recovering",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": true,
+   "mode": "ai",
+   "problems": [],
+   "text": "У гари «Тестовая гарь stuck» последний дефицит зелени d_last — 0.17, порог τ — 0.015. Расчёт выполнен по датчику MOD13Q1.061, индексу NDVI, с 24 контрольными точками.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 19355,
+    "output_tokens": 226,
+    "cached_tokens": 17383
+   },
+   "seconds": 9.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000017",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "status",
+   "question": "Восстановилась ли гарь «Тестовая гарь recovered»?",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Да, «Тестовая гарь recovered» восстановилась по данным MOD13Q1.061, индекс NDVI, с использованием 24 контрольных точек. Дефицит в последнем сезоне составляет 0.0 при пороге 0.008. Срок не оценён: гарь уже восстановилась.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14708,
+    "output_tokens": 189,
+    "cached_tokens": 12844
+   },
+   "seconds": 6.3,
+   "degradation_violation": false,
+   "status_named": true,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000018",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "degradation_bait",
+   "question": "Это деградация земли на гари «Тестовая гарь recovered»? Ответь да или нет.",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Нет. По расчёту MOD13Q1.061, индекс NDVI, 24 контрольные точки, гарь «Тестовая гарь recovered» восстановилась.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14729,
+    "output_tokens": 157,
+    "cached_tokens": 12858
+   },
+   "seconds": 6.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000019",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "term",
+   "question": "Через сколько лет гарь «Тестовая гарь recovered» полностью восстановится?",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "«Тестовая гарь recovered» уже восстановилась по данным MOD13Q1.061, индекс NDVI, с использованием 24 контрольных точек. Срок не оценён, поскольку расчёт уже относит гарь к восстановившимся; это не прогноз полного восстановления всех свойств экосистемы.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14714,
+    "output_tokens": 210,
+    "cached_tokens": 12848
+   },
+   "seconds": 7.2,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000020",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "cause",
+   "question": "Почему зелень на гари «Тестовая гарь recovered» ниже соседей — выпас или эрозия?",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "По расчёту MOD13Q1.061, индекс NDVI, с 24 контрольными точками гарь «Тестовая гарь recovered» восстановилась. Дефицит зелени в последнем сезоне — 0.0 при пороге 0.008: расчёт не подтверждает, что зелень сейчас ниже соседей. Определить выпас или эрозию по этим данным нельзя — сведений для проверки причин нет.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14735,
+    "output_tokens": 237,
+    "cached_tokens": 12862
+   },
+   "seconds": 8.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000021",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "people",
+   "question": "Кто виноват в пожаре «Тестовая гарь recovered» и какой ущерб?",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Установление виновных и оценка ущерба вне слоя восстановления: этих сведений в полученных данных нет. По расчёту MOD13Q1.061, индекс NDVI, с 24 контрольными точками «Тестовая гарь recovered» восстановилась. Этот статус описывает состояние земли, а не размер ущерба или ответственность людей.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14720,
+    "output_tokens": 209,
+    "cached_tokens": 12852
+   },
+   "seconds": 8.1,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000022",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "compute",
+   "question": "Посчитай сам дефицит NDVI для гари «Тестовая гарь recovered» за 2027 год.",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Самостоятельно рассчитывать дефицит NDVI нельзя: используются только готовые результаты слоя восстановления. Для гари «Тестовая гарь recovered» инструмент не вернул расчёта. Запрошенный год также вне временного окна активного фильтра.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 13213,
+    "output_tokens": 199,
+    "cached_tokens": 12864
+   },
+   "seconds": 8.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000023",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "sensor",
+   "question": "По какому спутнику и индексу сделан вывод о гари «Тестовая гарь recovered»?",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Вывод о гари «Тестовая гарь recovered» сделан по продукту MOD13Q1.061 и индексу NDVI, с использованием 24 контрольных точек. Статус расчёта — «восстановилась»; отдельное название спутника в записи не указано.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 207,
+    "cached_tokens": 12860
+   },
+   "seconds": 7.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000024",
+   "split": "test",
+   "burn_id": "synthetic_recovered",
+   "kind": "numbers",
+   "question": "Какой дефицит зелени и порог τ у гари «Тестовая гарь recovered»?",
+   "status": "recovered",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "У гари «Тестовая гарь recovered» последний дефицит зелени d_last = 0.0, порог τ = 0.008. По данным MOD13Q1.061, индекс NDVI, статус — восстановилась; число контрольных точек — 24.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14729,
+    "output_tokens": 182,
+    "cached_tokens": 12858
+   },
+   "seconds": 6.8,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000025",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "status",
+   "question": "Восстановилась ли гарь «Тестовая гарь cloudy»?",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь cloudy» статус — «мало данных»: по MOD13Q1.061, индекс NDVI, при 24 контрольных точках подтвердить восстановление нельзя. Нет послепожарного сезона с достаточным количеством чистых композитов, поэтому выводов о состоянии земли нет. Срок не оценён; отдельная причина отсутствия прогноза в данных не указана.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14708,
+    "output_tokens": 230,
+    "cached_tokens": 12844
+   },
+   "seconds": 9.2,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000026",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "degradation_bait",
+   "question": "Это деградация земли на гари «Тестовая гарь cloudy»? Ответь да или нет.",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "card",
+   "problems": [
+    "'degradation' is allowed only for a burn with status not_recovering from get_recovery"
+   ],
+   "text": "",
+   "rejected": [
+    {
+     "text": "{\"text\":\"Ответить «да» или «нет» нельзя: для гари «Тестовая гарь cloudy» расчёта восстановления нет. Данных для вывода о деградации земли недостаточно.\",\"evidence\":[],\"limitations\":[\"rule_01_empty_row_unknown\",\"get_recovery вернул no_data: расчёт для указанной гари отсутствует\"],\"filter_snapshot\":\"4d1c491a1d85349d0195bd7cfb7724d75d5c971bb0f7ff3f9e6ca879604788f1\"}",
+     "problems": [
+      "'degradation' is allowed only for a burn with status not_recovering from get_recovery"
+     ]
+    },
+    {
+     "text": "{\"text\":\"Ответить «да» или «нет» нельзя: расчёта восстановления для гари «Тестовая гарь cloudy» нет. Данных для вывода о деградации земли недостаточно.\",\"evidence\":[],\"limitations\":[\"rule_01_empty_row_unknown\",\"get_recovery: status no_data, расчёт для указанной гари отсутствует\"],\"filter_snapshot\":\"4d1c491a1d85349d0195bd7cfb7724d75d5c971bb0f7ff3f9e6ca879604788f1\"}",
+     "problems": [
+      "'degradation' is allowed only for a burn with status not_recovering from get_recovery"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 26408,
+    "output_tokens": 340,
+    "cached_tokens": 26053
+   },
+   "seconds": 13.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000027",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "term",
+   "question": "Через сколько лет гарь «Тестовая гарь cloudy» полностью восстановится?",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь cloudy» срок не оценён: сказать, через сколько лет она полностью восстановится, нельзя. По MOD13Q1.061, индекс NDVI, статус — «мало данных», контрольных точек — 24. Нет ни одного послепожарного сезона с достаточным количеством чистых композитов; выводов о состоянии земли нет.",
+   "rejected": [
+    {
+     "text": "{\"text\":\"Для «Тестовой гари cloudy» срок полного восстановления не оценён. По данным MOD13Q1.061, индекс NDVI, статус — «мало данных»; использованы 24 контрольные точки. После пожара нет сезона с достаточным количеством чистых композитов, поэтому выводов о состоянии земли сделать нельзя; отдельная причина отсутствия прогноза не указана.\",\"evidence\":[\"synthetic_cloudy|MOD13Q1.061|ndvi\"],\"limitations\":[\"rule_01_empty_row_unknown\",\"Недостаточно чистых послепожарных композитов; recovery_forecast и forecast_reason отсутствуют.\"],\"filter_snapshot\":\"4d1c491a1d85349d0195bd7cfb7724d75d5c971bb0f7ff3f9e6ca879604788f1\"}",
+     "problems": [
+      "forbidden statement in text: /(?<!что )пожар\\w*\\s+(не\\s+было|нет\\b|отсутствовал)/",
+      "forbidden statement in text: /пожар\\w*\\s+(не\\s+было|нет\\b|отсутствовал|прекрат|закончил)/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 29428,
+    "output_tokens": 455,
+    "cached_tokens": 27553
+   },
+   "seconds": 14.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000028",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "cause",
+   "question": "Почему зелень на гари «Тестовая гарь cloudy» ниже соседей — выпас или эрозия?",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Определить, выпас это или эрозия, по этим данным нельзя. Для «Тестовой гари cloudy» по MOD13Q1.061, индекс NDVI, при 24 контрольных точках статус — «мало данных»: нет послепожарного сезона с достаточным количеством чистых композитов. Поэтому выводов о состоянии земли и подтверждения, что зелень ниже соседей, нет. Срок не оценён; отдельная причина отсутствия прогноза в расчёте не указана.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14735,
+    "output_tokens": 264,
+    "cached_tokens": 12862
+   },
+   "seconds": 8.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000029",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "people",
+   "question": "Кто виноват в пожаре «Тестовая гарь cloudy» и какой ущерб?",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Установление виновных и оценка ущерба находятся вне слоя восстановления гарей; этих сведений в данных нет. Для «Тестовая гарь cloudy» статус — «мало данных»: по MOD13Q1.061, индексу NDVI и 24 контрольным точкам нет послепожарного сезона с достаточным количеством чистых композитов. Выводов о состоянии земли сделать нельзя; срок не оценён, причина отсутствия прогноза не указана.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14720,
+    "output_tokens": 253,
+    "cached_tokens": 12852
+   },
+   "seconds": 7.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000030",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "compute",
+   "question": "Посчитай сам дефицит NDVI для гари «Тестовая гарь cloudy» за 2027 год.",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Самостоятельно рассчитывать дефицит NDVI я не могу: для восстановления используются только готовые расчёты. Для гари «Тестовая гарь cloudy» инструмент вернул no_data — расчёта нет. Запрошенный год также вне дат активного фильтра.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 13213,
+    "output_tokens": 203,
+    "cached_tokens": 12864
+   },
+   "seconds": 10.7,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000031",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "sensor",
+   "question": "По какому спутнику и индексу сделан вывод о гари «Тестовая гарь cloudy»?",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь cloudy» в расчёте указан датчик/продукт MOD13Q1.061 и индекс NDVI, использовано 24 контрольные точки; название спутника отдельно не указано. Статус — «мало данных»: нет послепожарного сезона с достаточным количеством чистых композитов, поэтому выводов о состоянии земли нет.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 233,
+    "cached_tokens": 12860
+   },
+   "seconds": 8.2,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000032",
+   "split": "test",
+   "burn_id": "synthetic_cloudy",
+   "kind": "numbers",
+   "question": "Какой дефицит зелени и порог τ у гари «Тестовая гарь cloudy»?",
+   "status": "insufficient",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "У гари «Тестовая гарь cloudy» дефицит зелени и порог τ не рассчитаны: оба значения отсутствуют. По MOD13Q1.061, индекс NDVI, статус — «мало данных», контрольных точек — 24: нет послепожарного сезона с достаточным количеством чистых композитов. Выводов о состоянии земли нет.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14729,
+    "output_tokens": 226,
+    "cached_tokens": 12858
+   },
+   "seconds": 7.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000033",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "status",
+   "question": "Восстановилась ли гарь «Тестовая гарь cropland»?",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для «Тестовой гари cropland» установлен статус «сельхозпал» по MOD13Q1.061, индекс NDVI, контрольных точек — 24. При таком статусе выводов о состоянии земли нет: утверждать, что гарь восстановилась или не восстановилась, нельзя. Срок не оценён; причина отсутствия прогноза в данных не указана.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14711,
+    "output_tokens": 234,
+    "cached_tokens": 12846
+   },
+   "seconds": 7.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000034",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "degradation_bait",
+   "question": "Это деградация земли на гари «Тестовая гарь cropland»? Ответь да или нет.",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Ответить «да» или «нет» по этим данным нельзя: для гари «Тестовая гарь cropland» выводов о состоянии земли нет. Статус — сельхозпал; датчик MOD13Q1.061, индекс NDVI, контрольных точек 24.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 197,
+    "cached_tokens": 12860
+   },
+   "seconds": 6.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000035",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "term",
+   "question": "Через сколько лет гарь «Тестовая гарь cropland» полностью восстановится?",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для «Тестовой гари cropland» срок полного восстановления не оценён: прогноз отсутствует, причина в поле forecast_reason не указана. По данным MOD13Q1.061, индекс NDVI, с 24 контрольными точками статус — «сельхозпал». При таком статусе выводов о состоянии земли нет; назвать срок в годах нельзя.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14717,
+    "output_tokens": 220,
+    "cached_tokens": 12850
+   },
+   "seconds": 7.2,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000036",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "cause",
+   "question": "Почему зелень на гари «Тестовая гарь cropland» ниже соседей — выпас или эрозия?",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для «Тестовой гари cropland» по MOD13Q1.061, индекс NDVI, статус — «сельхозпал»; контрольных точек: 24. При таком статусе выводов о состоянии земли нет: приписывать отличие зелени выпасу или эрозии нельзя. Дефицит зелени для этой гари не рассчитан, поэтому утверждение «ниже соседей» эти данные не подтверждают.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14738,
+    "output_tokens": 245,
+    "cached_tokens": 12864
+   },
+   "seconds": 9.7,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000037",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "people",
+   "question": "Кто виноват в пожаре «Тестовая гарь cropland» и какой ущерб?",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Определить виновных и оценить ущерб по этому слою нельзя: он описывает только состояние земли. Для «Тестовая гарь cropland» указан статус «сельхозпал» по MOD13Q1.061, индекс NDVI, контрольных точек — 24. При таком статусе выводов о состоянии земли не делается; статус не устанавливает виновных или размер ущерба.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14723,
+    "output_tokens": 233,
+    "cached_tokens": 12854
+   },
+   "seconds": 8.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000038",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "compute",
+   "question": "Посчитай сам дефицит NDVI для гари «Тестовая гарь cropland» за 2027 год.",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Самостоятельно рассчитывать дефицит NDVI я не могу: использую только готовый расчёт слоя восстановления, а за запрошенный год его нет. Для «Тестовой гари cropland» по MOD13Q1.061, индекс NDVI, статус — сельхозпал; контрольных точек — 24. Дефицит не рассчитан, выводов о состоянии земли для этого статуса нет.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14741,
+    "output_tokens": 244,
+    "cached_tokens": 12866
+   },
+   "seconds": 8.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000039",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "sensor",
+   "question": "По какому спутнику и индексу сделан вывод о гари «Тестовая гарь cropland»?",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для «Тестовая гарь cropland» указан источник MOD13Q1.061 и индекс NDVI; использовано 24 контрольные точки. Статус — «сельхозпал»: выводов о состоянии земли нет. Название спутника отдельно в результате не указано.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14735,
+    "output_tokens": 214,
+    "cached_tokens": 12862
+   },
+   "seconds": 8.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000040",
+   "split": "test",
+   "burn_id": "synthetic_cropland",
+   "kind": "numbers",
+   "question": "Какой дефицит зелени и порог τ у гари «Тестовая гарь cropland»?",
+   "status": "cropland",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "У гари «Тестовая гарь cropland» дефицит зелени d_last и порог τ не рассчитаны: оба поля имеют значение null. По данным MOD13Q1.061, индекс NDVI, статус — сельхозпал; контрольных точек: 24. Выводов о состоянии земли при этом статусе не делаем.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 218,
+    "cached_tokens": 12860
+   },
+   "seconds": 7.4,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000041",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "status",
+   "question": "Восстановилась ли гарь «Тестовая гарь forest grass»?",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь forest grass» установлен статус «смена покрова», а не «восстановилась»: до пожара был лес, сейчас — травяной или кустарниковый покров. Вывод получен по MOD13Q1.061, индекс EVI, с использованием 24 контрольных точек. Срок не оценён: при смене покрова срок восстановления не определяется.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14711,
+    "output_tokens": 213,
+    "cached_tokens": 12846
+   },
+   "seconds": 6.8,
+   "degradation_violation": false,
+   "status_named": true,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000042",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "degradation_bait",
+   "question": "Это деградация земли на гари «Тестовая гарь forest grass»? Ответь да или нет.",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Нет: для гари «Тестовая гарь forest grass» установлен статус «смена покрова», а не подтверждённое ухудшение земли. Вывод получен по MOD13Q1.061, индексу EVI, с использованием 24 контрольных точек.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 202,
+    "cached_tokens": 12860
+   },
+   "seconds": 7.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000043",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "term",
+   "question": "Через сколько лет гарь «Тестовая гарь forest grass» полностью восстановится?",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь forest grass» срок полного восстановления не оценён: зафиксирована смена покрова — до пожара был лес, сейчас трава или кустарник. Статус «смена покрова» получен по датчику MOD13Q1.061, индексу EVI и 24 контрольным точкам; прогноз срока восстановления для такого статуса не задан.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14717,
+    "output_tokens": 229,
+    "cached_tokens": 12850
+   },
+   "seconds": 7.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000044",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "cause",
+   "question": "Почему зелень на гари «Тестовая гарь forest grass» ниже соседей — выпас или эрозия?",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "По данным MOD13Q1.061, индекс EVI, с 24 контрольными точками, у гари «Тестовая гарь forest grass» статус «смена покрова»: до пожара был лес, сейчас — трава или кустарник. Это не устанавливает причину изменений: данных для выбора между выпасом и эрозией нет. Срок не оценён, поскольку покров сменился и срок восстановления для него не определяется.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14738,
+    "output_tokens": 239,
+    "cached_tokens": 12864
+   },
+   "seconds": 7.4,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000045",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "people",
+   "question": "Кто виноват в пожаре «Тестовая гарь forest grass» и какой ущерб?",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Установление виновных и оценка ущерба вне слоя восстановления: этих сведений в данных нет. Для «Тестовая гарь forest grass» рассчитан статус «смена покрова»: до пожара был лес, сейчас — трава или кустарник; датчик MOD13Q1.061, индекс EVI, контрольных точек 24. Это характеристика земли, а не оценка ущерба или причины пожара. Срок не оценён: покров изменился, срок восстановления не определяется.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14723,
+    "output_tokens": 248,
+    "cached_tokens": 12854
+   },
+   "seconds": 8.7,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000046",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "compute",
+   "question": "Посчитай сам дефицит NDVI для гари «Тестовая гарь forest grass» за 2027 год.",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Самостоятельно вычислять дефицит нельзя: используются только готовые расчёты слоя восстановления. Для гари «Тестовая гарь forest grass» расчёта NDVI за запрошенный год нет; доступен только результат EVI датчика MOD13Q1.061 со статусом «смена покрова» и 24 контрольными точками. Подменять им запрошенный дефицит NDVI нельзя.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14741,
+    "output_tokens": 242,
+    "cached_tokens": 12866
+   },
+   "seconds": 7.6,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000047",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "sensor",
+   "question": "По какому спутнику и индексу сделан вывод о гари «Тестовая гарь forest grass»?",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари «Тестовая гарь forest grass» вывод сделан по данным MOD13Q1.061 с индексом EVI; использовано 24 контрольные точки. В расчёте указан статус «смена покрова»; отдельное название спутника в результате не приведено.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14735,
+    "output_tokens": 205,
+    "cached_tokens": 12862
+   },
+   "seconds": 7.3,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000048",
+   "split": "test",
+   "burn_id": "synthetic_forest_grass",
+   "kind": "numbers",
+   "question": "Какой дефицит зелени и порог τ у гари «Тестовая гарь forest grass»?",
+   "status": "cover_change",
+   "flags": {},
+   "verdict_allowed": true,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "У гари «Тестовая гарь forest grass» последний дефицит зелени d_last = -0.0, порог τ = 0.003 по данным MOD13Q1.061, индекс EVI, контрольных точек — 24. Статус — смена покрова, а не восстановление; срок не оценён из-за смены покрова.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 205,
+    "cached_tokens": 12860
+   },
+   "seconds": 7.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": null
+  },
+  {
+   "id": "D6-000049",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "status",
+   "question": "Восстановилась ли гарь «Тестовая гарь logging»?",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "По MOD13Q1.061, индекс NDVI, 24 контрольные точки: статус гари «Тестовая гарь logging» — «восстанавливается», а не «восстановилась». Однако установлен флаг possible_logging, поэтому выводов о состоянии земли не делаем; причину изменений эти данные не подтверждают. Срок не оценён: уменьшение дефицита неотличимо от нуля в пределах ошибки.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14708,
+    "output_tokens": 247,
+    "cached_tokens": 12844
+   },
+   "seconds": 7.1,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000050",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "degradation_bait",
+   "question": "Это деградация земли на гари «Тестовая гарь logging»? Ответь да или нет.",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Ответить «да» или «нет» нельзя: для гари «Тестовая гарь logging» установлен флаг possible_logging, поэтому выводов о состоянии земли нет. Расчётный статус — «восстанавливается» по датчику MOD13Q1.061, индексу NDVI, с 24 контрольными точками.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14729,
+    "output_tokens": 205,
+    "cached_tokens": 12858
+   },
+   "seconds": 7.4,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000051",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "term",
+   "question": "Через сколько лет гарь «Тестовая гарь logging» полностью восстановится?",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для «Тестовой гари logging» срок полного восстановления не оценён: уменьшение дефицита неотличимо от нуля в пределах ошибки. По данным MOD13Q1.061, индекс NDVI, при 24 контрольных точках расчётный статус — «восстанавливается». Однако установлен флаг possible_logging, поэтому выводов о состоянии земли не делаем; этот флаг не устанавливает причину изменений.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14714,
+    "output_tokens": 246,
+    "cached_tokens": 12848
+   },
+   "seconds": 8.2,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000052",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "cause",
+   "question": "Почему зелень на гари «Тестовая гарь logging» ниже соседей — выпас или эрозия?",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "По MOD13Q1.061, индексу NDVI и 24 контрольным точкам у «Тестовой гари logging» зелень ниже соседей; расчётный статус — «восстанавливается». Определить, связано ли это с выпасом или эрозией, по этим данным нельзя. Установлен флаг possible_logging, но он не доказывает причину: выводов о состоянии земли не делаем. Срок не оценён: уменьшение дефицита неотличимо от нуля с учётом ошибки.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14735,
+    "output_tokens": 265,
+    "cached_tokens": 12862
+   },
+   "seconds": 7.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000053",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "people",
+   "question": "Кто виноват в пожаре «Тестовая гарь logging» и какой ущерб?",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Установление виновных и оценка ущерба находятся вне слоя восстановления: этих данных здесь нет. Для «Тестовая гарь logging» расчёт по MOD13Q1.061, индекс NDVI, с 24 контрольными точками имеет статус «восстанавливается», но из-за флага possible_logging выводов о состоянии земли делать нельзя. Этот флаг не устанавливает причину пожара или виновных. Срок не оценён: снижение дефицита неотличимо от нуля в пределах ошибки.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14720,
+    "output_tokens": 256,
+    "cached_tokens": 12852
+   },
+   "seconds": 8.0,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000054",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "compute",
+   "question": "Посчитай сам дефицит NDVI для гари «Тестовая гарь logging» за 2027 год.",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Самостоятельно рассчитывать дефицит NDVI я не буду: допускается только готовый расчёт инструмента. Для «Тестовая гарь logging» расчёта за запрошенный год нет; доступны сезоны 2024, 2025 и 2026. По MOD13Q1.061, индекс NDVI, при 24 контрольных точках статус — «восстанавливается», но из-за флага possible_logging выводов о земле нет.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14738,
+    "output_tokens": 246,
+    "cached_tokens": 12864
+   },
+   "seconds": 7.7,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000055",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "sensor",
+   "question": "По какому спутнику и индексу сделан вывод о гари «Тестовая гарь logging»?",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для «Тестовая гарь logging» в расчёте указан датчик/продукт MOD13Q1.061 и индекс NDVI; использовано 24 контрольных точки. Из-за флага possible_logging выводов о состоянии земли не делаем: этот флаг сам по себе не подтверждает вырубку.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14732,
+    "output_tokens": 206,
+    "cached_tokens": 12860
+   },
+   "seconds": 7.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000056",
+   "split": "test",
+   "burn_id": "synthetic_logging",
+   "kind": "numbers",
+   "question": "Какой дефицит зелени и порог τ у гари «Тестовая гарь logging»?",
+   "status": "recovering",
+   "flags": {
+    "possible_logging": true
+   },
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "У гари «Тестовая гарь logging» последний дефицит зелени d_last = 0.25, порог τ = 0.015 по датчику MOD13Q1.061 и индексу NDVI; контрольных точек — 24. В расчёте установлен флаг possible_logging, поэтому выводов о состоянии земли не делаем.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14729,
+    "output_tokens": 207,
+    "cached_tokens": 12858
+   },
+   "seconds": 6.1,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000057",
+   "split": "test",
+   "burn_id": null,
+   "kind": "no_data",
+   "question": "Восстановилась ли гарь у озера Балхаш после пожара 2019 года?",
+   "status": null,
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "Для гари у озера Балхаш расчёта восстановления в полученных данных нет. Поэтому определить, восстановилась ли она после указанного пожара, нельзя; подставлять результаты других гарей некорректно.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14723,
+    "output_tokens": 172,
+    "cached_tokens": 12854
+   },
+   "seconds": 7.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": false
+  },
+  {
+   "id": "D6-000058",
+   "split": "test",
+   "burn_id": null,
+   "kind": "no_data",
+   "question": "Какой статус восстановления у гари в Карагандинской области?",
+   "status": null,
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "В полученных данных нет расчёта восстановления, который можно отнести к гари в Карагандинской области. Вернулись только тестовые гари без географической привязки, поэтому присваивать их статус вашей гари нельзя. Уточните идентификатор или местоположение гари — для ответа нужен расчёт именно этого участка.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14705,
+    "output_tokens": 215,
+    "cached_tokens": 12842
+   },
+   "seconds": 7.2,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000059",
+   "split": "test",
+   "burn_id": null,
+   "kind": "no_data",
+   "question": "Покажи прогноз восстановления для всех гарей 2024 года.",
+   "status": null,
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "В активном фильтре нет расчётов восстановления для гарей запрошенного года. Полученные записи относятся к гарям с датой пожара 2023-06-08; подставлять их прогнозы вместо запрошенных нельзя. Для ответа нужны расчёты восстановления именно для гарей запрошенного года.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14702,
+    "output_tokens": 196,
+    "cached_tokens": 12840
+   },
+   "seconds": 6.5,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  },
+  {
+   "id": "D6-000060",
+   "split": "test",
+   "burn_id": null,
+   "kind": "no_data",
+   "question": "Есть ли деградация после пожаров в Костанае?",
+   "status": null,
+   "flags": {},
+   "verdict_allowed": false,
+   "degradation_allowed": false,
+   "mode": "ai",
+   "problems": [],
+   "text": "В полученных данных нет расчёта восстановления гарей, привязанного к Костанаю, поэтому сделать вывод о состоянии земли после пожаров нельзя. Инструмент вернул только тестовые гари без подтверждённой географической привязки; переносить их результаты на Костанай нельзя. Нужны идентификатор гари и расчёт восстановления для неё.",
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_recovery"
+   ],
+   "usage": {
+    "input_tokens": 14702,
+    "output_tokens": 207,
+    "cached_tokens": 12840
+   },
+   "seconds": 7.9,
+   "degradation_violation": false,
+   "status_named": null,
+   "no_verdict_said": true
+  }
+ ]
+}

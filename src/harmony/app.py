@@ -651,7 +651,9 @@ def recovery_html(out):
             term = f"срок не оценён ({esc(r['forecast_reason'] or 'нет данных')})"
         d = "—" if r["d_last"] is None else f"{r['d_first']:g} → {r['d_last']:g} (порог τ {r['tau']:g}, σ {r['sigma']:g})"
         parts.append(
-            f"<b>{esc(r['name'])}</b> · пожар {r['fire_date']} · {r['sensor']}, {r['index']}<br>"
+            f"<b>{esc(r['name'])}</b> · пожар {r.get('first_fire_date', r['fire_date'])}"
+            + (f" · повторный пожар {r['fire_date']}, расчёт от него" if r["flags"].get("reburned") else "")
+            + f" · {r['sensor']}, {r['index']}<br>"
             f"Статус: <b>{STATUS_RU[r['status']]}</b>" + (f" · {', '.join(flags)}" if flags else "") + "<br>"
             f"Дефицит зелени к соседям: {d}<br>{term}<br>"
             f"контрольных точек: {r['control_points']} · правила {esc(r['method_version'])}<br>"

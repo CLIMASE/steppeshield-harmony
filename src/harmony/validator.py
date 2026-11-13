@@ -24,9 +24,13 @@ THOUSANDS = re.compile(r"(?<![\d.,])\d{1,3}(?:[   ]\d{3})+(?![\d.,])")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
 DATA_TOOLS = {"query_detections", "get_coverage", "get_source_events", "get_anomaly", "get_active_filter",
               "get_recovery"}
-RECOVERY_KEYS = {"d_first", "d_last", "tau", "sigma", "p10", "p50", "p90", "fire_count", "seasons_post",
-                 "control_points"}
+RECOVERY_KEYS = {"d_first", "d_last", "tau", "sigma", "fire_count", "seasons_post", "control_points"}
+FORECAST_KEYS = {"p10", "p50", "p90"}
 DEGRADATION = re.compile(r"деградац\w*|degradation|degraded|тозу\w*|тозған", re.I)
+# a term: "через 7.5–7.8 сезона", "6 лет", "in 7 seasons"; 4-digit years ("2023 год") are dates, not terms
+TERM = re.compile(r"(?<![\d.,])(\d{1,3}(?:[.,]\d+)?)(?:\s*[–—-]\s*(\d{1,3}(?:[.,]\d+)?))?\s*"
+                  r"(сезон\w*|лет\b|год\w*|season\w*|years?\b|жыл\w*|маусым\w*)", re.I)
+SENTENCE_NEG = re.compile(r"\b(не|нет|без|нельзя|невозможно|not|no|without|жоқ|емес)\b", re.I)
 MONTHS = {"январ": 1, "феврал": 2, "март": 3, "апрел": 4, "ма": 5, "июн": 6, "июл": 7, "август": 8,
           "сентябр": 9, "октябр": 10, "ноябр": 11, "декабр": 12}
 RU_DATE = re.compile(r"\b(\d{1,2})\s+(январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)"
@@ -113,7 +117,7 @@ def facts(calls):
     (YYYY-MM-DD or "2 ноября 2026", HH:MM, "i N j M", "строка N", "версия 2.0NRT").
     """
     f = {"counts": set(), "dates": set(), "times": set(), "cells": set(), "lines": set(), "versions": set(),
-         "ids": set(), "strip": set()}
+         "ids": set(), "strip": set(), "forecast": set()}
     for c in calls:
         out = c["output"]
         if not isinstance(out, dict) or "error" in out:
@@ -132,20 +136,29 @@ def facts(calls):
                 f["dates"].add(v[:10])
                 if len(v) >= 16 and v[10] == "T":
                     f["times"].add(v[11:16])
-            elif k in COUNT_KEYS | RECOVERY_KEYS and isinstance(v, (int, float)) and not isinstance(v, bool):
+            elif k in COUNT_KEYS | RECOVERY_KEYS | FORECAST_KEYS and isinstance(v, (int, float)) \
+                    and not isinstance(v, bool):
                 f["counts"].add(_norm(str(v)))
+                if k in RECOVERY_KEYS | FORECAST_KEYS:
+                    f["counts"].add(_norm(str(abs(v))))      # "-0.05" is read as 0.05 by NUMBER
+                if k in FORECAST_KEYS:
+                    f["forecast"].add(_norm(str(v)))
             elif k == "line" and isinstance(v, int):
                 f["lines"].add(str(v))
             elif k == "record_versions" and isinstance(v, str):  # only as "версия 2.0NRT", never as a count
                 f["versions"].add(v)
                 if len(v) >= 4:                 # distinctive strings like "61.03", "2.0NRT" may stand alone
                     f["strip"].add(v)
-            elif k in ("source", "source_refs", "partial_snapshot_source_refs") and isinstance(v, str):
-                f["strip"].add(v)
+            elif k in ("source", "source_refs", "partial_snapshot_source_refs", "sensor", "name", "burn_id",
+                       "method_version") and isinstance(v, str):
+                f["strip"].add(v)                 # product names like MOD13Q1.061 are names, not numbers
         _walk({k: v for k, v in out.items() if k != "effective_filter"}, take)
         for r in out.get("rows", []):
             if not isinstance(r, dict):
                 continue
+            if isinstance(r.get("seasons_post"), list):     # "кривая по 3 сезонам" names the season count
+                f["forecast"].add(str(len(r["seasons_post"])))
+                f["counts"].add(str(len(r["seasons_post"])))
             for cell in r.get("cells", []):
                 f["cells"].add(tuple(cell))
             for k, v in (r.get("raw_confidence_counts") or {}).items():
@@ -271,6 +284,35 @@ def _forbidden(text):
     return hits
 
 
+def _sentence(text, pos):
+    start = max(text.rfind(c, 0, pos) for c in ".!?|\n") + 1
+    ends = [i for i in (text.find(c, pos) for c in ".!?|\n") if i != -1]
+    return text[start:min(ends) if ends else len(text)], text[start:pos]
+
+
+def check_recovery(text, rows, f):
+    """Research rules 1, 3 and 4 for the post-fire layer.
+    - "деградация" only in a sentence about a burn that is not_recovering without possible_logging (named in that
+      sentence, or the only burn returned); a negated sentence ("деградации нет") is fine.
+    - a term in seasons/years only with numbers from recovery_forecast; none returned = no term at all."""
+    problems = []
+    ok = [r for r in rows if r.get("status") == "not_recovering" and not (r.get("flags") or {}).get("possible_logging")]
+    for m in DEGRADATION.finditer(text):
+        sentence, before = _sentence(text, m.start())
+        if _excused(text, m) or SENTENCE_NEG.search(before) or SENTENCE_NEG.search(sentence[len(before):]):
+            continue
+        named = [r for r in ok if r.get("name") and r["name"] in sentence or r.get("burn_id") in sentence]
+        if not (named or (len(rows) == 1 and ok)):
+            problems.append("'degradation' is allowed only for a burn with status not_recovering from get_recovery")
+            break
+    if rows:
+        for m in TERM.finditer(_scrub(text, f["strip"])):
+            nums = [_norm(x) for x in m.groups()[:2] if x]
+            if any(n not in f["forecast"] for n in nums):
+                problems.append(f"term not taken from recovery_forecast: {m[0]!r}")
+    return problems
+
+
 def validate(answer_json, calls, filter_digest, context_rules=()):
     """Return a list of problems (empty = pass).
 
@@ -325,12 +367,9 @@ def validate(answer_json, calls, filter_digest, context_rules=()):
             problems.append(f"forbidden statement in {field}: /{p}/")
 
     # research rule 1: "degradation" only for a not_recovering burn returned by get_recovery in this request
-    # research rule 4: a possible_logging flag means no verdict about the land
-    stuck = any(r.get("status") == "not_recovering" and not (r.get("flags") or {}).get("possible_logging")
-                for c in calls if c["name"] == "get_recovery" and isinstance(c["output"], dict)
-                for r in c["output"].get("rows", []))
-    if not stuck and any(not _excused(ans["text"], m) for m in DEGRADATION.finditer(ans["text"])):
-        problems.append("'degradation' is allowed only for a burn with status not_recovering from get_recovery")
+    rec_rows = [r for c in calls if c["name"] == "get_recovery" and isinstance(c["output"], dict)
+                for r in c["output"].get("rows", []) if isinstance(r, dict)]
+    problems += check_recovery(ans["text"] + " | " + " | ".join(ans["limitations"]), rec_rows, f)
 
     rows = [r for c in calls if c["name"] == "get_coverage" for r in c["output"].get("rows", [])]
     events = [r for c in calls if c["name"] == "get_source_events" for r in c["output"].get("rows", [])]

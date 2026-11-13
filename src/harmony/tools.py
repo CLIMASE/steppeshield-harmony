@@ -333,8 +333,8 @@ def get_recovery(conn, fs, burn_id=None):
             lat, lon = sum(p["lat"] for p in pts) / len(pts), sum(p["lon"] for p in pts) / len(pts)
             if not any(lat_lon_in(name, lat, lon) for name in regs):
                 continue
-        covers = [p["landcover_before"] for p in pts]
-        vi = "evi" if max(set(covers), key=covers.count) == "forest" else "ndvi"
+        import statistics
+        vi = "evi" if statistics.mode([p["landcover_before"] for p in pts]) == "forest" else "ndvi"   # as recovery.run
         res = {r["product"]: r for r in conn.execute(
             "SELECT * FROM recovery_result WHERE burn_id=? AND unit='area' AND vi=?", (b["burn_id"], vi))}
         product = next((p for p in PRIMARY_PRODUCTS if p in res), None)
@@ -345,7 +345,8 @@ def get_recovery(conn, fs, burn_id=None):
         fc = r.get("recovery_forecast")
         rows.append({
             "recovery_id": f"{b['burn_id']}|{product}|{vi}", "burn_id": b["burn_id"], "name": b["name"],
-            "fire_date": r["fire_date"], "fire_count": r["fire_count"], "sensor": product, "index": vi.upper(),
+            "first_fire_date": b["fire_date"], "fire_date": r["fire_date"], "fire_count": r["fire_count"],
+            "sensor": product, "index": vi.upper(),
             "status": r["status"], "reason": r["reason"], "flags": r["flags"],
             "d_first": rnd(r.get("d_first")), "d_last": rnd(r.get("d_last")), "tau": rnd(r.get("tau")),
             "sigma": rnd(r.get("sigma")), "seasons_post": r.get("seasons_post", []),

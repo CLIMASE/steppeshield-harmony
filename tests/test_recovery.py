@@ -247,6 +247,29 @@ class Tool(_Fixture, unittest.TestCase):
         east = FilterState(date(2023, 6, 8), date(2023, 6, 15), region_ids=frozenset({"north"}))
         self.assertEqual(tools.get_recovery(self.conn, east)["rows"], [])    # burn centroid is in "east"
 
+    def test_term_only_from_forecast(self):
+        from harmony import tools
+        from harmony.filters import FilterState
+        self.load({2024: 0.15, 2025: 0.16, 2026: 0.17})
+        out = tools.get_recovery(self.conn, FilterState(date(2023, 6, 8), date(2023, 6, 15)))
+        r = out["rows"][0]
+        self.assertIsNone(r["recovery_forecast"])
+        bad = self.answer(f"Восстановление через {r['control_points']} сезонов.", out, [r["recovery_id"]])
+        self.assertTrue(any("recovery_forecast" in p for p in bad))       # control_points is not a term
+        ok = self.answer("Срок не оценён: дефицит не уменьшается, кривая по 3 сезонам.", out, [r["recovery_id"]])
+        self.assertEqual(ok, [])
+
+    def test_negated_degradation_is_fine(self):
+        from harmony import tools
+        from harmony.filters import FilterState
+        self.load(curve(0.2, 0.3))
+        out = tools.get_recovery(self.conn, FilterState(date(2023, 6, 8), date(2023, 6, 15)))
+        r = out["rows"][0]
+        for text in ("Деградации нет: гарь восстанавливается.", "Говорить о деградации нельзя."):
+            self.assertEqual(self.answer(text, out, [r["recovery_id"]]), [], text)
+        lim = self.answer("Гарь восстанавливается.", dict(out), [r["recovery_id"]])
+        self.assertEqual(lim, [])
+
     def test_degradation_needs_not_recovering(self):
         from harmony import tools
         from harmony.filters import FilterState
