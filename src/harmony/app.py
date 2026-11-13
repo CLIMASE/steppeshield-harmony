@@ -23,9 +23,9 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, 
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
-                               QVBoxLayout, QWidget, QHeaderView, QMessageBox)
+                               QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog)
 
-from . import analyst, db, ingest, tools
+from . import analyst, db, export, ingest, report, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -90,6 +90,7 @@ class MapView(QGraphicsView):
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.points = []
+        self.cells = []
         self._draw_frame()
 
     def _draw_frame(self):
@@ -137,6 +138,37 @@ class MapView(QGraphicsView):
             self.scene().addItem(item)
             self.points.append(item)
         return len(rows)
+
+    def show_ml(self, rows):
+        """Experimental ML layer: 10 km cells with a model estimate. Yellow = above the norm (coverage unknown),
+        dashed = source_sensitive. Drawn under the points; never a fill, so empty cells stay empty."""
+        for it in self.cells:
+            self.scene().removeItem(it)
+        self.cells = []
+        by_cell = {}
+        for r in rows:
+            by_cell.setdefault((r["cell_i"], r["cell_j"]), []).append(r)
+        k = 10 / R_KM
+        for (i, j), rs in by_cell.items():
+            lon0, lon1 = (math.degrees(x * k / C50) for x in (i, i + 1))
+            lat0, lat1 = (math.degrees(math.asin(max(-1.0, min(1.0, y * k * C50)))) for y in (j, j + 1))
+            poly = QPolygonF([QPointF(*project(lo, la)) for lo, la in
+                              ((lon0, lat0), (lon1, lat0), (lon1, lat1), (lon0, lat1))])
+            above = any(r["above_norm"] for r in rs)
+            pen = QPen(QColor(FOCUS if above else TEXT2), 2 if above else 1)
+            pen.setCosmetic(True)
+            if any(r["source_sensitive"] for r in rs):
+                pen.setStyle(Qt.DashLine)
+            item = QGraphicsPolygonItem(poly)
+            item.setPen(pen)
+            item.setZValue(-1)
+            item.setToolTip("Эксперимент ML, ячейка i {} j {}\n".format(i, j) + "\n".join(
+                f"{r['iso_week']} {r['platform']} {r['daynight']}: наблюдено {r['observed']}, "
+                f"ожидаемо {r['expected']:g} (5–95%: {r['p_lower']:g}–{r['p_upper']:g})"
+                + (" · выше нормы" if r["above_norm"] else "") for r in rs))
+            self.scene().addItem(item)
+            self.cells.append(item)
+        return len(self.cells)
 
     def fit(self):
         """Fit to the current points (they ignore transformations, so use their positions)."""
@@ -367,7 +399,20 @@ class MainWindow(QMainWindow):
                 lay.addWidget(cb)
                 self.checks[k] = cb
         self.window_box.currentTextChanged.connect(self._emit)
+        lay.addWidget(QLabel("СЛОИ"))
+        self.ml_box = QCheckBox("Эксперимент ML")
+        self.ml_box.setToolTip("Ожидаемое число обнаружений по замороженной норме (5–95%). Жёлтая рамка — выше нормы, "
+                               "покрытие неизвестно; пунктир — вывод зависит от спутника. Не аномалия и не замена "
+                               "данных; пустые ячейки не заполняются.")
+        self.ml_box.toggled.connect(lambda _: self.refresh(self.bus.fs))
+        lay.addWidget(self.ml_box)
         lay.addStretch(1)
+        self.export_btn = QPushButton("Экспорт CSV + metadata + trace…")
+        self.export_btn.clicked.connect(self.export_dialog)
+        lay.addWidget(self.export_btn)
+        self.report_btn = QPushButton("Справка по событию (PDF)…")
+        self.report_btn.clicked.connect(self.report_dialog)
+        lay.addWidget(self.report_btn)
         w.setMinimumWidth(180)
         return w
 
@@ -392,6 +437,7 @@ class MainWindow(QMainWindow):
     def refresh(self, fs):
         n_points = self.map.show_detections(fs)
         n_rows = self.calendar.show_rows(fs)
+        n_ml = self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         self.inspector.setHtml("Ничего не выбрано")       # never keep a card from the previous filter
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
         self.analyst_view.setPlainText(card.answer["text"] + "\n\nОграничения: " +
@@ -399,9 +445,36 @@ class MainWindow(QMainWindow):
         snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
         more = " (показаны первые 200)" if self.calendar.truncated else ""
         self.state_label.setText(f"{n_points} тчк · {n_rows} строк{more} · снимок {snap}")
-        self.counts = {"detections_on_map": n_points, "calendar_rows": n_rows,
+        self.counts = {"detections_on_map": n_points, "calendar_rows": n_rows, "ml_cells": n_ml,
                        "empty_rows_labelled": sum(self.calendar.item(i, 4).text() == "нет записей"
                                                   for i in range(n_rows))}
+
+    def export_to(self, folder):
+        """Write calendar.csv, metadata.json, trace.json for the current filter (same filter as the views)."""
+        files = export.write(self.bus.fs, folder)
+        self.statusBar().showMessage(f"Экспорт: {len(files)} файла в {folder}", 8000)
+        return files
+
+    def export_dialog(self):
+        folder = QFileDialog.getExistingDirectory(self, "Папка для экспорта")
+        if folder:
+            try:
+                self.export_to(folder)
+            except Exception as e:   # a Qt slot must not die silently; show the reason
+                QMessageBox.warning(self, "Экспорт", f"Не удалось сохранить: {e}")
+
+    def report_to(self, path):
+        c = report.write_pdf(path, self.conn, self.bus.fs, self.map, self.ml_box.isChecked())
+        self.statusBar().showMessage(f"Справка сохранена: {path}", 8000)
+        return c
+
+    def report_dialog(self):
+        path, _ = QFileDialog.getSaveFileName(self, "Справка по событию", "harmony_report.pdf", "PDF (*.pdf)")
+        if path:
+            try:
+                self.report_to(path)
+            except Exception as e:   # a Qt slot must not die silently; show the reason
+                QMessageBox.warning(self, "Справка", f"Не удалось сохранить: {e}")
 
     # ---- analyst -----------------------------------------------------------
     def ask_about_selection(self):
@@ -530,7 +603,25 @@ class MainWindow(QMainWindow):
             f"<b>{d['platform']}</b> · {when} · {d['daynight']}<br>"
             f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка i {d['cell_i']} j {d['cell_j']}<br>"
             f"FRP {frp} · confidence {esc(str(d['confidence']))} (класс продукта, не вероятность) · "
-            f"type {esc(str(d['type']))}<br>id {det_id[:16]}…<br><br>" + "<br>".join(raw))
+            f"type {esc(str(d['type']))}<br>id {det_id[:16]}…<br><br>" + "<br>".join(raw)
+            + "<br><br>" + self._ml_note(d))
+
+    def _ml_note(self, d):
+        y, w, _ = date.fromisoformat(d["acq_date"]).isocalendar()
+        week = f"{y}-W{w:02d}"
+        rows = [r for r in tools.anomaly_rows(self.conn, self.bus.fs, cell=(d["cell_i"], d["cell_j"]), iso_week=week)
+                if r["platform"] == d["platform"] and r["daynight"] == d["daynight"]]
+        head = f"<b>Эксперимент ML</b> · {week} · {d['platform']} {d['daynight']} — не замена данных, не аномалия<br>"
+        if not rows:
+            return head + "Оценки нет (мало истории ячейки или платформа вне модели). Неизвестно — не ноль."
+        r = rows[0]
+        sens = {None: "не сравнимо", True: "да — выводы S-NPP и NOAA-20 расходятся", False: "нет"}[r["source_sensitive"]]
+        return head + (
+            f"наблюдено в ячейке за неделю: {r['observed']}; ожидаемо по норме: {r['expected']:g} "
+            f"(5–95%: {r['p_lower']:g}–{r['p_upper']:g}), если записи есть<br>"
+            f"{'выше нормы, покрытие неизвестно' if r['above_norm'] else 'в пределах нормы'} · "
+            f"source_sensitive: {sens}<br>модель {esc(r['model_version'])}"
+            + (" · этот год входил в обучение: описание подгонки, не проверка" if r["in_training"] else ""))
 
 
 def open_db(path=None):
@@ -550,6 +641,12 @@ def open_db(path=None):
         stored = None
     if not stored:
         ingest.ingest_pilot(conn, data_dir() / "pilot_v1")
+    layer = data_dir() / "ml/layer_v1.json"
+    if layer.is_file() and db.meta(conn, "ml_layer_sha256") != ingest.file_sha256(layer):
+        try:
+            ingest.ingest_ml_layer(conn, layer)
+        except ingest.IngestError:   # an experimental layer must never block the data; the layer stays empty
+            pass
     return conn
 
 

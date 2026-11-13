@@ -8,7 +8,7 @@ import getpass
 import sys
 import urllib.request
 
-from .ai_provider import DEFAULT_MODEL, KEYRING_SERVICE, KEYRING_USER, OpenAIProvider
+from .ai_provider import DEFAULT_MODEL, KEYRING_SERVICE, KEYRING_USER, OLD_KEYRING_SERVICE, OpenAIProvider, get_secret
 
 USERS = {"openai": KEYRING_USER, "firms": "firms_map_key", "earthdata": "earthdata_token"}
 # A small known L2 file (DOWNLOAD_LIST group C): LAADS serves it only with a valid Earthdata token.
@@ -18,8 +18,7 @@ FIRMS_AVAILABILITY = "https://firms.modaps.eosdis.nasa.gov/api/data_availability
 
 
 def get_firms_key():
-    import keyring
-    return keyring.get_password(KEYRING_SERVICE, USERS["firms"])
+    return get_secret(USERS["firms"])
 
 
 def check_firms(key):
@@ -33,8 +32,7 @@ def check_firms(key):
 
 
 def get_earthdata_token():
-    import keyring
-    return keyring.get_password(KEYRING_SERVICE, USERS["earthdata"])
+    return get_secret(USERS["earthdata"])
 
 
 def check_earthdata(token):
@@ -54,9 +52,9 @@ def main(cmd, which="openai"):
         sys.exit(__doc__)
     user = USERS[which]
     if cmd == "set":
-        key = getpass.getpass(f"{which} key (hidden): ").strip()
-        if not key:
-            sys.exit("empty key, nothing stored")
+        key = getpass.getpass(f"{which} key (hidden, paste with right click): ").strip()
+        if not key or not key.isprintable():
+            sys.exit("empty key or control characters (Ctrl+V in a hidden prompt?), nothing stored")
         keyring.set_password(KEYRING_SERVICE, user, key)
         print("stored in Windows Credential Manager")
     elif cmd == "check" and which == "openai":
@@ -79,8 +77,13 @@ def main(cmd, which="openai"):
         check_earthdata(token)
         print("token ok: protected LAADS file (MYD14, 2024-09-09 08:20 UTC) is readable")
     elif cmd == "delete":
-        keyring.delete_password(KEYRING_SERVICE, user)
-        print("deleted")
+        # explicit owner command: remove the key from both services, or the old copy would be migrated back
+        gone = 0
+        for service in (KEYRING_SERVICE, OLD_KEYRING_SERVICE):
+            if keyring.get_password(service, user) is not None:
+                keyring.delete_password(service, user)
+                gone += 1
+        print(f"deleted from {gone} keyring entr{'y' if gone == 1 else 'ies'}")
     else:
         sys.exit(__doc__)
 

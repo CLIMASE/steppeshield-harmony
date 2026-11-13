@@ -5,6 +5,7 @@ active FilterState: arguments can only narrow it. Outputs carry row_id /
 knowledge ids for evidence and are capped at MAX_ROWS rows.
 """
 import json
+import math
 import re
 from datetime import date, timedelta
 from pathlib import Path
@@ -174,7 +175,8 @@ def get_coverage(conn, fs, date_from=None, date_to=None, region_ids=None):
         where += " AND n_detections IS NOT NULL"
     rows = []
     for r in conn.execute(f"SELECT * FROM observation_row WHERE {where} "
-                          f"ORDER BY obs_date, region_id, daynight, platform", params):
+                          f"ORDER BY obs_date, region_id, daynight, "
+                          f"CASE platform WHEN 'Aqua' THEN 0 WHEN 'S-NPP' THEN 1 ELSE 2 END", params):  # pilot order
         extra = {"cells": []}
         if r["n_detections"] is not None and len(rows) < MAX_ROWS:
             key = (r["region_id"], r["obs_date"], r["daynight"], r["platform"])
@@ -216,14 +218,59 @@ def get_source_events(conn, fs, date_from=None, date_to=None):
     return _capped("get_source_events", rows)
 
 
+_areas = None
+
+
+def cell_center(i, j):
+    """Inverse of the pilot grid (sphere CEA, standard parallel 50°, 10 km): lon/lat of the cell centre."""
+    r, c50 = 6371.0088, math.cos(math.radians(50))
+    return (math.degrees((i + 0.5) * 10 / (r * c50)),
+            math.degrees(math.asin(max(-1.0, min(1.0, (j + 0.5) * 10 * c50 / r)))))
+
+
+def cell_regions(i, j):
+    global _areas
+    if _areas is None:
+        contract = json.loads((data_dir() / "pilot_v1/completion/pilot_contract.json").read_text(encoding="utf-8"))
+        _areas = contract["geography"]["areas"]
+    lon, lat = cell_center(i, j)
+    return {name for name, (w, s, e, n) in _areas.items() if w <= lon < e and s <= lat < n}
+
+
+def anomaly_rows(conn, fs, cell=None, iso_week=None):
+    """Experimental ML layer rows inside the active filter: ISO weeks overlapping the dates, its platforms, D/N and
+    regions (by cell centre). Rows exist only for positive cell-weeks; an absent row is unknown, never zero."""
+    d0, d1, plats, regs = _clamp(fs)               # refuses min_confidence like the other tools
+    if fs.bbox is not None:
+        raise ToolError("the ML layer does not support a map bbox yet")
+    if "standard" not in fs.products:              # the layer is built from the standard archive only
+        return []
+    out = []
+    for r in conn.execute("SELECT * FROM anomaly_score ORDER BY iso_week, cell_i, cell_j, platform, daynight"):
+        monday = date.fromisocalendar(int(r["iso_week"][:4]), int(r["iso_week"][6:]), 1)
+        if not (monday < d1 and d0 < monday + timedelta(days=7)):
+            continue
+        if r["platform"] not in plats or r["daynight"] not in fs.daynight:
+            continue
+        if cell is not None and (r["cell_i"], r["cell_j"]) != cell or iso_week is not None and r["iso_week"] != iso_week:
+            continue
+        # ponytail: region by cell centre; a cell straddling an area edge can differ from its points (ingest assigns
+        # regions per point). Per-cell area overlap if edge cells matter.
+        if regs is not None and not cell_regions(r["cell_i"], r["cell_j"]) & set(regs):
+            continue
+        row = dict(r)
+        for k in ("above_norm", "is_anomaly", "in_training"):
+            row[k] = bool(row[k])
+        row["source_sensitive"] = None if row["source_sensitive"] is None else bool(row["source_sensitive"])
+        out.append(row)
+    return out
+
+
 def get_anomaly(conn, fs, cell_or_region, iso_week):
     if not re.fullmatch(r"[0-9]{4}-W[0-9]{2}", iso_week):
         raise ToolError("iso_week must look like 2025-W23")
     if fs.bbox is not None:
         raise ToolError("get_anomaly does not support a map bbox yet")
-    if fs.region_ids is not None:
-        # ponytail: cells are not mapped to regions yet; add the mapping with the ML layer.
-        raise ToolError("get_anomaly cannot be limited to regions yet; clear the region filter")
     try:
         monday = date.fromisocalendar(int(iso_week[:4]), int(iso_week[6:]), 1)
     except ValueError as e:
@@ -234,13 +281,12 @@ def get_anomaly(conn, fs, cell_or_region, iso_week):
     if not m:
         return {"tool": "get_anomaly", "status": "not_computed", "rows": [], "harmonized_index": None,
                 "note": "Region-level anomaly is not available; scores exist only per 10 km cell."}
-    rows = [dict(r) for r in conn.execute(
-        "SELECT cell_i, cell_j, iso_week, model_version, expected, p_upper, observed, is_anomaly, "
-        "source_sensitive FROM anomaly_score WHERE cell_i=? AND cell_j=? AND iso_week=?",
-        (int(m[1]), int(m[2]), iso_week))]
+    rows = anomaly_rows(conn, fs, cell=(int(m[1]), int(m[2])), iso_week=iso_week)
     return {"tool": "get_anomaly", "status": "experimental" if rows else "not_computed",
             "rows": rows[:MAX_ROWS], "harmonized_index": None,
-            "note": "Experimental layer; never replaces source series and never fills empty days."}
+            "note": "Experimental layer: above_norm = above the 95th percentile of the frozen norm, coverage unknown; "
+                    "is_anomaly stays false; in_training = this year was in the fit; never replaces source series "
+                    "and never fills empty days."}
 
 
 _knowledge = None

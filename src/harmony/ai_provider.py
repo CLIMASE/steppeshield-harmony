@@ -11,7 +11,8 @@ from dataclasses import dataclass, field
 
 from .analyst import ProviderError
 
-KEYRING_SERVICE = "steppeshield-harmony"
+KEYRING_SERVICE = "harmony"                 # owner rule: keys only in keyring service "harmony"
+OLD_KEYRING_SERVICE = "steppeshield-harmony"   # read once to migrate; never deleted automatically
 KEYRING_USER = "openai_api_key"
 DEFAULT_MODEL = "gpt-6.1-sol"
 # USD per 1M tokens (model page, checked 2026-11-13): input, cached input, output.
@@ -26,9 +27,25 @@ class ProviderResponse:
     usage: dict = field(default_factory=dict)
 
 
-def get_key():
+def get_secret(user):
+    """Key from keyring service "harmony"; a valid key found only under the old service is copied over first.
+    Values are never printed or logged."""
     import keyring  # lazy: CI and offline mode do not need it
-    return keyring.get_password(KEYRING_SERVICE, KEYRING_USER)
+    value = keyring.get_password(KEYRING_SERVICE, user)
+    if value:
+        return value
+    old = keyring.get_password(OLD_KEYRING_SERVICE, user)
+    if old and old.isprintable() and old.strip() == old:      # a broken paste (control char) is not migrated
+        try:
+            keyring.set_password(KEYRING_SERVICE, user, old)
+        except Exception:   # locked Credential Manager: still usable this time, migration retried next time
+            pass
+        return old
+    return None
+
+
+def get_key():
+    return get_secret(KEYRING_USER)
 
 
 def cost_usd(model, usage):

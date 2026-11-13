@@ -117,6 +117,70 @@ class Window(unittest.TestCase):
         finally:
             w.checks["north"].setChecked(False)
 
+    def test_ml_layer_toggle(self):
+        w = self.win
+        self.assertEqual(w.counts["ml_cells"], 0)            # off by default
+        w.ml_box.setChecked(True)
+        try:
+            self.assertGreater(w.counts["ml_cells"], 0)
+            self.assertEqual(len(w.map.cells), w.counts["ml_cells"])
+            self.assertTrue(all(c.zValue() < 0 for c in w.map.cells))
+            det = w.map.points[0].data(0)
+            w.show_detection(det)
+            self.assertIn("Эксперимент ML", w.inspector.toPlainText())
+            self.assertIn("не аномалия", w.inspector.toPlainText())
+            w.window_box.setCurrentIndex(1)                 # November 2026: no archive, no rows
+            self.assertEqual(w.counts["ml_cells"], 0)
+        finally:
+            w.window_box.setCurrentIndex(0)
+            w.ml_box.setChecked(False)
+
+    def test_report_pdf(self):
+        import tempfile
+        w = self.win
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "r.pdf"
+            c = w.report_to(path)
+            data = path.read_bytes()
+        self.assertTrue(data.startswith(b"%PDF"))
+        self.assertGreater(len(data), 10000)
+        self.assertEqual(c["n_rows"], w.counts["calendar_rows"])
+        self.assertEqual(c["n_detections"], w.counts["detections_on_map"])
+        self.assertEqual(c["n_empty"], w.counts["empty_rows_labelled"])
+        self.assertTrue(c["conclusion"].startswith("Карточка по правилам."))
+        self.assertTrue(c["limitations"] and not any(x.startswith("rule_") for x in c["limitations"]))
+        self.assertEqual(c["ml"]["models"], [])               # layer off: no model on the sheet
+        with self.assertRaises(OSError):
+            w.report_to(Path(d) / "missing_dir" / "x" / "r.pdf")
+        from harmony import report
+        from harmony.filters import FilterState
+        from datetime import date
+        empty = report.content(w.conn, FilterState(date(2023, 6, 8), date(2023, 6, 15),
+                                                   platforms=frozenset({"NOAA-20"}), region_ids=frozenset({"east"})))
+        self.assertEqual((empty["n_rows"], empty["n_detections"], empty["n_empty"]), (0, 0, 0))
+        whole = report.content(w.conn, FilterState(date(2023, 1, 1), date(2027, 1, 1)))
+        self.assertEqual((whole["n_rows"], whole["n_detections"]), (152, 3395))   # totals not capped
+
+    def test_export_follows_window_filter(self):
+        import tempfile
+        w = self.win
+        import csv
+        name = {"aqua": "Aqua", "snpp": "S-NPP", "noaa20": "NOAA-20"}
+        for idx in (0, 1):                                    # both pilot windows
+            w.window_box.setCurrentIndex(idx)
+            try:
+                with tempfile.TemporaryDirectory() as d:
+                    w.export_to(d)
+                    with open(Path(d) / "calendar.csv", encoding="utf-8", newline="") as f:
+                        got = [(r["date_utc"], r["daynight"], r["area_id"], name[r["platform"]],
+                                int(r["positive_count"]) if r["positive_count"] else None,
+                                int(r["positive_cells"]) if r["positive_cells"] else None) for r in csv.DictReader(f)]
+                shown = [(r["date_utc"], r["daynight"], r["region_id"], r["platform"], r["positive_count"],
+                          r["positive_cells"]) for r in w.calendar.rows]
+                self.assertEqual(got, shown)                  # same rows, same values, same order as the table
+            finally:
+                w.window_box.setCurrentIndex(0)
+
     def test_mouse_click_on_point(self):
         from PySide6.QtCore import Qt
         from PySide6.QtTest import QTest

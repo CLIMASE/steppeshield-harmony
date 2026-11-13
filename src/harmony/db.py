@@ -1,7 +1,7 @@
 """SQLite storage (spec T2, observation_row adapted to the pilot contract — see DECISIONS.md)."""
 import sqlite3
 
-SCHEMA_VERSION = "1"
+SCHEMA_VERSION = "3"   # 2: anomaly_score per platform x D/N (ML layer); 3: post-fire recovery tables
 # Contract platform ids <-> display names used by the DB and AI tools (T2/T4).
 PLATFORM_NAME = {"aqua": "Aqua", "snpp": "S-NPP", "noaa20": "NOAA-20"}
 PLATFORM_ID = {v: k for k, v in PLATFORM_NAME.items()}
@@ -56,10 +56,33 @@ CREATE TABLE IF NOT EXISTS cell_day_agg(cell_i INT, cell_j INT, acq_date TEXT,
 CREATE TABLE IF NOT EXISTS source_event(event_id TEXT PRIMARY KEY, platform TEXT,
   starts_utc TEXT, ends_utc TEXT, kind TEXT, note TEXT);
 
-CREATE TABLE IF NOT EXISTS anomaly_score(cell_i INT, cell_j INT, iso_week TEXT,
-  model_version TEXT, expected REAL, p_upper REAL, observed INT,
-  is_anomaly INT, source_sensitive INT,
-  PRIMARY KEY(cell_i, cell_j, iso_week, model_version)) WITHOUT ROWID;
+-- Experimental ML layer (data/ml/layer_v1.json). Rows only for positive cell-weeks; absent = unknown, never 0.
+-- is_anomaly stays 0 until coverage masks exist (DECISIONS 2026-11-14); source_sensitive NULL = not comparable.
+CREATE TABLE IF NOT EXISTS anomaly_score(cell_i INT NOT NULL, cell_j INT NOT NULL, iso_week TEXT NOT NULL,
+  platform TEXT NOT NULL, daynight TEXT NOT NULL CHECK(daynight IN ('D','N')), model_version TEXT NOT NULL,
+  expected REAL NOT NULL, p_lower REAL NOT NULL, p_upper REAL NOT NULL, observed INT NOT NULL CHECK(observed > 0),
+  above_norm INT NOT NULL, is_anomaly INT NOT NULL CHECK(is_anomaly = 0), source_sensitive INT,
+  in_training INT NOT NULL,
+  PRIMARY KEY(cell_i, cell_j, iso_week, platform, daynight, model_version)) WITHOUT ROWID;
+
+-- Post-fire recovery ("После пожара"). Observations are AppEEARS point samples; an absent composite is unknown.
+CREATE TABLE IF NOT EXISTS burn_area(burn_id TEXT PRIMARY KEY, name TEXT NOT NULL, fire_date TEXT NOT NULL,
+  area_ha REAL, reference_area_ha REAL, source TEXT NOT NULL, note TEXT);
+CREATE TABLE IF NOT EXISTS recovery_point(burn_id TEXT NOT NULL REFERENCES burn_area(burn_id), point_id TEXT NOT NULL,
+  role TEXT NOT NULL CHECK(role IN ('burn','control')), lat REAL NOT NULL, lon REAL NOT NULL,
+  landcover_before TEXT, landcover_now TEXT, PRIMARY KEY(burn_id, point_id)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS recovery_obs(burn_id TEXT NOT NULL, point_id TEXT NOT NULL, product TEXT NOT NULL,
+  obs_date TEXT NOT NULL, ndvi REAL, evi REAL, reliability INTEGER,
+  PRIMARY KEY(burn_id, point_id, product, obs_date),
+  FOREIGN KEY(burn_id, point_id) REFERENCES recovery_point(burn_id, point_id)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS recovery_source(burn_id TEXT NOT NULL, file_name TEXT NOT NULL, sha256 TEXT NOT NULL,
+  rows INTEGER NOT NULL, imported_utc TEXT NOT NULL, PRIMARY KEY(burn_id, sha256)) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS recovery_result(burn_id TEXT NOT NULL, unit TEXT NOT NULL, product TEXT NOT NULL,
+  vi TEXT NOT NULL CHECK(vi IN ('ndvi','evi')),
+  status TEXT NOT NULL CHECK(status IN ('recovered','recovering','not_recovering','cover_change','insufficient',
+    'cropland')),
+  reason TEXT NOT NULL, flags TEXT NOT NULL, result_json TEXT NOT NULL, method_version TEXT NOT NULL,
+  computed_utc TEXT NOT NULL, PRIMARY KEY(burn_id, unit, product, vi)) WITHOUT ROWID;
 
 CREATE TABLE IF NOT EXISTS ai_log(id INTEGER PRIMARY KEY, ts_utc TEXT, filter_digest TEXT,
   question TEXT, answer_json TEXT, mode TEXT, validator_result TEXT);
@@ -85,7 +108,10 @@ def connect(path):
         conn.execute("PRAGMA journal_mode=WAL")
     has_meta = conn.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='meta'").fetchone()
     existing = meta(conn, "schema_version") if has_meta else None
-    if existing not in (None, SCHEMA_VERSION):
+    if existing == "1":   # v1 -> v2: anomaly_score was never written in v1, so it is rebuilt empty
+        with conn:
+            conn.execute("DROP TABLE IF EXISTS anomaly_score")
+    elif existing not in (None, "2", SCHEMA_VERSION):   # v2 -> v3 only adds tables (CREATE IF NOT EXISTS below)
         conn.close()
         raise RuntimeError(f"database schema {existing} != {SCHEMA_VERSION}; migration required")
     conn.executescript(SCHEMA)

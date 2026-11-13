@@ -260,3 +260,132 @@ def ingest_pilot(conn, snapshot_dir):
         conn.execute("INSERT INTO meta VALUES('pilot_duplicate_conflicts', ?)", (json.dumps(conflicts),))
     return IngestResult(contract_sha, len(dets), len(rows),
                         sum(1 for r in rows if r[6] is None), excluded, tuple(conflicts))
+
+
+ML_FIELDS = ("cell_i", "cell_j", "iso_week", "platform", "daynight", "model_version", "expected", "p_lower", "p_upper",
+             "observed", "above_norm", "source_sensitive", "in_training")
+
+
+def ingest_ml_layer(conn, path):
+    """Replace the experimental ML layer (anomaly_score) with data/ml/layer_v1.json; validated before writing."""
+    sha = file_sha256(path)
+    doc = json.loads(Path(path).read_text(encoding="utf-8"))
+    errors = [] if doc.get("layer") == "harmony_ml_layer_v1" and doc.get("is_anomaly") is False else ["bad layer header"]
+    rows = doc.get("rows", [])
+    labels = {(r.get("cell_i"), r.get("cell_j"), r.get("iso_week"), r.get("daynight"), r.get("platform")):
+              r.get("above_norm") for r in rows}
+    for n, r in enumerate(rows):
+        if set(r) != set(ML_FIELDS):
+            errors.append(f"row {n}: fields {sorted(set(r) ^ set(ML_FIELDS))}")
+            continue
+        week_ok = bool(re.fullmatch(r"[0-9]{4}-W[0-9]{2}", r["iso_week"]))
+        try:
+            date.fromisocalendar(int(r["iso_week"][:4]), int(r["iso_week"][6:]), 1)
+        except ValueError:
+            week_ok = False
+        k = (r["cell_i"], r["cell_j"], r["iso_week"], r["daynight"])
+        a, b = labels.get(k + ("S-NPP",)), labels.get(k + ("NOAA-20",))
+        sens = None if a is None or b is None or r["platform"] == "Aqua" else a != b
+        if not (week_ok and r["platform"] in PLATFORM_NAME.values() and r["daynight"] in ("D", "N")
+                and r["observed"] > 0 and r["p_lower"] <= r["expected"] <= r["p_upper"]
+                and r["above_norm"] == (r["observed"] > r["p_upper"] and r["observed"] >= 3)
+                and r["source_sensitive"] == sens):
+            errors.append(f"row {n}: invalid values or labels")
+    if errors:
+        raise IngestError(errors)
+    with conn:
+        conn.execute("DELETE FROM anomaly_score")
+        conn.executemany("INSERT INTO anomaly_score VALUES(?,?,?,?,?,?,?,?,?,?,?,0,?,?)", [
+            (r["cell_i"], r["cell_j"], r["iso_week"], r["platform"], r["daynight"], r["model_version"], r["expected"],
+             r["p_lower"], r["p_upper"], r["observed"], int(r["above_norm"]),
+             None if r["source_sensitive"] is None else int(r["source_sensitive"]), int(r["in_training"]))
+            for r in doc["rows"]])
+        conn.execute("INSERT OR REPLACE INTO meta VALUES('ml_layer_sha256', ?)", (sha,))
+    return len(doc["rows"])
+
+
+# ---- post-fire recovery: AppEEARS point samples ---------------------------------------------------------------
+VI_FILL_LIMIT = 1.5     # AppEEARS CSV values are scaled (-0.2..1); raw integers (x10000) are scaled here
+
+
+def _vi(value):
+    if value in (None, ""):
+        return None
+    v = float(value)
+    if abs(v) > VI_FILL_LIMIT:
+        v = v * 0.0001
+    return v if -0.2 <= v <= 1.0 else None          # fill values (-3000, -15000) and out-of-range become unknown
+
+
+def _product_columns(header):
+    """{product: {"ndvi": col, "evi": col, "reliability": col}} from AppEEARS names like
+    MOD13Q1_061__250m_16_days_NDVI (EVI2 is ignored)."""
+    out = {}
+    for col in header:
+        parts = col.split("_")
+        if len(parts) < 3 or not parts[1].isdigit():
+            continue
+        product = f"{parts[0]}.{parts[1]}"
+        low = col.lower()
+        key = ("ndvi" if low.endswith("_ndvi") else "evi" if low.endswith("_evi")
+               else "reliability" if low.endswith("pixel_reliability") else None)
+        if key:
+            out.setdefault(product, {})[key] = col
+    return {p: c for p, c in out.items() if "ndvi" in c and "reliability" in c}
+
+
+def ingest_recovery(conn, burn, points_csv, results_csvs):
+    """burn: {"burn_id", "name", "fire_date", "area_ha", "reference_area_ha", "source", "note"}.
+    points_csv: point_id, role (burn|control), lat, lon, landcover_before, landcover_now.
+    results_csvs: AppEEARS point-sample CSVs (ID, Category, Latitude, Longitude, Date, <product layers>).
+    Validated before the first write; re-importing the same file is a no-op."""
+    errors, points, obs, sources = [], {}, [], []
+    with open(points_csv, newline="", encoding="utf-8") as f:
+        for n, r in enumerate(csv.DictReader(f), start=2):
+            try:
+                if r["role"] not in ("burn", "control"):
+                    raise ValueError(f"role {r['role']!r}")
+                points[r["point_id"]] = (r["role"], float(r["lat"]), float(r["lon"]),
+                                         r.get("landcover_before") or None, r.get("landcover_now") or None)
+            except (KeyError, ValueError) as e:
+                errors.append(f"{Path(points_csv).name}:{n}: {e}")
+    try:
+        date.fromisoformat(burn["fire_date"])
+    except (KeyError, ValueError):
+        errors.append("burn: fire_date must be YYYY-MM-DD")
+    for path in results_csvs:
+        sha = file_sha256(path)
+        rows = 0
+        with open(path, newline="", encoding="utf-8") as f:
+            reader = csv.DictReader(f)
+            cols = _product_columns(reader.fieldnames or [])
+            if not cols or not {"ID", "Date"} <= set(reader.fieldnames or []):
+                errors.append(f"{Path(path).name}: not an AppEEARS point sample with NDVI and pixel reliability")
+                continue
+            for n, r in enumerate(reader, start=2):
+                rows += 1
+                if r["ID"] not in points:
+                    errors.append(f"{Path(path).name}:{n}: point {r['ID']!r} not in the points file")
+                    continue
+                try:
+                    d = date.fromisoformat(r["Date"][:10]).isoformat()
+                    for product, c in cols.items():
+                        rel = r[c["reliability"]]
+                        obs.append((burn["burn_id"], r["ID"], product, d, _vi(r[c["ndvi"]]),
+                                    _vi(r[c["evi"]]) if "evi" in c else None, int(float(rel)) if rel != "" else None))
+                except ValueError as e:
+                    errors.append(f"{Path(path).name}:{n}: {e}")
+        sources.append((burn["burn_id"], Path(path).name, sha, rows))
+    if errors:
+        raise IngestError(errors)
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
+    with conn:
+        conn.execute("INSERT OR REPLACE INTO burn_area VALUES(?,?,?,?,?,?,?)",
+                     (burn["burn_id"], burn["name"], burn["fire_date"], burn.get("area_ha"),
+                      burn.get("reference_area_ha"), burn["source"], burn.get("note")))
+        conn.executemany("INSERT OR REPLACE INTO recovery_point VALUES(?,?,?,?,?,?,?)",
+                         [(burn["burn_id"], pid, *v) for pid, v in points.items()])
+        conn.executemany("INSERT OR REPLACE INTO recovery_obs VALUES(?,?,?,?,?,?,?)", obs)
+        conn.executemany("INSERT OR IGNORE INTO recovery_source VALUES(?,?,?,?,?)",
+                         [(*s, now) for s in sources])
+    return {"points": len(points), "observations": len(obs), "products": sorted({o[2] for o in obs})}

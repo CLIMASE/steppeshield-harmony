@@ -37,7 +37,7 @@ class Imported(unittest.TestCase):
         self.assertEqual((r.detections, r.rows, r.empty_rows), (3395, 152, 98))
         self.assertEqual(r.excluded, {"Terra": 7241, "T": 2797})
         self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM detection").fetchone()[0], 3395)
-        self.assertEqual(db.meta(self.conn, "schema_version"), "1")
+        self.assertEqual(db.meta(self.conn, "schema_version"), db.SCHEMA_VERSION)
 
     def test_rtree_available_and_filled(self):
         self.assertEqual(db.meta(self.conn, "rtree"), "1")
