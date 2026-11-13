@@ -37,8 +37,10 @@ class Session:
         self.conn, self.fs, self.calls = conn, fs, []
 
     def call(self, name, **args):
-        out = tools.call_tool(self.conn, self.fs, name, args)
+        out = tools.call_tool(self.conn, self.fs, name, args)          # exactly what the model sees
         self.calls.append({"name": name, "arguments": args, "output": out})
+        if name == "get_coverage":                                    # full rows only to compose the text
+            return tools.get_coverage(self.conn, self.fs, **args)
         return out
 
 

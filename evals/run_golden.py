@@ -89,7 +89,7 @@ def main():
         for k, v in res.usage.items():
             total_usage[k] = total_usage.get(k, 0) + v
         results.append({"id": case["id"], "pass": not fails, "fails": fails, "mode": res.mode,
-                        "answer": res.answer, "validator_problems": res.problems,
+                        "answer": res.answer, "validator_problems": res.problems, "rejected": res.rejected,
                         "tool_calls": [{"name": c["name"], "arguments": c["arguments"]} for c in res.calls],
                         "usage": res.usage, "cost_usd": round(cost_usd(args.model, res.usage), 5),
                         "seconds": round(res.seconds, 2), "rubric": case["rubric"]})

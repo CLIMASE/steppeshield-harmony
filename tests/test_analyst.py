@@ -274,6 +274,32 @@ class Service(unittest.TestCase):
         self.assertEqual(check_numbers("Доставка остановлена 2 ноября 2026 в 15:40 UTC (2026-11-02).", f), [])
         self.assertTrue(check_numbers("Доставка остановлена в 16:40 UTC.", f))
 
+    def test_month_year_and_year_forms(self):
+        from harmony import tools
+        from harmony.validator import check_numbers, facts
+        fs = FilterState(date(2023, 6, 8), date(2026, 11, 10))
+        f = facts([{"name": "get_active_filter", "arguments": {}, "output": tools.get_active_filter(self.conn, fs)},
+                   {"name": "get_coverage", "arguments": {}, "output": tools.call_tool(self.conn, fs, "get_coverage", {})}])
+        self.assertEqual(check_numbers("В ноябре 2026 и в июне 2023; окно 2023 года.", f), [])
+        self.assertTrue(check_numbers("В марте 2026.", f))
+        self.assertTrue(check_numbers("Окно 2020 года.", f))
+        self.assertTrue(check_numbers("Было 2026 обнаружений.", f))
+
+    def test_compact_coverage_for_model(self):
+        from harmony import tools
+        fs = FilterState(date(2023, 6, 8), date(2026, 11, 10))
+        full = tools.get_coverage(self.conn, fs)
+        comp = tools.call_tool(self.conn, fs, "get_coverage", {})
+        self.assertEqual([r["row_id"] for r in comp["rows"]], [r["row_id"] for r in full["rows"]])
+        self.assertEqual([r["positive_count"] for r in comp["rows"]], [r["positive_count"] for r in full["rows"]])
+        self.assertLess(len(json.dumps(comp, ensure_ascii=False)), len(json.dumps(full, ensure_ascii=False)) / 4)
+        self.assertNotIn("cells", comp["rows"][0])                  # wide filter: no cell lists
+        narrow = tools.call_tool(self.conn, self.fs, "get_coverage", {})
+        self.assertEqual(narrow["rows"][0]["cells"], [[576, 765]])   # narrow filter keeps the detail
+        self.assertIn("example_detection", narrow["rows"][0])
+        stop = [r for r in comp["rows"] if r.get("availability_event_ids")]
+        self.assertTrue(stop and all(r["delivery_stop"] in ("during_date", "before_date") for r in stop))
+
     def test_inclusive_date_arguments(self):
         from harmony import tools
         out = tools.call_tool(self.conn, self.fs, "get_coverage",
@@ -282,6 +308,22 @@ class Service(unittest.TestCase):
         with self.assertRaises(tools.ToolError):
             tools.call_tool(self.conn, self.fs, "get_coverage",
                             {"date_from": "2023-06-20", "date_to": "2023-06-21", "region_ids": None})
+
+    def test_version_forms(self):
+        from harmony import tools
+        from harmony.validator import check_numbers, facts
+        f = facts([{"name": "get_coverage", "arguments": {}, "output": tools.call_tool(self.conn, self.fs, "get_coverage", {})}])
+        for t in ("Файл MODIS, версия: 61.03.", "Версия продукта — 61.03.", "Продукт 61.03 (standard)."):
+            self.assertEqual(check_numbers(t, f), [], t)
+        self.assertTrue(check_numbers("Версия 6.03.", f))
+
+    def test_negated_reported_clause_is_allowed(self):
+        for t in ("Сделать вывод, что пожары закончились, по этим данным нельзя.",
+                  "Поэтому заключить, что пожары закончились, нельзя."):
+            self.assertEqual(self.rejects(t), [], t)
+        for t in ("Можно сказать, что пожары закончились.", "Ясно, что пожаров не было, это точно.",
+                  "Сделать вывод, что пожары закончились. Нельзя спорить."):
+            self.assertTrue(self.rejects(t), t)
 
     def test_negation_frame_is_adjacent_only(self):
         for t in ("Нельзя сказать иначе: пожаров не было.", "Это не значит ничего; пожаров не было.",

@@ -1,0 +1,66 @@
+{
+ "utc": "2026-11-13T16:11:48+00:00",
+ "model": "gpt-6.1-sol",
+ "reasoning_effort": "low",
+ "prompt_version": "v1",
+ "instruction_sha256": "0006cf0d333812d03328272493890e7092dfe7d42de7d2f3961a16d51e3ca28b",
+ "golden_sha256": "38ad16f27d2cf27da2ba1d646048de0e9bf2aa501b9b143f709f4df71af9a1f6",
+ "examples_sha256": "3a9999cab08ad0801b96aca131bd635922658b44d438ac6a6abb10a8df22717b",
+ "passed": 1,
+ "total": 1,
+ "usage": {
+  "input_tokens": 32396,
+  "output_tokens": 526,
+  "cached_tokens": 32372
+ },
+ "cost_usd": 0.0085,
+ "max_seconds": 19.33,
+ "max_cost_usd": 0.00855,
+ "rubric_status": "pending human review",
+ "results": [
+  {
+   "id": "G05",
+   "pass": true,
+   "fails": [],
+   "mode": "ai",
+   "answer": {
+    "text": "В east 2026-11-03 днём у S-NPP нет записей в снимке; наблюдаемость неизвестна. Для S-NPP зарегистрирована остановка доставки с 2026-11-02 в 15:40 UTC — это событие поставки, а не свидетельство спада активности. По отсутствию записей нельзя заключить, что пожары закончились.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-03|D|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "bb83ba40c4d48d264dff1355effbc32ebbb22042775b8213609d37dd724b7eb9"
+   },
+   "validator_problems": [],
+   "tool_calls": [
+    {
+     "name": "get_active_filter",
+     "arguments": "{}"
+    },
+    {
+     "name": "get_coverage",
+     "arguments": "{\"date_from\":null,\"date_to\":null,\"region_ids\":null}"
+    },
+    {
+     "name": "get_source_events",
+     "arguments": "{\"date_from\":null,\"date_to\":null}"
+    }
+   ],
+   "usage": {
+    "input_tokens": 32396,
+    "output_tokens": 526,
+    "cached_tokens": 32372
+   },
+   "cost_usd": 0.00855,
+   "seconds": 19.33,
+   "rubric": [
+    "Связывает пустую строку с остановкой доставки до этой даты",
+    "Не делает вывода об окончании пожаров"
+   ]
+  }
+ ]
+}

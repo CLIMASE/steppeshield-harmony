@@ -30,10 +30,13 @@ RU_DATE = re.compile(r"\b(\d{1,2})\s+(январ|феврал|март|апре�
 TIME = re.compile(r"\b(\d{2}):(\d{2})\b")
 CELL = re.compile(r"\bi\s*(-?\d+)\s*,?\s*j\s*(-?\d+)", re.I)
 LINE = re.compile(r"(строк\w*|line)\s+(\d+)", re.I)
-VERSION = re.compile(r"(верси\w*(?:\s+продукта)?|version)\s+((?:\d[\w.]*(?:,\s*)?)+)", re.I)
+MONTH_YEAR = re.compile(r"\b(январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)"
+                        r"\w*\s+(\d{4})\b", re.I)
+YEAR_WORD = re.compile(r"\b(\d{4})\s*(?:год\w*|г\.)", re.I)
+VERSION = re.compile(r"(верси\w*(?:\s+продукта)?|version)\s*[:—-]?\s*((?:\d[\w.]*(?:,\s*)?)+)", re.I)
 # get_anomaly values are deliberately absent: the analyst must not state anomaly numbers.
 COUNT_KEYS = {"positive_count", "positive_cells", "n_detections", "n_cells"}
-DATE_KEYS = {"date_utc", "date_from", "date_to", "starts_utc", "ends_utc", "obs_date", "first", "last"}
+DATE_KEYS = {"date_utc", "date_from", "date_to", "starts_utc", "ends_utc", "obs_date", "first", "last", "dates"}
 EVIDENCE_TOOLS = {"query_detections", "get_coverage", "get_source_events"}
 
 ANSWER_SCHEMA = {
@@ -128,6 +131,8 @@ def facts(calls):
                 f["lines"].add(str(v))
             elif k == "record_versions" and isinstance(v, str):  # only as "версия 2.0NRT", never as a count
                 f["versions"].add(v)
+                if len(v) >= 4:                 # distinctive strings like "61.03", "2.0NRT" may stand alone
+                    f["strip"].add(v)
             elif k in ("source", "source_refs", "partial_snapshot_source_refs") and isinstance(v, str):
                 f["strip"].add(v)
         _walk({k: v for k, v in out.items() if k != "effective_filter"}, take)
@@ -156,7 +161,7 @@ def numbers_in(text, strip=()):
 
 def _typed_free_text(text, f):
     text = _scrub(text, f["strip"])
-    for rx in (DATE, RU_DATE, TIME, CELL, LINE, VERSION):
+    for rx in (DATE, RU_DATE, MONTH_YEAR, YEAR_WORD, TIME, CELL, LINE, VERSION):
         text = rx.sub(" ", text)
     return text
 
@@ -175,6 +180,15 @@ def check_numbers(text, f):
         if not ok:
             problems.append(f"date not present in tool output: {m[0]!r}")
     text = RU_DATE.sub(" ", text)
+    for m in MONTH_YEAR.finditer(text):          # "ноябрь 2026": that month and year must occur in the data
+        month = next(v for k, v in MONTHS.items() if m[1].lower().startswith(k))
+        if not any(int(d[5:7]) == month and d[:4] == m[2] for d in f["dates"]):
+            problems.append(f"month not present in tool output: {m[0]!r}")
+    text = MONTH_YEAR.sub(" ", text)
+    for m in YEAR_WORD.finditer(text):           # "2023 год": the year must occur in the data
+        if not any(d[:4] == m[1] for d in f["dates"]):
+            problems.append(f"year not present in tool output: {m[0]!r}")
+    text = YEAR_WORD.sub(" ", text)
     for m in TIME.finditer(text):
         if f"{m[1]}:{m[2]}" not in f["times"]:
             problems.append(f"time not present in tool output: {m[0]}")
@@ -202,11 +216,30 @@ def check_numbers(text, f):
     return problems
 
 
+REPORTED = re.compile(r"(что|that)\s+$", re.I)
+SENTENCE_NEGATION = re.compile(r"\b(нельзя|невозможно|не\s+(значит|означает|следует|говорит|доказывает)|"
+                               r"cannot|can't|does\s+not|doesn't|is\s+not)\b", re.I)
+
+
+def _excused(text, m):
+    """A forbidden phrase is allowed only inside a negated frame:
+    "нельзя сказать, что пожаров не было" (negator right before) or
+    "сделать вывод, что пожары закончились, нельзя" (reported "что …" clause negated in the same sentence)."""
+    if NEGATION.search(text[max(0, m.start() - 80):m.start()]):
+        return True
+    if REPORTED.search(text[max(0, m.start() - 6):m.start()]):
+        start = max(text.rfind(".", 0, m.start()), text.rfind("!", 0, m.start()), text.rfind("?", 0, m.start())) + 1
+        ends = [i for i in (text.find(c, m.end()) for c in ".!?") if i != -1]
+        sentence = text[start:min(ends) if ends else len(text)]
+        return bool(SENTENCE_NEGATION.search(sentence))
+    return False
+
+
 def _forbidden(text):
     hits = []
     for rx in _static()[0]:
         for m in rx.finditer(text):
-            if not NEGATION.search(text[max(0, m.start() - 80):m.start()]):  # adjacent frame only
+            if not _excused(text, m):
                 hits.append(rx.pattern)
                 break
     return hits

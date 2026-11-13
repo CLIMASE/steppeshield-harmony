@@ -49,6 +49,7 @@ class AiAnswer:
     usage: dict = field(default_factory=dict)
     seconds: float = 0.0
     reason: str = ""
+    rejected: list = field(default_factory=list)   # model texts the validator refused
 
 
 def rule_card(conn, fs, reason):
@@ -131,7 +132,7 @@ class ExplainService:
 
     def answer(self, question, fs):
         digest = fs.digest()                  # snapshot at question time (scenario S01)
-        t0, problems, total, calls = time.monotonic(), [], {}, []
+        t0, problems, total, calls, rejected = time.monotonic(), [], {}, [], []
         try:
             context = tools.filter_limits(self.conn, fs)
         except tools.ToolError:
@@ -154,8 +155,11 @@ class ExplainService:
                       {"attempt": attempt, "problems": problems, "usage": usage,
                        "tools": [c["name"] for c in calls]})
             if not problems:
-                return AiAnswer("ai", json.loads(text), digest, [], calls, total, time.monotonic() - t0)
+                return AiAnswer("ai", json.loads(text), digest, [], calls, total, time.monotonic() - t0,
+                                rejected=rejected)
+            rejected.append({"text": text, "problems": problems})
         card = rule_card(self.conn, fs, "ответ ИИ не прошёл проверку")
         card.problems, card.calls, card.usage, card.seconds = problems, calls, total, time.monotonic() - t0
+        card.rejected = rejected
         self._log(digest, question, card.answer, "card", {"reason": card.reason})
         return card

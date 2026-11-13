@@ -14,6 +14,7 @@ from .paths import data_dir
 
 MAX_ROWS = 200
 MAX_CELLS = 50   # per row; rows are capped separately at MAX_ROWS
+DETAIL_ROWS = 8  # compact AI output adds cells / confidence classes / example detection up to this many rows
 def knowledge_path():
     return data_dir() / "knowledge" / "knowledge.json"
 PLATFORMS = ["Aqua", "Terra", "S-NPP", "NOAA-20", "NOAA-21"]
@@ -284,6 +285,40 @@ def _check_arg(name, value, spec):
             raise ToolError(f"{name}: out of range")
 
 
+def compact_coverage(out):
+    """What the model sees from get_coverage: repeated fields moved to `common`, empty rows reduced to their id.
+
+    The full form stays for the window and tests; this cuts a 152-row answer from ~30k to a few k tokens.
+    """
+    common, rows = {}, []
+    for r in out["rows"]:
+        common.setdefault((r["window_id"], r["platform"]), {
+            "window_id": r["window_id"], "platform": r["platform"], "product": r["product"],
+            "source_refs": r["source_refs"], "record_versions": r["record_versions"]})
+        c = {"row_id": r["row_id"], "positive_count": r["positive_count"]}
+        if r["positive_count"] is not None:
+            c["positive_cells"] = r["positive_cells"]
+            if len(out["rows"]) <= DETAIL_ROWS:   # cell lists and per-detection detail only for narrow filters
+                c.update(cells=r["cells"], raw_confidence_counts=r["raw_confidence_counts"],
+                         example_detection=r["example_detection"])
+            if r.get("cells_truncated"):
+                c["cells_truncated"] = True
+        if r["availability_event_ids"]:
+            c["availability_event_ids"] = r["availability_event_ids"]
+            c["delivery_stop"] = "during_date" if "delivery_stop_during_date" in r["availability_flags"] \
+                else "before_date"
+        if r["partial_snapshot_source_refs"]:
+            c["partial_snapshot_source_refs"] = r["partial_snapshot_source_refs"]
+        rows.append(c)
+    return {"tool": "get_coverage", "row_id_format": "window_id|region_id|date_utc|daynight|platform",
+            "dates": sorted({r["date_utc"] for r in out["rows"]}),
+            "all_rows": "coverage_status = coverage_unknown for every row",
+            "note": out["note"] + (f" Cell lists, confidence classes and example detections are listed only when the filter "
+                                   f"has at most {DETAIL_ROWS} rows: narrow the dates/platform/region to get them."
+                                   if len(out["rows"]) > DETAIL_ROWS else ""),
+            "common": list(common.values()), "rows": rows, "truncated": out["truncated"]}
+
+
 def call_tool(conn, fs, name, arguments):
     """Dispatch a model tool call. Unknown tools/arguments are errors, never guessed."""
     if name not in TOOLS:
@@ -301,6 +336,7 @@ def call_tool(conn, fs, name, arguments):
     for a, v in args.items():
         _check_arg(a, v, schema["properties"][a])
     try:
-        return TOOLS[name](conn, fs, **{a: v for a, v in args.items() if v is not None})
+        out = TOOLS[name](conn, fs, **{a: v for a, v in args.items() if v is not None})
+        return compact_coverage(out) if name == "get_coverage" else out
     except (TypeError, ValueError) as e:
         raise ToolError(str(e)) from e
