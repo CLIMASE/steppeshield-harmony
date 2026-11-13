@@ -1,0 +1,425 @@
+[
+ {
+  "product": "modis",
+  "year": 2022,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2022/modis_2022_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2022_Kazakhstan.csv",
+  "bytes": 1464847,
+  "sha256": "ff140d940980e0ca0aa9f2cce75f8aae93292820721c408a860a0521f648514e"
+ },
+ {
+  "product": "modis",
+  "year": 2023,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2023/modis_2023_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2023_Kazakhstan.csv",
+  "bytes": 1183774,
+  "sha256": "c666f1d7a9561b6e20ae41c857e651ba89c3e3622aa039acbd40eccd789a89f5"
+ },
+ {
+  "product": "modis",
+  "year": 2024,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2024/modis_2024_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2024_Kazakhstan.csv",
+  "bytes": 585518,
+  "sha256": "44d737884d9e359119dab49e2d212d12be022dcefdb0afea93ba040e2ea30326"
+ },
+ {
+  "product": "modis",
+  "year": 2025,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2025/modis_2025_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2025_Kazakhstan.csv",
+  "bytes": 1225095,
+  "sha256": "2126c6328fd6b73731b3a33f849a00096a8bca4b7f49c2e69086a0b40d812302"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2022,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2022/viirs-snpp_2022_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2022_Kazakhstan.csv",
+  "bytes": 6577559,
+  "sha256": "3f63181ef9dd316c64a723c3fcc260eb246eb09a976bcaaa13c207b0ba4d2e30"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2023,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2023/viirs-snpp_2023_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2023_Kazakhstan.csv",
+  "bytes": 5142520,
+  "sha256": "3b66b8e11cf8ac537b43813cddae5f47b00336dd4e6b5efa8d1a3cc844753784"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2024,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2024/viirs-snpp_2024_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2024_Kazakhstan.csv",
+  "bytes": 2640761,
+  "sha256": "5a3d8a92aeb3f654c1ff431a2b52e4eb44f7b1c16c42fa58fbcfaf36d819cfda"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2025,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2025/viirs-snpp_2025_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2025_Kazakhstan.csv",
+  "bytes": 5019297,
+  "sha256": "40898ffdfb4ae4a4e27463748c712d57f60dc9d75e950d0424f82e4ea6518126"
+ },
+ {
+  "product": "modis",
+  "year": 2001,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2001/modis_2001_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2001_Kazakhstan.csv",
+  "bytes": 2712708,
+  "sha256": "2a569b617e1113c7c994dc8bdf63ede4c39a34420811ae542aaf9284695dd39a"
+ },
+ {
+  "product": "modis",
+  "year": 2002,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2002/modis_2002_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2002_Kazakhstan.csv",
+  "bytes": 8364729,
+  "sha256": "fc811c8d12e2fc05d6204ab21e1a1f5da9384916e46cbb0edcc2aec96e4088e8"
+ },
+ {
+  "product": "modis",
+  "year": 2003,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2003/modis_2003_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2003_Kazakhstan.csv",
+  "bytes": 8248698,
+  "sha256": "f5a77423140f70913b5aa9b4797370e0b4589ac4de905d4e7e1352bb2f4439a7"
+ },
+ {
+  "product": "modis",
+  "year": 2004,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2004/modis_2004_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2004_Kazakhstan.csv",
+  "bytes": 7866171,
+  "sha256": "ee970f9fad556e2de09a02494c88612855a5df708d2c7f17a818e9f8c573bedb"
+ },
+ {
+  "product": "modis",
+  "year": 2005,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2005/modis_2005_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2005_Kazakhstan.csv",
+  "bytes": 5804728,
+  "sha256": "abf9c1a178777423a722923a7b67dc905ee38814fb88b7ce2b08ef8dd6edc692"
+ },
+ {
+  "product": "modis",
+  "year": 2006,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2006/modis_2006_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2006_Kazakhstan.csv",
+  "bytes": 6498687,
+  "sha256": "cb9e0693808c72ae53fe16839c0ee3e9880ad91e5517b20c9335113ff269fd32"
+ },
+ {
+  "product": "modis",
+  "year": 2007,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2007/modis_2007_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2007_Kazakhstan.csv",
+  "bytes": 4527679,
+  "sha256": "16f8a96db3ed331a39fd31600bc11ca3abd92d4dcbfa3b468c637cc2344c4b19"
+ },
+ {
+  "product": "modis",
+  "year": 2008,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2008/modis_2008_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2008_Kazakhstan.csv",
+  "bytes": 5996076,
+  "sha256": "f21b6b933fff85eaee3aa9fe888193f9c4a400bc2a03e7b9a5cd26dd606dc7c7"
+ },
+ {
+  "product": "modis",
+  "year": 2009,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2009/modis_2009_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2009_Kazakhstan.csv",
+  "bytes": 3262056,
+  "sha256": "60761554ca2333a3d7928ece3db544466f9b24124dc23210ea3a341db7d13260"
+ },
+ {
+  "product": "modis",
+  "year": 2010,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2010/modis_2010_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2010_Kazakhstan.csv",
+  "bytes": 4871218,
+  "sha256": "9db67a2504b9eecde5e9947ff904251d8289598c7b9192fa8c300be818f0075d"
+ },
+ {
+  "product": "modis",
+  "year": 2011,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2011/modis_2011_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2011_Kazakhstan.csv",
+  "bytes": 2155900,
+  "sha256": "8a8028e8d8097970d4d9ea930f46c691fb65a29751bc03360aa8030caecdf976"
+ },
+ {
+  "product": "modis",
+  "year": 2012,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2012/modis_2012_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2012_Kazakhstan.csv",
+  "bytes": 4523434,
+  "sha256": "9c7fbf0e012812804598d6454959d12045c3a631f4dc4f41181ace3d99348d7d"
+ },
+ {
+  "product": "modis",
+  "year": 2013,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2013/modis_2013_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2013_Kazakhstan.csv",
+  "bytes": 1567549,
+  "sha256": "3ce0fac21b43f10a766ab8da8938e3d94129835737b74271c5b46ebe272eb2e3"
+ },
+ {
+  "product": "modis",
+  "year": 2014,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2014/modis_2014_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2014_Kazakhstan.csv",
+  "bytes": 3144780,
+  "sha256": "2271a1c8da0a371ee02db7f200c961098a96d2465f857ab717804269b217804c"
+ },
+ {
+  "product": "modis",
+  "year": 2015,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2015/modis_2015_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2015_Kazakhstan.csv",
+  "bytes": 3299128,
+  "sha256": "ef8b864d15dbad1f23b46c117e439645c1521de9783276663603d294b9d41a96"
+ },
+ {
+  "product": "modis",
+  "year": 2016,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2016/modis_2016_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2016_Kazakhstan.csv",
+  "bytes": 1760242,
+  "sha256": "474cdc812cae4371fc0408134970c77742bb6042a6672b7248c8d3867cc94c7d"
+ },
+ {
+  "product": "modis",
+  "year": 2017,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2017/modis_2017_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2017_Kazakhstan.csv",
+  "bytes": 5639837,
+  "sha256": "d6776073f4a8d135a5767aadb09009da54842ef84b99caa777c4c96d63c9db1c"
+ },
+ {
+  "product": "modis",
+  "year": 2018,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2018/modis_2018_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2018_Kazakhstan.csv",
+  "bytes": 2420644,
+  "sha256": "3e27371b3e98939fafc666edc0db9722122fd8eccfa8e36a1ad1af7909245b71"
+ },
+ {
+  "product": "modis",
+  "year": 2019,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2019/modis_2019_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2019_Kazakhstan.csv",
+  "bytes": 4023187,
+  "sha256": "ce74d5cef159b44e4d612b2c1a5eb05ae531ea8e20f81fcfa19d188cb0f959d3"
+ },
+ {
+  "product": "modis",
+  "year": 2020,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2020/modis_2020_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2020_Kazakhstan.csv",
+  "bytes": 2895398,
+  "sha256": "aa3161ff6b5110f3f2e83c101e8bd4e91e8652a995c6fb06733a28f1da9e42c3"
+ },
+ {
+  "product": "modis",
+  "year": 2021,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2021/modis_2021_Kazakhstan.csv",
+  "status": "ok",
+  "file": "modis_2021_Kazakhstan.csv",
+  "bytes": 2494899,
+  "sha256": "f095671789f037917baeabfa4e7f7d177c9007da767018938aa4fca3faa9bb85"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2012,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2012/viirs-snpp_2012_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2012_Kazakhstan.csv",
+  "bytes": 15560509,
+  "sha256": "9dacf96d343afd74aabb4091eeb07577ad95675497f5b9097064db785291fa17"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2013,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2013/viirs-snpp_2013_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2013_Kazakhstan.csv",
+  "bytes": 5956825,
+  "sha256": "9669a06ce7e221a7fa3f48bde4236b4d34dee3d1ac246530c131062dc93caf4f"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2014,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2014/viirs-snpp_2014_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2014_Kazakhstan.csv",
+  "bytes": 11841182,
+  "sha256": "4fc38aea0eb9f8da1b73ed2c89f1f61a636bfffcc9be9c61997645ead83cdcc7"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2015,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2015/viirs-snpp_2015_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2015_Kazakhstan.csv",
+  "bytes": 12254332,
+  "sha256": "92d54c902bfc3fa172ba32f65ac7a6a5e046c1aa35e6e05cc8da971b1434323d"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2016,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2016/viirs-snpp_2016_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2016_Kazakhstan.csv",
+  "bytes": 6654298,
+  "sha256": "e4399c8f48578c815756ed09d8aeb5158629f079ae2300676295893b83e024dc"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2017,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2017/viirs-snpp_2017_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2017_Kazakhstan.csv",
+  "bytes": 20503310,
+  "sha256": "fc1202d65fa19e6ab426a64d0f3c2f75654502edbf9147d065cf75203c9c345d"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2018,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2018/viirs-snpp_2018_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2018_Kazakhstan.csv",
+  "bytes": 8761310,
+  "sha256": "252929834d804e908f48b515264e6df15d9406337d17a6e912f4e88b2f9f22a4"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2019,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2019/viirs-snpp_2019_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2019_Kazakhstan.csv",
+  "bytes": 14368849,
+  "sha256": "be7369df3aabb9397c07b0678737d7db5a6b43c5965ae696bff381449dd9aafe"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2020,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2020/viirs-snpp_2020_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2020_Kazakhstan.csv",
+  "bytes": 10097248,
+  "sha256": "6e5bb844043e64c798f2371de322598da30826e8f698c147c40e700171b71b33"
+ },
+ {
+  "product": "viirs-snpp",
+  "year": 2021,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2021/viirs-snpp_2021_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-snpp_2021_Kazakhstan.csv",
+  "bytes": 9527616,
+  "sha256": "c4fac942ce5f8d135cea0fd8382dc42a435b825444e2564c9f5bb71014dd1ad5"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2018,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2018/viirs-jpss1_2018_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2018_Kazakhstan.csv",
+  "bytes": 8384249,
+  "sha256": "df19b1b2e832a629d4bd3f812fae7096c6702541ae1ccbe46b5da40cdebe1c23"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2019,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2019/viirs-jpss1_2019_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2019_Kazakhstan.csv",
+  "bytes": 14766632,
+  "sha256": "1b959be22285ccce1e47428b8bbb2e7890a0b8631dced0332399bf1a42fa6876"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2020,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2020/viirs-jpss1_2020_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2020_Kazakhstan.csv",
+  "bytes": 10131597,
+  "sha256": "0e99f251cccd0cbeb589b05fc263eb954c182895d65b3ab76a246dea71ad9365"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2021,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2021/viirs-jpss1_2021_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2021_Kazakhstan.csv",
+  "bytes": 9481735,
+  "sha256": "987a11aa7d9064cdac293beda8581a05deff68056af810a77cc62ecc8374cb63"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2022,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2022/viirs-jpss1_2022_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2022_Kazakhstan.csv",
+  "bytes": 6915249,
+  "sha256": "94e573c63213772bb02c7b08fc093688ee19ac5a4ac6ab76549cfee1ba1bfcb5"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2023,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2023/viirs-jpss1_2023_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2023_Kazakhstan.csv",
+  "bytes": 5016699,
+  "sha256": "4188efa43b68e0963c241506fc2d0bbc7eba57ae44525ad32ce5dd985e6cf9f0"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2024,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2024/viirs-jpss1_2024_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2024_Kazakhstan.csv",
+  "bytes": 2891665,
+  "sha256": "c822f0a8a1bd82da7f10d7de77b15b98a785b441f5ef92276c4e7a5776698a50"
+ },
+ {
+  "product": "viirs-noaa20",
+  "year": 2025,
+  "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-jpss1/2025/viirs-jpss1_2025_Kazakhstan.csv",
+  "status": "ok",
+  "file": "viirs-jpss1_2025_Kazakhstan.csv",
+  "bytes": 5077477,
+  "sha256": "6024171f3c89d8afa19389be37d4fc39587b29e8025250a0174384a3ec0e4e9a"
+ }
+]
