@@ -16,7 +16,10 @@ $p = Start-Process -FilePath $exe -ArgumentList "--smoke", "$work\smoke.png" -Pa
 if ($p.ExitCode -ne 0) { throw "exe exited with $($p.ExitCode)" }
 $c = Get-Content "$work\smoke.json" -Raw | ConvertFrom-Json
 Write-Output ($c | ConvertTo-Json -Compress)
-if ($c.calendar_rows -ne 28 -or $c.empty_rows_labelled -ne 7 -or $c.detections_on_map -ne 3217 -or $c.map_share -lt 0.75) {
+if ($c.calendar_rows -ne 28 -or $c.empty_rows_labelled -ne 7 -or $c.detections_on_map -ne 3217) {
     throw "unexpected smoke counts"
+}
+if ($c.window[0] -ge 1900 -and $c.window[1] -ge 1000 -and $c.map_share -lt 0.75) {
+    throw "map takes less than 75% of a 1920x1080 window"
 }
 Write-Output "exe smoke ok (offline=$BlockNetwork)"

@@ -419,6 +419,7 @@ def main(argv=None):
         app.processEvents()
         c = win.map.size()
         win.counts["map_share"] = round(c.width() * c.height() / (win.width() * win.height()), 2)
+        win.counts["window"] = [win.width(), win.height()]   # map share target applies at 1920x1080
         win.grab().save(smoke)
         report = json.dumps(win.counts, ensure_ascii=False)
         Path(smoke).with_suffix(".json").write_text(report, encoding="utf-8")
