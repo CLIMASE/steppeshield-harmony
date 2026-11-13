@@ -132,6 +132,8 @@ def run_series(df, series, branch, dn):
     hist = {k: g for k, g in train.groupby(["cell_i", "cell_j"])}
     ok = np.array([eligible(hist, r) for r in test.itertuples()])
     ev = test[ok].copy()
+    if len(ev) == 0:
+        return {"series": series, "branch": branch, "dn": dn, "skipped": f"no eligible 2025 rows (test {len(test)})"}
     enc, glob = cell_encoding(train)
     Xtr, Xev = features(train, enc, glob), features(ev, enc, glob)
 

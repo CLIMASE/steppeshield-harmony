@@ -1,8 +1,8 @@
 """Manage API keys in Windows Credential Manager. Keys are typed hidden and never printed or logged.
 
-  python -m harmony.keys set [openai|firms]     # prompt for the key (hidden input), store it
-  python -m harmony.keys check [openai|firms]   # one short request to verify the key
-  python -m harmony.keys delete [openai|firms]
+  python -m harmony.keys set [openai|firms|earthdata]     # prompt for the key (hidden input), store it
+  python -m harmony.keys check [openai|firms|earthdata]   # one short request to verify the key
+  python -m harmony.keys delete [openai|firms|earthdata]
 """
 import getpass
 import sys
@@ -10,7 +10,10 @@ import urllib.request
 
 from .ai_provider import DEFAULT_MODEL, KEYRING_SERVICE, KEYRING_USER, OpenAIProvider
 
-USERS = {"openai": KEYRING_USER, "firms": "firms_map_key"}
+USERS = {"openai": KEYRING_USER, "firms": "firms_map_key", "earthdata": "earthdata_token"}
+# A small known L2 file (DOWNLOAD_LIST group C): LAADS serves it only with a valid Earthdata token.
+EARTHDATA_PROBE = ("https://ladsweb.modaps.eosdis.nasa.gov/archive/allData/61/MYD14/2024/253/"
+                   "MYD14.A2024253.0820.061.2024253152516.hdf")
 FIRMS_AVAILABILITY = "https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv/{key}/all"
 
 
@@ -27,6 +30,22 @@ def check_firms(key):
     if not lines or not lines[0].lower().startswith("data_id"):
         raise RuntimeError("FIRMS did not accept the key (unexpected answer, key not printed)")
     return lines
+
+
+def get_earthdata_token():
+    import keyring
+    return keyring.get_password(KEYRING_SERVICE, USERS["earthdata"])
+
+
+def check_earthdata(token):
+    """Fetch the first 16 bytes of a protected HDF4 file with the bearer token; HDF4 starts with 0e 03 13 01."""
+    req = urllib.request.Request(EARTHDATA_PROBE, headers={"Authorization": f"Bearer {token}", "Range": "bytes=0-15",
+                                                           "User-Agent": "steppeshield-harmony/1.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        head = r.read(16)
+    if not head.startswith(bytes([0x0E, 0x03, 0x13, 0x01])):
+        raise RuntimeError("Earthdata did not return the protected file (token not accepted; token not printed)")
+    return len(head)
 
 
 def main(cmd, which="openai"):
@@ -53,6 +72,12 @@ def main(cmd, which="openai"):
         print(f"key ok, {len(lines) - 1} sources:")
         for ln in lines[1:]:
             print("  " + ln)
+    elif cmd == "check" and which == "earthdata":
+        token = get_earthdata_token()
+        if not token:
+            sys.exit("no Earthdata token in Windows Credential Manager")
+        check_earthdata(token)
+        print("token ok: protected LAADS file (MYD14, 2024-09-09 08:20 UTC) is readable")
     elif cmd == "delete":
         keyring.delete_password(KEYRING_SERVICE, user)
         print("deleted")
