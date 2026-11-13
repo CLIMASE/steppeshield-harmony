@@ -161,6 +161,19 @@ class Window(unittest.TestCase):
         whole = report.content(w.conn, FilterState(date(2023, 1, 1), date(2027, 1, 1)))
         self.assertEqual((whole["n_rows"], whole["n_detections"]), (152, 3395))   # totals not capped
 
+    def test_recovery_tab(self):
+        w = self.win
+        self.assertIn("не рассчитано", w.recovery_view.toPlainText())   # no recovery data in the bundled DB
+        html = self.app_mod.recovery_html({"rows": [{
+            "name": "Семей", "fire_date": "2023-06-08", "sensor": "MOD13Q1.061", "index": "NDVI",
+            "status": "recovering", "flags": {"reburned": False, "possible_logging": False, "source_sensitive": True},
+            "recovery_forecast": {"p10": 6.1, "p50": 6.9, "p90": 8.0, "rough": False, "method": "curve_3_seasons"},
+            "forecast_reason": None, "d_first": 0.2, "d_last": 0.11, "tau": 0.02, "sigma": 0.004,
+            "seasons_post": [2024, 2025, 2026], "control_points": 40, "method_version": "recovery_rules_v1"}]})
+        self.assertIn("Восстанавливается", html)
+        self.assertIn("6.1–8", html)
+        self.assertIn("вывод зависит от спутника", html)
+
     def test_export_follows_window_filter(self):
         import tempfile
         w = self.win

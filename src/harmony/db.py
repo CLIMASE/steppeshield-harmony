@@ -67,7 +67,7 @@ CREATE TABLE IF NOT EXISTS anomaly_score(cell_i INT NOT NULL, cell_j INT NOT NUL
 
 -- Post-fire recovery ("После пожара"). Observations are AppEEARS point samples; an absent composite is unknown.
 CREATE TABLE IF NOT EXISTS burn_area(burn_id TEXT PRIMARY KEY, name TEXT NOT NULL, fire_date TEXT NOT NULL,
-  area_ha REAL, reference_area_ha REAL, source TEXT NOT NULL, note TEXT);
+  area_ha REAL, reference_area_ha REAL, source TEXT NOT NULL, note TEXT, reburn_dates TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE IF NOT EXISTS recovery_point(burn_id TEXT NOT NULL REFERENCES burn_area(burn_id), point_id TEXT NOT NULL,
   role TEXT NOT NULL CHECK(role IN ('burn','control')), lat REAL NOT NULL, lon REAL NOT NULL,
   landcover_before TEXT, landcover_now TEXT, PRIMARY KEY(burn_id, point_id)) WITHOUT ROWID;

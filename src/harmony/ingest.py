@@ -308,13 +308,23 @@ def ingest_ml_layer(conn, path):
 VI_FILL_LIMIT = 1.5     # AppEEARS CSV values are scaled (-0.2..1); raw integers (x10000) are scaled here
 
 
-def _vi(value):
+VI_FILLS = {-3000.0, -15000.0, -13000.0}
+
+
+def _vi(value, raw=False):
+    """raw = the column holds stored integers (x10000), decided per column, never per cell."""
     if value in (None, ""):
         return None
     v = float(value)
-    if abs(v) > VI_FILL_LIMIT:
+    if v in VI_FILLS:
+        return None
+    if raw:
         v = v * 0.0001
-    return v if -0.2 <= v <= 1.0 else None          # fill values (-3000, -15000) and out-of-range become unknown
+    return v if -0.2 <= v <= 1.0 else None          # out-of-range becomes unknown, never 0
+
+
+def _raw_column(values):
+    return any(abs(float(x)) > VI_FILL_LIMIT and float(x) not in VI_FILLS for x in values if x not in (None, ""))
 
 
 def _product_columns(header):
@@ -331,7 +341,7 @@ def _product_columns(header):
                else "reliability" if low.endswith("pixel_reliability") else None)
         if key:
             out.setdefault(product, {})[key] = col
-    return {p: c for p, c in out.items() if "ndvi" in c and "reliability" in c}
+    return out
 
 
 def ingest_recovery(conn, burn, points_csv, results_csvs):
@@ -339,16 +349,25 @@ def ingest_recovery(conn, burn, points_csv, results_csvs):
     points_csv: point_id, role (burn|control), lat, lon, landcover_before, landcover_now.
     results_csvs: AppEEARS point-sample CSVs (ID, Category, Latitude, Longitude, Date, <product layers>).
     Validated before the first write; re-importing the same file is a no-op."""
-    errors, points, obs, sources = [], {}, [], []
-    with open(points_csv, newline="", encoding="utf-8") as f:
+    from .recovery import LANDCOVER
+    errors, points, obs, sources, keys = [], {}, [], [], set()
+    with open(points_csv, newline="", encoding="utf-8-sig") as f:      # Excel CSVs carry a BOM
         for n, r in enumerate(csv.DictReader(f), start=2):
             try:
                 if r["role"] not in ("burn", "control"):
                     raise ValueError(f"role {r['role']!r}")
-                points[r["point_id"]] = (r["role"], float(r["lat"]), float(r["lon"]),
-                                         r.get("landcover_before") or None, r.get("landcover_now") or None)
+                lcs = (r.get("landcover_before") or None, r.get("landcover_now") or None)
+                bad = [x for x in lcs if x is not None and x not in LANDCOVER]
+                if bad:
+                    raise ValueError(f"landcover {bad} not in {sorted(LANDCOVER)}")
+                if r["point_id"] in points:
+                    raise ValueError(f"duplicate point_id {r['point_id']!r}")
+                points[r["point_id"]] = (r["role"], float(r["lat"]), float(r["lon"]), *lcs)
             except (KeyError, ValueError) as e:
                 errors.append(f"{Path(points_csv).name}:{n}: {e}")
+    roles = {v[0] for v in points.values()}
+    if not errors and roles != {"burn", "control"}:
+        errors.append(f"{Path(points_csv).name}: needs burn and control points, got {sorted(roles)}")
     try:
         date.fromisoformat(burn["fire_date"])
     except (KeyError, ValueError):
@@ -356,36 +375,56 @@ def ingest_recovery(conn, burn, points_csv, results_csvs):
     for path in results_csvs:
         sha = file_sha256(path)
         rows = 0
-        with open(path, newline="", encoding="utf-8") as f:
+        with open(path, newline="", encoding="utf-8-sig") as f:
             reader = csv.DictReader(f)
             cols = _product_columns(reader.fieldnames or [])
-            if not cols or not {"ID", "Date"} <= set(reader.fieldnames or []):
-                errors.append(f"{Path(path).name}: not an AppEEARS point sample with NDVI and pixel reliability")
+            records = list(reader)
+        incomplete = [p for p, c in cols.items() if not {"ndvi", "reliability"} <= set(c)]
+        if incomplete:
+            errors.append(f"{Path(path).name}: products without NDVI or pixel reliability: {incomplete}")
+            continue
+        if not cols or not {"ID", "Date"} <= set(reader.fieldnames or []):
+            errors.append(f"{Path(path).name}: not an AppEEARS point sample with NDVI and pixel reliability")
+            continue
+        raw = {col: _raw_column([r[col] for r in records]) for c in cols.values() for k, col in c.items()
+               if k in ("ndvi", "evi")}
+        for n, r in enumerate(records, start=2):
+            rows += 1
+            if r["ID"] not in points:
+                errors.append(f"{Path(path).name}:{n}: point {r['ID']!r} not in the points file")
                 continue
-            for n, r in enumerate(reader, start=2):
-                rows += 1
-                if r["ID"] not in points:
-                    errors.append(f"{Path(path).name}:{n}: point {r['ID']!r} not in the points file")
-                    continue
-                try:
-                    d = date.fromisoformat(r["Date"][:10]).isoformat()
-                    for product, c in cols.items():
-                        rel = r[c["reliability"]]
-                        obs.append((burn["burn_id"], r["ID"], product, d, _vi(r[c["ndvi"]]),
-                                    _vi(r[c["evi"]]) if "evi" in c else None, int(float(rel)) if rel != "" else None))
-                except ValueError as e:
-                    errors.append(f"{Path(path).name}:{n}: {e}")
+            try:
+                d = date.fromisoformat(r["Date"][:10]).isoformat()
+                for product, c in cols.items():
+                    key = (r["ID"], product, d)
+                    if key in keys:
+                        raise ValueError(f"duplicate observation {key}")
+                    keys.add(key)
+                    rel = r[c["reliability"]]
+                    obs.append((burn["burn_id"], r["ID"], product, d, _vi(r[c["ndvi"]], raw[c["ndvi"]]),
+                                _vi(r[c["evi"]], raw[c["evi"]]) if "evi" in c else None,
+                                int(float(rel)) if rel != "" else None))
+            except ValueError as e:
+                errors.append(f"{Path(path).name}:{n}: {e}")
         sources.append((burn["burn_id"], Path(path).name, sha, rows))
     if errors:
         raise IngestError(errors)
     now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
-    with conn:
-        conn.execute("INSERT OR REPLACE INTO burn_area VALUES(?,?,?,?,?,?,?)",
+    reburns = sorted(burn.get("reburn_dates") or [])
+    for x in reburns:
+        try:
+            date.fromisoformat(x)
+        except (TypeError, ValueError):
+            raise IngestError([f"burn: reburn date {x!r} must be YYYY-MM-DD"]) from None
+    with conn:   # an import replaces the whole burn: nothing stale survives a changed points or results file
+        for table in ("recovery_result", "recovery_obs", "recovery_source", "recovery_point", "burn_area"):
+            conn.execute(f"DELETE FROM {table} WHERE burn_id=?", (burn["burn_id"],))
+        conn.execute("INSERT INTO burn_area VALUES(?,?,?,?,?,?,?,?)",
                      (burn["burn_id"], burn["name"], burn["fire_date"], burn.get("area_ha"),
-                      burn.get("reference_area_ha"), burn["source"], burn.get("note")))
-        conn.executemany("INSERT OR REPLACE INTO recovery_point VALUES(?,?,?,?,?,?,?)",
+                      burn.get("reference_area_ha"), burn["source"], burn.get("note"), json.dumps(reburns)))
+        conn.executemany("INSERT INTO recovery_point VALUES(?,?,?,?,?,?,?)",
                          [(burn["burn_id"], pid, *v) for pid, v in points.items()])
-        conn.executemany("INSERT OR REPLACE INTO recovery_obs VALUES(?,?,?,?,?,?,?)", obs)
-        conn.executemany("INSERT OR IGNORE INTO recovery_source VALUES(?,?,?,?,?)",
+        conn.executemany("INSERT INTO recovery_obs VALUES(?,?,?,?,?,?,?)", obs)
+        conn.executemany("INSERT INTO recovery_source VALUES(?,?,?,?,?)",
                          [(*s, now) for s in sources])
     return {"points": len(points), "observations": len(obs), "products": sorted({o[2] for o in obs})}

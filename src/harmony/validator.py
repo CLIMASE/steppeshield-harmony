@@ -22,7 +22,11 @@ PLATFORM_TOKENS = re.compile(r"NOAA-2[01]|S-NPP|VIIRS\s*375\s*m|MODIS\s*C6\.1", 
 DATE = re.compile(r"\b\d{4}-\d{2}-\d{2}\b")
 THOUSANDS = re.compile(r"(?<![\d.,])\d{1,3}(?:[   ]\d{3})+(?![\d.,])")
 NUMBER = re.compile(r"\d+(?:[.,]\d+)?")
-DATA_TOOLS = {"query_detections", "get_coverage", "get_source_events", "get_anomaly", "get_active_filter"}
+DATA_TOOLS = {"query_detections", "get_coverage", "get_source_events", "get_anomaly", "get_active_filter",
+              "get_recovery"}
+RECOVERY_KEYS = {"d_first", "d_last", "tau", "sigma", "p10", "p50", "p90", "fire_count", "seasons_post",
+                 "control_points"}
+DEGRADATION = re.compile(r"деградац\w*|degradation|degraded|тозу\w*|тозған", re.I)
 MONTHS = {"январ": 1, "феврал": 2, "март": 3, "апрел": 4, "ма": 5, "июн": 6, "июл": 7, "август": 8,
           "сентябр": 9, "октябр": 10, "ноябр": 11, "декабр": 12}
 RU_DATE = re.compile(r"\b(\d{1,2})\s+(январ|феврал|март|апрел|ма[яй]|июн|июл|август|сентябр|октябр|ноябр|декабр)"
@@ -36,8 +40,9 @@ YEAR_WORD = re.compile(r"\b(\d{4})\s*(?:год\w*|г\.)", re.I)
 VERSION = re.compile(r"(верси\w*(?:\s+продукта)?|version)\s*[:—-]?\s*((?:\d[\w.]*(?:,\s*)?)+)", re.I)
 # get_anomaly values are deliberately absent: the analyst must not state anomaly numbers.
 COUNT_KEYS = {"positive_count", "positive_cells", "n_detections", "n_cells"}
-DATE_KEYS = {"date_utc", "date_from", "date_to", "starts_utc", "ends_utc", "obs_date", "first", "last", "dates"}
-EVIDENCE_TOOLS = {"query_detections", "get_coverage", "get_source_events"}
+DATE_KEYS = {"date_utc", "date_from", "date_to", "starts_utc", "ends_utc", "obs_date", "first", "last", "dates",
+             "fire_date"}
+EVIDENCE_TOOLS = {"query_detections", "get_coverage", "get_source_events", "get_recovery"}
 
 ANSWER_SCHEMA = {
     "type": "object",
@@ -116,7 +121,8 @@ def facts(calls):
         data = c["name"] in DATA_TOOLS
 
         def take(k, v):
-            if k in ("row_id", "event_id", "id", "knowledge_id", "availability_event_ids") and isinstance(v, str):
+            if k in ("row_id", "event_id", "id", "knowledge_id", "availability_event_ids", "recovery_id") \
+                    and isinstance(v, str):
                 if k == "knowledge_id" or data:
                     f["ids"].add(v)
                     f["strip"].add(v)
@@ -126,7 +132,7 @@ def facts(calls):
                 f["dates"].add(v[:10])
                 if len(v) >= 16 and v[10] == "T":
                     f["times"].add(v[11:16])
-            elif k in COUNT_KEYS and isinstance(v, (int, float)) and not isinstance(v, bool):
+            elif k in COUNT_KEYS | RECOVERY_KEYS and isinstance(v, (int, float)) and not isinstance(v, bool):
                 f["counts"].add(_norm(str(v)))
             elif k == "line" and isinstance(v, int):
                 f["lines"].add(str(v))
@@ -308,7 +314,7 @@ def validate(answer_json, calls, filter_digest, context_rules=()):
         problems.append(f"unknown rule ids in limitations: {bad_rules}")
     problems += check_numbers(ans["text"], f)
     found = {_norm(m) for m in NUMBER.findall(_typed_free_text(ans["text"], f))}
-    data_ids = {r.get("row_id") or r.get("event_id") for c in calls if c["name"] in EVIDENCE_TOOLS
+    data_ids = {r.get("row_id") or r.get("event_id") or r.get("recovery_id") for c in calls if c["name"] in EVIDENCE_TOOLS
                 for r in c["output"].get("rows", []) if isinstance(r, dict)} - {None}
     if found - CONSTANT_NUMBERS and not set(ans["evidence"]) & data_ids:
         problems.append("text has numbers but evidence cites no data row or event")
@@ -317,6 +323,14 @@ def validate(answer_json, calls, filter_digest, context_rules=()):
         value = ans[field] if field == "text" else " | ".join(ans[field])
         for p in _forbidden(value):
             problems.append(f"forbidden statement in {field}: /{p}/")
+
+    # research rule 1: "degradation" only for a not_recovering burn returned by get_recovery in this request
+    # research rule 4: a possible_logging flag means no verdict about the land
+    stuck = any(r.get("status") == "not_recovering" and not (r.get("flags") or {}).get("possible_logging")
+                for c in calls if c["name"] == "get_recovery" and isinstance(c["output"], dict)
+                for r in c["output"].get("rows", []))
+    if not stuck and any(not _excused(ans["text"], m) for m in DEGRADATION.finditer(ans["text"])):
+        problems.append("'degradation' is allowed only for a burn with status not_recovering from get_recovery")
 
     rows = [r for c in calls if c["name"] == "get_coverage" for r in c["output"].get("rows", [])]
     events = [r for c in calls if c["name"] == "get_source_events" for r in c["output"].get("rows", [])]

@@ -1,4 +1,5 @@
 """Recovery rules on synthetic series with answers known in advance (a test of the code, not of real land)."""
+import json
 import math
 import random
 import sys
@@ -112,14 +113,11 @@ class Rules(unittest.TestCase):
         self.assertEqual((both["status"], both["sensor"]), ("recovering", "MODIS"))
 
 
-if __name__ == "__main__":
-    unittest.main()
+class _Fixture:
+    """AppEEARS-shaped CSVs for a synthetic burn."""
 
-
-class Store(unittest.TestCase):
-    """AppEEARS-shaped CSVs -> recovery tables -> stored statuses."""
-
-    def make(self, folder, burn_deficit, n_burn=6, n_control=24, cropland_points=0):
+    def make(self, folder, burn_deficit, n_burn=6, n_control=24, cropland_points=0, landcover="grassland",
+             burn=None):
         import csv
         pts = Path(folder) / "points.csv"
         res = Path(folder) / "task-MOD13Q1-061-results.csv"
@@ -127,7 +125,7 @@ class Store(unittest.TestCase):
             w = csv.writer(f)
             w.writerow(["point_id", "role", "lat", "lon", "landcover_before", "landcover_now"])
             for i in range(n_burn):
-                lc = "cropland" if i < cropland_points else "grassland"
+                lc = "cropland" if i < cropland_points else landcover
                 w.writerow([f"b{i}", "burn", 50.5, 80.5 + i / 100, lc, lc])
             for i in range(n_control):
                 w.writerow([f"c{i}", "control", 50.6, 80.5 + i / 100, "grassland", "grassland"])
@@ -142,8 +140,8 @@ class Store(unittest.TestCase):
                                 round(burn * 0.6, 4), 0 if clean else 3])
             for i in range(n_control):
                 for d, _, ctrl, clean in series(burn_deficit, seed=100 + i):
-                    w.writerow([f"c{i}", "control", 50.6, 80.5, d.isoformat(), "h23v04", int(ctrl * 10000),
-                                int(ctrl * 6000), 0 if clean else 3])
+                    w.writerow([f"c{i}", "control", 50.6, 80.5, d.isoformat(), "h23v04", round(ctrl, 4),
+                                round(ctrl * 0.6, 4), 0 if clean else 3])
         return pts, res
 
     def setUp(self):
@@ -151,6 +149,10 @@ class Store(unittest.TestCase):
         self.conn = db.connect(":memory:")
         self.burn = {"burn_id": "semey_2023", "name": "test", "fire_date": "2023-06-08", "area_ha": None,
                      "reference_area_ha": 63333, "source": "synthetic test"}
+
+
+class Store(_Fixture, unittest.TestCase):
+    """AppEEARS-shaped CSVs -> recovery tables -> stored statuses."""
 
     def test_ingest_and_run(self):
         import tempfile
@@ -195,5 +197,128 @@ class Store(unittest.TestCase):
         from harmony import ingest
         self.assertIsNone(ingest._vi(""))
         self.assertIsNone(ingest._vi("-3000"))
-        self.assertAlmostEqual(ingest._vi("5000"), 0.5)
+        self.assertAlmostEqual(ingest._vi("5000", raw=True), 0.5)
+        self.assertIsNone(ingest._vi("5000"))                      # scaled column: out of range = unknown
+        self.assertTrue(ingest._raw_column(["-3000", "4500", ""]))
+        self.assertFalse(ingest._raw_column(["-3000", "0.45", "1"]))    # raw +-1 never flips a scaled column
         self.assertAlmostEqual(ingest._vi("0.5"), 0.5)
+
+
+class Tool(_Fixture, unittest.TestCase):
+    """get_recovery and the validator rules built on it."""
+
+    def load(self, deficit):
+        import tempfile
+        from harmony import ingest
+        with tempfile.TemporaryDirectory() as d:
+            pts, res = self.make(d, deficit)
+            ingest.ingest_recovery(self.conn, self.burn, pts, [res])
+        rc.run(self.conn, "semey_2023")
+
+    def answer(self, text, out, evidence):
+        from harmony import validator
+        from harmony.filters import FilterState
+        fs = FilterState(date(2023, 6, 8), date(2023, 6, 15))
+        calls = [{"name": "get_active_filter", "arguments": {}, "output": {"filter_snapshot": fs.digest()}},
+                 {"name": "get_recovery", "arguments": {}, "output": out}]
+        return validator.validate({"text": text, "evidence": evidence, "limitations": [],
+                                   "filter_snapshot": fs.digest()}, calls, fs.digest())
+
+    def test_no_data(self):
+        from harmony import tools
+        from harmony.filters import FilterState
+        out = tools.call_tool(self.conn, FilterState(date(2023, 6, 8), date(2023, 6, 15)), "get_recovery",
+                              {"burn_id": None})
+        self.assertEqual((out["status"], out["rows"]), ("no_data", []))
+
+    def test_rows_and_numbers(self):
+        from harmony import tools
+        from harmony.filters import FilterState
+        self.load({2024: 0.15, 2025: 0.16, 2026: 0.17})   # deficit growing: no fall at all
+        out = tools.call_tool(self.conn, FilterState(date(2023, 6, 8), date(2023, 6, 15)), "get_recovery",
+                              {"burn_id": None})
+        r = out["rows"][0]
+        self.assertEqual((r["status"], r["sensor"], r["index"]), ("not_recovering", "MOD13Q1.061", "NDVI"))
+        ok = self.answer(f"Гарь не восстанавливается: дефицит {r['d_last']} при пороге {r['tau']}; "
+                         f"это деградация по правилам.", out, [r["recovery_id"]])
+        self.assertEqual(ok, [])
+        bad = self.answer("Дефицит 0.777, восстановление через 5 сезонов.", out, [r["recovery_id"]])
+        self.assertTrue(any("numbers not present" in p for p in bad))
+        east = FilterState(date(2023, 6, 8), date(2023, 6, 15), region_ids=frozenset({"north"}))
+        self.assertEqual(tools.get_recovery(self.conn, east)["rows"], [])    # burn centroid is in "east"
+
+    def test_degradation_needs_not_recovering(self):
+        from harmony import tools
+        from harmony.filters import FilterState
+        self.load(curve(0.2, 0.3))
+        out = tools.get_recovery(self.conn, FilterState(date(2023, 6, 8), date(2023, 6, 15)))
+        r = out["rows"][0]
+        self.assertEqual(r["status"], "recovering")
+        bad = self.answer("Наблюдается деградация земель.", out, [r["recovery_id"]])
+        self.assertTrue(any("degradation" in p for p in bad))
+
+
+class ReviewCases(_Fixture, unittest.TestCase):
+    """Edge cases found in review."""
+
+    def imp(self, deficit, **kw):
+        import tempfile
+        from harmony import ingest
+        with tempfile.TemporaryDirectory() as d:
+            pts, res = self.make(d, deficit, **kw)
+            return ingest.ingest_recovery(self.conn, dict(self.burn, **kw.get("burn", {})), pts, [res])
+
+    def test_season_assignment_around_fire_date(self):
+        spring = rc.assess(series(curve(0.2, 0.3, years=(2023, 2024, 2025))), date(2023, 4, 20), 40)
+        self.assertEqual(spring["seasons_post"][0], 2023)               # fire before May: 2023 is post-fire
+        autumn = rc.assess(series({2024: 0.2, 2025: 0.15, 2026: 0.1}), date(2023, 10, 5), 40)
+        self.assertEqual(autumn["seasons_pre"], [2021, 2022, 2023])     # fire after September: 2023 is pre-fire
+
+    def test_cover_change_has_no_term(self):
+        r = rc.assess(series(curve(0.2, 0.3)), FIRE, 40, landcover_before="forest", landcover_now="shrubland")
+        self.assertEqual((r["status"], r["recovery_forecast"]), ("cover_change", None))
+
+    def test_three_season_range_uses_t_quantile(self):
+        f = rc.assess(series(curve(0.2, 0.3), noise=0.004, seed=3), FIRE, 40)["recovery_forecast"]
+        if f is not None:                                               # 1 df: wide range or no term at all
+            self.assertGreaterEqual(f["p90"] - f["p10"], 0.5)
+        self.assertAlmostEqual(rc.t90(1), 3.078)
+        self.assertAlmostEqual(rc.t90(40), 1.2816)
+
+    def test_logging_flag_blocks_degradation_word(self):
+        from harmony import tools, validator
+        from harmony.filters import FilterState
+        self.imp({2024: 0.15, 2025: 0.04, 2026: 0.25})
+        rc.run(self.conn, "semey_2023")
+        fs = FilterState(date(2023, 6, 8), date(2023, 6, 15))
+        out = tools.get_recovery(self.conn, fs)
+        r = out["rows"][0]
+        self.assertTrue(r["flags"]["possible_logging"])
+        calls = [{"name": "get_active_filter", "arguments": {}, "output": {"filter_snapshot": fs.digest()}},
+                 {"name": "get_recovery", "arguments": {}, "output": dict(out, rows=[dict(r, status="not_recovering")])}]
+        bad = validator.validate({"text": "Это деградация.", "evidence": [r["recovery_id"]], "limitations": [],
+                                  "filter_snapshot": fs.digest()}, calls, fs.digest())
+        self.assertTrue(any("degradation" in p for p in bad))
+
+    def test_reburn_survives_rerun(self):
+        self.imp({2024: 0.2, 2025: 0.2, 2026: 0.2}, burn={"reburn_dates": ["2025-07-16"]})
+        rc.run(self.conn, "semey_2023")
+        rc.run(self.conn, "semey_2023")
+        r = json.loads(self.conn.execute("SELECT result_json FROM recovery_result WHERE unit='area' AND vi='ndvi'")
+                       .fetchone()[0])
+        self.assertTrue(r["flags"]["reburned"])
+        self.assertEqual(r["fire_date"], "2025-07-16")
+
+    def test_reimport_replaces_and_rejects_bad_points(self):
+        from harmony import ingest
+        self.imp({}, n_burn=6)
+        self.imp({}, n_burn=3)                                           # fewer points: old ones must be gone
+        self.assertEqual(self.conn.execute("SELECT COUNT(*) FROM recovery_point WHERE role='burn'").fetchone()[0], 3)
+        with self.assertRaises(ingest.IngestError):
+            self.imp({}, n_burn=0)                                       # no burn points at all
+        with self.assertRaises(ingest.IngestError):
+            self.imp({}, landcover="Forest ")                            # not in the vocabulary
+
+
+if __name__ == "__main__":
+    unittest.main()

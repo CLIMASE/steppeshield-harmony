@@ -348,6 +348,8 @@ class MainWindow(QMainWindow):
         self.tabs = tabs = QTabWidget()
         tabs.addTab(self.inspector, "Объект")
         tabs.addTab(analyst_panel, "Аналитик")
+        self.recovery_view = QTextBrowser()
+        tabs.addTab(self.recovery_view, "Восстановление")
         bottom = self._dock("ЛЕНТА ВРЕМЕНИ И КАЛЕНДАРЬ", self.calendar, Qt.BottomDockWidgetArea)
         right = self._dock("ИНСПЕКТОР", tabs, Qt.RightDockWidgetArea)
         left = self._dock("ФИЛЬТРЫ", self._filters(), Qt.LeftDockWidgetArea)
@@ -439,6 +441,7 @@ class MainWindow(QMainWindow):
         n_rows = self.calendar.show_rows(fs)
         n_ml = self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         self.inspector.setHtml("Ничего не выбрано")       # never keep a card from the previous filter
+        self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs)))
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
         self.analyst_view.setPlainText(card.answer["text"] + "\n\nОграничения: " +
                                        ", ".join(card.answer["limitations"]))
@@ -622,6 +625,38 @@ class MainWindow(QMainWindow):
             f"{'выше нормы, покрытие неизвестно' if r['above_norm'] else 'в пределах нормы'} · "
             f"source_sensitive: {sens}<br>модель {esc(r['model_version'])}"
             + (" · этот год входил в обучение: описание подгонки, не проверка" if r["in_training"] else ""))
+
+
+STATUS_RU = {"recovered": "Восстановилась", "recovering": "Восстанавливается", "not_recovering": "Не восстанавливается",
+             "cover_change": "Смена покрова", "insufficient": "Мало данных", "cropland": "Сельхозпал"}
+FLAG_RU = {"reburned": "повторный пожар", "possible_logging": "возможна вырубка",
+           "source_sensitive": "вывод зависит от спутника"}
+
+
+def recovery_html(out):
+    """Inspector tab "Восстановление": rule statuses and recovery_forecast only, fixed Russian labels."""
+    if not out["rows"]:
+        return ("<b>После пожара</b><br>Восстановление не рассчитано: для гарей в этом фильтре нет данных "
+                "(нужна выгрузка индексов растительности по токену Earthdata). Срок не оценён.")
+    parts = []
+    for r in out["rows"]:
+        flags = [FLAG_RU[k] for k, v in r["flags"].items() if v]
+        fc = r["recovery_forecast"]
+        if fc and fc["p50"] is not None:
+            rng = (f"{fc['p10']:g}–{fc['p90']:g}" if fc["p10"] is not None and fc["p90"] is not None
+                   else f"около {fc['p50']:g}")
+            term = (f"восстановление ожидается через {rng} сезона после пожара (P10–P90), "
+                    f"{'грубая оценка по 2 сезонам' if fc['rough'] else 'кривая по ' + str(len(r['seasons_post'])) + ' сезонам'}")
+        else:
+            term = f"срок не оценён ({esc(r['forecast_reason'] or 'нет данных')})"
+        d = "—" if r["d_last"] is None else f"{r['d_first']:g} → {r['d_last']:g} (порог τ {r['tau']:g}, σ {r['sigma']:g})"
+        parts.append(
+            f"<b>{esc(r['name'])}</b> · пожар {r['fire_date']} · {r['sensor']}, {r['index']}<br>"
+            f"Статус: <b>{STATUS_RU[r['status']]}</b>" + (f" · {', '.join(flags)}" if flags else "") + "<br>"
+            f"Дефицит зелени к соседям: {d}<br>{term}<br>"
+            f"контрольных точек: {r['control_points']} · правила {esc(r['method_version'])}<br>"
+            f"<span style='color:{TEXT2}'>Причину не называем: «зелень ниже соседей», а не выпас или эрозия.</span>")
+    return "<br><br>".join(parts)
 
 
 def open_db(path=None):

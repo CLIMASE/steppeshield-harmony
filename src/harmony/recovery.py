@@ -29,7 +29,14 @@ MIN_COMPOSITES, MIN_CONTROL, MIN_PRE, PRE_SEASONS = 6, 20, 2, 3
 SEASON_MONTHS = range(5, 10)                 # May..September
 FOREST, NONFOREST_AFTER = "forest", ("grassland", "shrubland")
 DNBR_CLASSES = ((100, "unburned_or_regrowth"), (270, "low"), (440, "moderate_low"), (660, "moderate_high"))
-Z90 = 1.2815515655446004                     # standard normal 90th percentile
+# one-sided 90 % Student t quantiles by degrees of freedom (normal 1.2816 beyond 30)
+T90 = {1: 3.078, 2: 1.886, 3: 1.638, 4: 1.533, 5: 1.476, 6: 1.440, 7: 1.415, 8: 1.397, 9: 1.383, 10: 1.372,
+       12: 1.356, 15: 1.341, 20: 1.325, 25: 1.316, 30: 1.310}
+LANDCOVER = {"forest", "grassland", "shrubland", "savanna", "cropland", "wetland", "barren", "urban", "water", "other"}
+
+
+def t90(df):
+    return T90.get(df) or (1.2816 if df > 30 else T90[max(k for k in T90 if k <= df)])
 
 
 def severity_class(dnbr):
@@ -52,32 +59,33 @@ def season_diffs(composites):
 
 
 def _forecast(d, tau):
-    """d(t) = d1·exp(-k(t-1)) fitted by least squares on ln d over post-fire seasons t = 1..n (d > 0 only).
-    Returns seasons after the fire until d reaches τ: P10/P50/P90 (3+ seasons), P50 only marked rough (2), or None
-    when k <= 0 or (3+ seasons) the 90 % lower bound of k is not above zero."""
-    pts = [(t, math.log(v)) for t, v in enumerate(d, start=1) if v > 0]
-    if len(pts) < 2 or tau <= 0:
-        return None, "fewer than 2 post-fire seasons with a positive deficit"
-    n = len(pts)
-    mt, my = sum(t for t, _ in pts) / n, sum(y for _, y in pts) / n
-    sxx = sum((t - mt) ** 2 for t, _ in pts)
-    slope = sum((t - mt) * (y - my) for t, y in pts) / sxx
-    k, ln_a = -slope, my - slope * (mt - 1)          # ln d(t) = ln_a - k (t - 1)
+    """d(t) = d1·exp(-k(t-1)), anchored at the observed d1: k by least squares through the origin on
+    ln(d_t / d1) = -k (t - 1), t = 2..n. Seasons after the fire until d reaches τ: 1 + ln(d1/τ)/k.
+    2 seasons: P50 only, marked rough. 3+ seasons: P10/P90 from the slope error with a Student t quantile; None when
+    k <= 0 or the 90 % lower bound of k is not above zero."""
+    if len(d) < 2 or d[0] <= 0 or tau <= 0:
+        return None, "fewer than 2 post-fire seasons or no positive first-season deficit"
+    pts = [(t - 1, math.log(v / d[0])) for t, v in enumerate(d, start=1) if t > 1 and v > 0]
+    if not pts:
+        return None, "deficit reached zero"
+    sxx = sum(x * x for x, _ in pts)
+    k = -sum(x * y for x, y in pts) / sxx
     if k <= 0:
         return None, "deficit does not decrease (k <= 0)"
 
     def seasons(kk):
-        return None if kk <= 0 else round(1 + max(0.0, ln_a - math.log(tau)) / kk, 1)
+        return round(1 + max(0.0, math.log(d[0] / tau)) / kk, 1)
 
-    if n == 2:
+    if len(pts) == 1:
         return {"p10": None, "p50": seasons(k), "p90": None, "k": round(k, 4), "rough": True,
                 "method": "curve_2_seasons"}, None
-    resid = [y - (ln_a - k * (t - 1)) for t, y in pts]
-    se = math.sqrt(sum(r * r for r in resid) / (n - 2) / sxx)
-    if k - Z90 * se <= 0:
+    df = len(pts) - 1
+    se = math.sqrt(sum((y + k * x) ** 2 for x, y in pts) / df / sxx)
+    lo = k - t90(df) * se
+    if lo <= 0:
         return None, "decrease of the deficit is not distinguishable from zero (slope within its error)"
-    return {"p10": seasons(k + Z90 * se), "p50": seasons(k), "p90": seasons(k - Z90 * se),
-            "k": round(k, 4), "rough": False, "method": f"curve_{n}_seasons"}, None
+    return {"p10": seasons(k + t90(df) * se), "p50": seasons(k), "p90": seasons(lo),
+            "k": round(k, 4), "rough": False, "method": f"curve_{len(d)}_seasons"}, None
 
 
 def assess(composites, fire_date, n_control, landcover_before=None, landcover_now=None, cropland=False,
@@ -96,7 +104,8 @@ def assess(composites, fire_date, n_control, landcover_before=None, landcover_no
     first_post = fire_date.year + (1 if fire_date >= date(fire_date.year, 5, 1) else 0)
     diffs = season_diffs(composites)
     valid = {y: v for y, v in diffs.items() if len(v) >= MIN_COMPOSITES}
-    pre = sorted(y for y in valid if y < fire_date.year)[-PRE_SEASONS:]
+    last_pre = fire_date.year if fire_date.month > max(SEASON_MONTHS) else fire_date.year - 1   # Oct-Dec fire
+    pre = sorted(y for y in valid if y <= last_pre)[-PRE_SEASONS:]
     post = sorted(y for y in valid if y >= first_post)
     dropped = sorted(y for y in diffs if y not in valid)
     if n_control < MIN_CONTROL:
@@ -117,7 +126,8 @@ def assess(composites, fire_date, n_control, landcover_before=None, landcover_no
     flags["possible_logging"] = any(-s > tau for s in steps[1:])  # sharp rise after the first post-fire year
     res["recovery_forecast"], res["forecast_reason"] = _forecast(d, tau)
     if landcover_before == FOREST and landcover_now in NONFOREST_AFTER:
-        return {**res, "status": "cover_change", "reason": "forest before the fire, grass or shrub now"}
+        return {**res, "status": "cover_change", "reason": "forest before the fire, grass or shrub now",
+                "recovery_forecast": None, "forecast_reason": "cover changed: no recovery term"}
     if d[-1] <= tau:
         return {**res, "status": "recovered", "reason": "deficit in the last season <= tau",
                 "recovery_forecast": None, "forecast_reason": "already recovered"}
@@ -147,14 +157,20 @@ CLEAN_RELIABILITY = (0, 1)                   # MOD13/VNP13 pixel reliability: 0 
 PRIMARY_PRODUCTS = ("MOD13Q1.061", "VNP13A1.002", "VJ113A1.002")   # first present = primary series
 
 
-def _series(conn, burn_id, product, vi, burn_ids, control_ids):
-    """Per composite date: (date, median burn VI, median control VI, clean). A composite is clean when at least half
-    of the burn points and half of the control points are clean; medians use clean points only."""
+def _load(conn, burn_id, product, vi):
+    """{date: [(point_id, value or None if not clean)]} in one query."""
+    col = {"ndvi": "ndvi", "evi": "evi"}[vi]          # column name from a fixed map, never from input
     by_date = {}
-    for r in conn.execute(f"SELECT point_id, obs_date, {vi} AS v, reliability FROM recovery_obs "
+    for r in conn.execute(f"SELECT point_id, obs_date, {col} AS v, reliability FROM recovery_obs "
                           "WHERE burn_id=? AND product=?", (burn_id, product)):
         ok = r["v"] is not None and r["reliability"] in CLEAN_RELIABILITY
         by_date.setdefault(r["obs_date"], []).append((r["point_id"], r["v"] if ok else None))
+    return by_date
+
+
+def _series(by_date, burn_ids, control_ids):
+    """Per composite date: (date, median burn VI, median control VI, clean). A composite is clean when at least half
+    of the burn points and half of the control points are clean; medians use clean points only."""
     out = []
     for d, vals in sorted(by_date.items()):
         b = [v for p, v in vals if p in burn_ids and v is not None]
@@ -165,11 +181,13 @@ def _series(conn, burn_id, product, vi, burn_ids, control_ids):
     return out
 
 
-def run(conn, burn_id, reburn_dates=(), per_point=True):
+def run(conn, burn_id, per_point=True):
     """Compute and store recovery_result for the burn area (unit 'area') and, optionally, each burn point.
-    Cropland burn points are left out of the area series; the area is cropland if all burn points are."""
+    Cropland burn points are left out of the area series; the area is cropland if all burn points are.
+    Later fires come from burn_area.reburn_dates (stored at import), so a re-run never loses them."""
     burn = conn.execute("SELECT * FROM burn_area WHERE burn_id=?", (burn_id,)).fetchone()
     fire = date.fromisoformat(burn["fire_date"])
+    reburn_dates = [date.fromisoformat(x) for x in json.loads(burn["reburn_dates"] or "[]")]
     pts = conn.execute("SELECT * FROM recovery_point WHERE burn_id=?", (burn_id,)).fetchall()
     control = {p["point_id"] for p in pts if p["role"] == "control"}
     burned = [p for p in pts if p["role"] == "burn"]
@@ -184,13 +202,16 @@ def run(conn, burn_id, reburn_dates=(), per_point=True):
     for vi in ("ndvi", "evi"):
         by_product = {}
         for product in products:
+            by_date = _load(conn, burn_id, product, vi)
             units = [("area", area_ids)] + ([(p["point_id"], {p["point_id"]}) for p in burned] if per_point else [])
             for unit, ids in units:
-                if unit == "area" and not ids:
+                if unit == "area" and not burned:
+                    res = dict(assess([], fire, 0), status="insufficient", reason="no burn points")
+                elif unit == "area" and not ids:
                     res = assess([], fire, len(control), cropland=True)
                 else:
                     p = next((x for x in burned if x["point_id"] == unit), None)
-                    res = assess(_series(conn, burn_id, product, vi, ids, control), fire, len(control),
+                    res = assess(_series(by_date, ids, control), fire, len(control),
                                  landcover_before=p["landcover_before"] if p else lc_before,
                                  landcover_now=p["landcover_now"] if p else lc_now,
                                  cropland=unit in crop, reburn_dates=reburn_dates)
