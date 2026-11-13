@@ -8,4 +8,5 @@ Resolved conflicts between the strategy tab and the technical spec (T1–T12) of
 | 2026-11-13 | Tool calls per answer | up to 6 | T4/T7: up to 4 | up to 6 (overrides T4/T7) |
 | 2026-11-13 | ML training years | 2012–2024 | T9: 2022–2024 | 2012–2024, 2025 held out; MODIS 6.03 and 61.03 kept as separate branches |
 | 2026-11-13 | `observation_row` schema | — | T2: no `daynight`, `n_detections NOT NULL`, no cells/flags | Follow the pilot contract: add `daynight`, `product`, nullable `n_detections`/`n_cells` with `CHECK > 0` (empty row = NULL, never 0), delivery/partial flags, source refs, record versions. Extra table `detection_source(det_id, source, line)` for "open source row". |
+| 2026-11-13 | Map share of the window | map >= 75% of the window | inspector 300 px always on the right | Map >= 75% in the default state (inspector hidden until the first selection); with the inspector open about 64% at 1920x1080, as in the strategy layout. Revisit if the 75% rule must hold in every state (overlay inspector). |
 | 2026-11-13 | ML unit | area × UTC date × D/N | T9: 10 km cell × ISO week × platform group | 10 km cell × ISO week × platform group |

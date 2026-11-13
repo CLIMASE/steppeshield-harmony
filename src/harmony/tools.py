@@ -10,10 +10,12 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .db import PLATFORM_ID
+from .paths import data_dir
 
 MAX_ROWS = 200
 MAX_CELLS = 50   # per row; rows are capped separately at MAX_ROWS
-KNOWLEDGE_PATH = Path(__file__).resolve().parents[2] / "data" / "knowledge" / "knowledge.json"
+def knowledge_path():
+    return data_dir() / "knowledge" / "knowledge.json"
 PLATFORMS = ["Aqua", "Terra", "S-NPP", "NOAA-20", "NOAA-21"]
 # No "week": weekly aggregation is not enabled by the pilot contract.
 GROUP_BY = ["day", "platform", "region", "cell"]
@@ -243,7 +245,7 @@ def _words(text):
 def search_knowledge(conn, fs, query, k=None):
     global _knowledge
     if _knowledge is None:
-        kb = json.loads(KNOWLEDGE_PATH.read_text(encoding="utf-8"))
+        kb = json.loads(knowledge_path().read_text(encoding="utf-8"))
         _knowledge = [(e, _words(e.get("title", "") + " " + e.get("body", ""))) for e in kb["rules"] + kb["items"]]
     k = max(1, min(k or 5, 5))
     q = _words(query)

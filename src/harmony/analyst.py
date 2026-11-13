@@ -70,7 +70,12 @@ def rule_card(conn, fs, reason):
     lines = [f"{r['row_id']}: {r['positive_count']} обнаружений, {r['positive_cells']} ячеек" for r in present[:5]]
     empty = len(rows) - len(present)
     text = "Карточка по правилам (ИИ недоступен). "
-    text += ("; ".join(lines) + ". ") if lines else "Положительных записей в выборке нет. "
+    if not rows:
+        text += ("В выбранном фильтре нет строк календаря: эта платформа или комбинация не входит в окно пилота. "
+                 "Записей нет, наблюдаемость неизвестна.")
+        return AiAnswer("card", {"text": text, "evidence": [], "limitations": ["rule_16_platform_window_scope"],
+                                 "filter_snapshot": digest}, digest, reason=reason)
+    text += ("; ".join(lines) + ". ") if lines else "Положительных записей в снимке нет — это не ноль. "
     if empty:
         text += f"Строк без записей: {empty} — наблюдаемость неизвестна."
     return AiAnswer("card", {"text": text, "evidence": [r["row_id"] for r in present[:5]],

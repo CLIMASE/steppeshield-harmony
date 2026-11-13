@@ -7,14 +7,15 @@ Numbers: allowed values come only from data fields of tool outputs (counts,
 cells, confidence counts, source line, versions, dates/times) — never from ids,
 hashes, error messages or echoed arguments.
 """
+import functools
 import json
 import re
 from pathlib import Path
 
+from .paths import data_dir
 from .tools import MAX_ROWS
 
 MAX_TOOL_CALLS = 6  # owner decision, DECISIONS.md
-DATA = Path(__file__).resolve().parents[2] / "data" / "knowledge"
 ANSWER_KEYS = {"text", "evidence", "limitations", "filter_snapshot"}
 CONSTANT_NUMBERS = {"10"}            # the 10 km grid unit
 PLATFORM_TOKENS = re.compile(r"NOAA-2[01]|S-NPP|VIIRS\s*375\s*m|MODIS\s*C6\.1", re.I)
@@ -65,14 +66,16 @@ NEGATION = re.compile(r"(нельзя|невозможно|не\s+(означа�
                       r"doesn't\s+mean|not\s+possible\s+to)(\s+[^\s:;—.!?]+){0,3}?\s*,?\s*(что|that)\s+$", re.I)
 
 
-def _load_static():
-    golden = json.loads((DATA / "golden_questions.json").read_text(encoding="utf-8"))
-    kb = json.loads((DATA / "knowledge.json").read_text(encoding="utf-8"))
+@functools.cache
+def _static():
+    """Loaded lazily so importing the module never needs the data folder."""
+    data = data_dir() / "knowledge"
+    golden = json.loads((data / "golden_questions.json").read_text(encoding="utf-8"))
+    kb = json.loads((data / "knowledge.json").read_text(encoding="utf-8"))
     patterns = sorted({p for c in golden["cases"] for p in c["forbidden"]} | set(OWN_FORBIDDEN))
     return [re.compile(p, re.I) for p in patterns], {r["id"] for r in kb["rules"]}
 
 
-FORBIDDEN, RULE_IDS = _load_static()
 
 
 def _norm(n):
@@ -201,7 +204,7 @@ def check_numbers(text, f):
 
 def _forbidden(text):
     hits = []
-    for rx in FORBIDDEN:
+    for rx in _static()[0]:
         for m in rx.finditer(text):
             if not NEGATION.search(text[max(0, m.start() - 80):m.start()]):  # adjacent frame only
                 hits.append(rx.pattern)
@@ -247,7 +250,7 @@ def validate(answer_json, calls, filter_digest, context_rules=()):
     unknown = [e for e in ans["evidence"] if e not in f["ids"]]
     if unknown:
         problems.append(f"evidence not returned by tools in this request: {unknown}")
-    bad_rules = [x for x in ans["limitations"] if x.startswith("rule_") and x not in RULE_IDS]
+    bad_rules = [x for x in ans["limitations"] if x.startswith("rule_") and x not in _static()[1]]
     if bad_rules:
         problems.append(f"unknown rule ids in limitations: {bad_rules}")
     problems += check_numbers(ans["text"], f)

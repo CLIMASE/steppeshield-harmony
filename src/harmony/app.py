@@ -1,0 +1,433 @@
+"""SteppeShield HARMONY desktop window — vertical slice.
+
+Map (QGraphicsView), filters, calendar and inspector all read the same
+FilterState from SQLite. Works offline; the AI analyst shows rule-based cards
+when there is no key or network.
+
+  python -m harmony.app                 # run
+  python -m harmony.app --smoke out.png # build the window offscreen, save a screenshot, print counts, exit
+"""
+import json
+import math
+from html import escape as esc
+import sys
+from datetime import date
+from pathlib import Path
+
+from PySide6.QtCore import QObject, QPointF, QRectF, Qt, Signal
+from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPen, QPolygonF
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QGraphicsEllipseItem,
+                               QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
+                               QGraphicsSimpleTextItem, QGraphicsView, QLabel, QMainWindow, QTableWidget,
+                               QTableWidgetItem, QTabWidget, QTextBrowser, QVBoxLayout, QWidget, QHeaderView,
+                               QMessageBox)
+
+from . import analyst, db, ingest, tools
+from .filters import FilterState
+from .paths import data_dir, user_db_path
+
+# Design tokens (strategy, "Дизайн-язык").
+BG, PANEL, LINE, TEXT, TEXT2, FOCUS, STOP = "#121417", "#1A1D21", "#2B3036", "#E4E7EB", "#9AA3AD", "#F2C200", "#D93A2B"
+PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
+WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
+           "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
+R_KM, C50 = 6371.0088, math.cos(math.radians(50))   # same sphere CEA as the 10 km grid
+QSS = f"""
+QWidget {{ background: {PANEL}; color: {TEXT}; font-family: "Segoe UI Variable", "Segoe UI"; font-size: 9pt; }}
+QMainWindow, QGraphicsView {{ background: {BG}; border: none; }}
+QTableWidget {{ background: {BG}; gridline-color: {LINE}; border: none; font-family: Consolas; }}
+QHeaderView::section {{ background: {PANEL}; color: {TEXT2}; border: none; border-bottom: 1px solid {LINE};
+  padding: 2px 6px; font-size: 8pt; text-transform: uppercase; }}
+QTableWidget::item:selected {{ background: {LINE}; color: {TEXT}; border: 1px solid {FOCUS}; }}
+QDockWidget::title {{ background: {PANEL}; color: {TEXT2}; padding: 4px 8px; border-bottom: 1px solid {LINE}; }}
+QComboBox, QTextBrowser {{ background: {BG}; border: 1px solid {LINE}; border-radius: 2px; padding: 2px 4px; }}
+QTabBar::tab {{ background: {PANEL}; color: {TEXT2}; padding: 4px 10px; border-bottom: 1px solid {LINE}; }}
+QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 1px solid {FOCUS}; }}
+QStatusBar {{ background: {PANEL}; color: {TEXT2}; border-top: 1px solid {LINE}; font-family: Consolas; }}
+QCheckBox::indicator:checked {{ background: {TEXT2}; border: 1px solid {TEXT2}; }}
+QCheckBox::indicator:unchecked {{ background: {BG}; border: 1px solid {LINE}; }}
+"""
+
+
+def project(lon, lat):
+    """lon/lat -> scene km (y down)."""
+    return R_KM * C50 * math.radians(lon), -R_KM * math.sin(math.radians(lat)) / C50
+
+
+def unproject(x, y):
+    return math.degrees(x / (R_KM * C50)), math.degrees(math.asin(max(-1, min(1, -y * C50 / R_KM))))
+
+
+class FilterBus(QObject):
+    """Single source of truth (T3): every view listens to `changed`."""
+    changed = Signal(object)
+
+    def __init__(self, fs):
+        super().__init__()
+        self.fs = fs
+
+    def set(self, fs):
+        if fs != self.fs:
+            self.fs = fs
+            self.changed.emit(fs)
+
+
+class MapView(QGraphicsView):
+    detection_clicked = Signal(str)
+    cursor_moved = Signal(str)
+
+    def __init__(self, conn):
+        super().__init__()
+        self.conn = conn
+        self.setScene(QGraphicsScene(self))
+        self.setRenderHints(QPainter.Antialiasing)
+        self.setDragMode(QGraphicsView.ScrollHandDrag)
+        self.setMouseTracking(True)
+        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        self.points = []
+        self._draw_frame()
+
+    def _draw_frame(self):
+        pen = QPen(QColor(LINE), 0)
+        for lon in range(60, 90, 2):                 # graticule, 2° steps
+            a, b = project(lon, 46), project(lon, 56)
+            self.scene().addLine(a[0], a[1], b[0], b[1], pen)
+        for lat in range(46, 57, 2):
+            a, b = project(60, lat), project(88, lat)
+            self.scene().addLine(a[0], a[1], b[0], b[1], pen)
+        contract = json.loads((data_dir() / "pilot_v1/completion/pilot_contract.json").read_text(encoding="utf-8"))
+        for name, (w, s, e, n) in contract["geography"]["areas"].items():
+            poly = QPolygonF([QPointF(*project(lon, lat)) for lon, lat in ((w, s), (e, s), (e, n), (w, n))])
+            item = self.scene().addPolygon(poly, QPen(QColor(TEXT2), 0, Qt.DashLine))
+            label = QGraphicsSimpleTextItem(name.upper(), item)
+            label.setBrush(QColor(TEXT2))
+            label.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            label.setPos(*project(w, n))
+
+    def show_detections(self, fs, highlight=None):
+        for it in self.points:
+            self.scene().removeItem(it)
+        self.points = []
+        where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
+        rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, daynight, region_id "
+                                 f"FROM detection WHERE {where} ORDER BY frp", params).fetchall()
+        for r in rows:
+            shape, color = PLATFORM_STYLE[r["platform"]]
+            size = max(4.0, min(12.0, 3 + math.sqrt(r["frp"] or 0)))   # FRP by size, not colour
+            rect = QRectF(-size / 2, -size / 2, size, size)
+            item = QGraphicsRectItem(rect) if shape == "square" else QGraphicsEllipseItem(rect)
+            on = highlight is None or (r["acq_date"], r["daynight"], r["region_id"], r["platform"]) == highlight
+            if shape == "ring":
+                item.setPen(QPen(QColor(color), 1.6))
+                item.setBrush(Qt.NoBrush)
+            else:
+                item.setPen(QPen(QColor(BG), 0.6))
+                item.setBrush(QColor(color))
+            item.setOpacity(1.0 if on else 0.18)
+            item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            item.setPos(*project(r["lon"], r["lat"]))
+            item.setData(0, r["det_id"])
+            frp = "—" if r["frp"] is None else f"{r['frp']} МВт"
+            item.setToolTip(f"{r['platform']} · {r['acq_date']} UTC {r['daynight']} · FRP {frp}")
+            self.scene().addItem(item)
+            self.points.append(item)
+        return len(rows)
+
+    def fit(self):
+        """Fit to the current points (they ignore transformations, so use their positions)."""
+        if not self.points:
+            self.fitInView(self.scene().itemsBoundingRect(), Qt.KeepAspectRatio)
+            return
+        xs, ys = [p.pos().x() for p in self.points], [p.pos().y() for p in self.points]
+        r = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)).adjusted(-40, -40, 40, 40)
+        self.fitInView(r, Qt.KeepAspectRatio)
+
+    def wheelEvent(self, e):
+        f = 1.25 if e.angleDelta().y() > 0 else 0.8
+        self.scale(f, f)
+
+    def mouseMoveEvent(self, e):
+        p = self.mapToScene(e.position().toPoint())
+        lon, lat = unproject(p.x(), p.y())
+        i = math.floor(R_KM * C50 * math.radians(lon) / 10)
+        j = math.floor(R_KM * math.sin(math.radians(lat)) / C50 / 10)
+        self.cursor_moved.emit(f"{lat:.4f} N {lon:.4f} E · i {i} j {j}")
+        super().mouseMoveEvent(e)
+
+    def mousePressEvent(self, e):
+        item = self.itemAt(e.position().toPoint())
+        if item is not None and item.data(0):
+            self.detection_clicked.emit(item.data(0))
+        super().mousePressEvent(e)
+
+
+class Calendar(QTableWidget):
+    COLUMNS = ["дата UTC", "D/N", "область", "платформа", "обнаружений", "ячеек 10 км", "состояние"]
+    row_selected = Signal(object)
+
+    def __init__(self, conn):
+        super().__init__(0, len(self.COLUMNS))
+        self.conn = conn
+        self.setHorizontalHeaderLabels(self.COLUMNS)
+        self.verticalHeader().setVisible(False)
+        self.verticalHeader().setDefaultSectionSize(24)
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.horizontalHeader().setStretchLastSection(True)
+        self.setSelectionBehavior(QTableWidget.SelectRows)
+        self.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.rows = []
+        self.itemSelectionChanged.connect(self._selected)
+
+    def show_rows(self, fs):
+        self.blockSignals(True)
+        self.clearSelection()
+        self.blockSignals(False)
+        out = tools.get_coverage(self.conn, fs) if fs.bbox is None else {"rows": [], "truncated": False}
+        self.rows, self.truncated = out["rows"], out["truncated"]
+        events = {e["event_id"]: e for e in self.conn.execute("SELECT * FROM source_event")}
+        if not self.rows:   # explicit placeholder, never a silent empty table
+            self.setRowCount(1)
+            msg = ("в фильтре нет строк календаря: платформа или комбинация не входит в окно пилота — "
+                   "записей нет, наблюдаемость неизвестна")
+            for c, v in enumerate(["—"] * 6 + [msg]):
+                it = QTableWidgetItem(v)
+                it.setBackground(QBrush(QColor(LINE), Qt.BDiagPattern))
+                it.setForeground(QColor(TEXT2))
+                self.setItem(0, c, it)
+            return 0
+        self.setRowCount(len(self.rows))
+        for n, r in enumerate(self.rows):
+            empty = r["positive_count"] is None
+            stop = bool(r["availability_event_ids"])
+            if empty:
+                state = "нет записей — наблюдаемость неизвестна"
+            else:
+                state = "есть записи"
+            for ev_id in r["availability_event_ids"]:
+                ev = events.get(ev_id)
+                when = ev["starts_utc"].replace("T", " ").replace(":00Z", " UTC") if ev else ev_id
+                state += f" · доставка остановлена {when}"
+            if r["partial_snapshot_source_refs"]:
+                state += " · частичная дата снимка"
+            values = [r["date_utc"], r["daynight"], r["region_id"], r["platform"],
+                      "нет записей" if empty else str(r["positive_count"]),
+                      "—" if empty else str(r["positive_cells"]), state]
+            for c, v in enumerate(values):
+                it = QTableWidgetItem(v)
+                if c in (4, 5):
+                    it.setTextAlignment(Qt.AlignRight | Qt.AlignVCenter)
+                if empty or stop:  # signature hatching: grey = no records, red = delivery stopped
+                    it.setBackground(QBrush(QColor(STOP if stop else LINE), Qt.BDiagPattern))
+                if empty:
+                    it.setForeground(QColor(TEXT2))
+                    it.setToolTip("Пустая строка: в снимке нет записей. Это не ноль и не «пожаров не было».")
+                self.setItem(n, c, it)
+        return len(self.rows)
+
+    def _selected(self):
+        sel = self.selectionModel().selectedRows()
+        if sel and self.rows:
+            self.row_selected.emit(self.rows[sel[0].row()])
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, conn):
+        super().__init__()
+        self.conn = conn
+        self.setWindowTitle("SteppeShield HARMONY")
+        first = next(iter(WINDOWS.values()))
+        self.bus = FilterBus(FilterState(*first, region_ids=frozenset({"east"})))
+        self.map = MapView(conn)
+        self.setCentralWidget(self.map)
+        self.calendar = Calendar(conn)
+        self.inspector = QTextBrowser()
+        self.inspector.setOpenLinks(False)
+        self.analyst_view = QTextBrowser()
+        tabs = QTabWidget()
+        tabs.addTab(self.inspector, "Объект")
+        tabs.addTab(self.analyst_view, "Аналитик")
+        bottom = self._dock("ЛЕНТА ВРЕМЕНИ И КАЛЕНДАРЬ", self.calendar, Qt.BottomDockWidgetArea)
+        right = self._dock("ИНСПЕКТОР", tabs, Qt.RightDockWidgetArea)
+        left = self._dock("ФИЛЬТРЫ", self._filters(), Qt.LeftDockWidgetArea)
+        # map keeps >= 75% of the window (strategy: panels 240 / 300 / 220 px)
+        self.resizeDocks([bottom], [130], Qt.Vertical)
+        self.resizeDocks([left, right], [170, 280], Qt.Horizontal)
+        self.inspector_dock = right
+        right.hide()                     # opens on first selection (strategy: inspector after selection)
+        self.cursor_label, self.state_label = QLabel(), QLabel()
+        self.statusBar().addWidget(self.cursor_label, 1)
+        self.statusBar().addPermanentWidget(self.state_label)
+        self.map.cursor_moved.connect(self.cursor_label.setText)
+        self.map.detection_clicked.connect(self.show_detection)
+        self.calendar.row_selected.connect(self.select_row)
+        self.bus.changed.connect(self.refresh)
+        self.resize(1920, 1080)
+        self.refresh(self.bus.fs)
+        self.map.fit()
+
+    def _dock(self, title, widget, area):
+        d = QDockWidget(title, self)
+        d.setObjectName(title)
+        d.setWidget(widget)
+        d.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
+        self.addDockWidget(area, d)
+        return d
+
+    def _filters(self):
+        w = QWidget()
+        lay = QVBoxLayout(w)
+        self.window_box = QComboBox()
+        self.window_box.addItems(list(WINDOWS))
+        lay.addWidget(QLabel("ОКНО"))
+        lay.addWidget(self.window_box)
+        self.checks = {}
+        for title, keys in (("ОБЛАСТЬ", ["east", "north"]), ("ПЛАТФОРМА", list(PLATFORM_STYLE)),
+                            ("ДЕНЬ / НОЧЬ", ["D", "N"])):
+            lay.addWidget(QLabel(title))
+            for k in keys:
+                cb = QCheckBox(k)
+                cb.setChecked(k != "north")
+                cb.toggled.connect(lambda on, cb=cb, keys=keys: self._toggled(cb, keys, on))
+                lay.addWidget(cb)
+                self.checks[k] = cb
+        self.window_box.currentTextChanged.connect(self._emit)
+        lay.addStretch(1)
+        w.setMinimumWidth(180)
+        return w
+
+    def _toggled(self, cb, keys, on):
+        """The last box of a group cannot be unchecked: the views must always show what the boxes show."""
+        if not on and not any(self.checks[k].isChecked() for k in keys if k in self.checks):
+            cb.blockSignals(True)
+            cb.setChecked(True)
+            cb.blockSignals(False)
+            self.statusBar().showMessage("В группе должен остаться хотя бы один выбранный вариант", 4000)
+            return
+        self._emit()
+
+    def _emit(self):
+        regions = frozenset(k for k in ("east", "north") if self.checks[k].isChecked())
+        plats = frozenset(k for k in PLATFORM_STYLE if self.checks[k].isChecked())
+        dn = frozenset(k for k in ("D", "N") if self.checks[k].isChecked())
+        if regions and plats and dn:
+            self.bus.set(FilterState(*WINDOWS[self.window_box.currentText()], platforms=plats, daynight=dn,
+                                     region_ids=regions))
+
+    def refresh(self, fs):
+        n_points = self.map.show_detections(fs)
+        n_rows = self.calendar.show_rows(fs)
+        self.inspector.setHtml("Ничего не выбрано")       # never keep a card from the previous filter
+        card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
+        self.analyst_view.setPlainText(card.answer["text"] + "\n\nОграничения: " +
+                                       ", ".join(card.answer["limitations"]))
+        snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
+        more = " (показаны первые 200)" if self.calendar.truncated else ""
+        self.state_label.setText(f"{n_points} тчк · {n_rows} строк{more} · снимок {snap} · "
+                                 f"ИИ: карточки по правилам")
+        self.counts = {"detections_on_map": n_points, "calendar_rows": n_rows,
+                       "empty_rows_labelled": sum(self.calendar.item(i, 4).text() == "нет записей"
+                                                  for i in range(n_rows))}
+
+    def select_row(self, row):
+        self.inspector_dock.show()
+        key = (row["date_utc"], row["daynight"], row["region_id"], row["platform"])
+        self.map.show_detections(self.bus.fs, highlight=key)
+        lines = [f"<b>{esc(row['row_id'])}</b>", f"дата UTC {row['date_utc']} · {row['daynight']}",
+                 f"источник: {esc(', '.join(row['source_refs']))}",
+                 f"версия: {esc(', '.join(row['record_versions']))} ({row['product']})"]
+        if row["positive_count"] is None:
+            lines.append("Нет записей в снимке. Наблюдаемость неизвестна — это не ноль.")
+        else:
+            lines.append(f"обнаружений: {row['positive_count']}, ячеек 10 км: {row['positive_cells']}")
+        self.inspector.setHtml("<br>".join(lines))
+
+    def show_detection(self, det_id):
+        self.inspector_dock.show()
+        self.calendar.blockSignals(True)          # the inspector now shows a point, not the old row
+        self.calendar.clearSelection()
+        self.calendar.blockSignals(False)
+        self.map.show_detections(self.bus.fs)
+        d = self.conn.execute("SELECT * FROM detection WHERE det_id=?", (det_id,)).fetchone()
+        src = self.conn.execute("SELECT source, line FROM detection_source WHERE det_id=? ORDER BY 1, 2",
+                                (det_id,)).fetchall()
+        raw = []
+        for s in src:
+            # ponytail: linear read of the CSV per click (13 MB, fine); index line offsets when data grows.
+            path = data_dir() / "pilot_v1" / s["source"]
+            found = None
+            try:
+                with open(path, encoding="utf-8") as f:
+                    header = f.readline().strip()
+                    for n, line in enumerate(f, start=2):
+                        if n == s["line"]:
+                            found = f"{esc(header)}<br>{esc(line.strip())}"
+                            break
+            except OSError:
+                pass
+            raw.append(f"{esc(s['source'])} : строка {s['line']}<br>" +
+                       (f"<code>{found}</code>" if found else "строка не найдена в файле"))
+        frp = "—" if d["frp"] is None else f"{d['frp']} МВт"
+        when = d["acq_utc"].replace("T", " ").replace(":00Z", " UTC")
+        self.inspector.setHtml(
+            f"<b>{d['platform']}</b> · {when} · {d['daynight']}<br>"
+            f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка i {d['cell_i']} j {d['cell_j']}<br>"
+            f"FRP {frp} · confidence {esc(str(d['confidence']))} (класс продукта, не вероятность) · "
+            f"type {esc(str(d['type']))}<br>id {det_id[:16]}…<br><br>" + "<br>".join(raw))
+
+
+def open_db(path=None):
+    """Open the user DB; import the bundled pilot once, re-import if the bundled snapshot changed."""
+    path = path or user_db_path()
+    bundled = ingest.file_sha256(data_dir() / "pilot_v1/completion/pilot_contract.json")
+    conn = db.connect(path)
+    stored = db.meta(conn, "pilot_contract_sha256")
+    if stored and stored != bundled and str(path) != ":memory:":
+        conn.execute("PRAGMA wal_checkpoint(TRUNCATE)")          # fold -wal into the main file first
+        conn.close()
+        old = Path(str(path) + f".{stored[:8]}.old")
+        for suffix in ("", "-wal", "-shm"):                       # keep the old snapshot, never delete
+            if Path(str(path) + suffix).exists():
+                Path(str(path) + suffix).replace(Path(str(old) + suffix))
+        conn = db.connect(path)
+        stored = None
+    if not stored:
+        ingest.ingest_pilot(conn, data_dir() / "pilot_v1")
+    return conn
+
+
+def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    smoke = argv[argv.index("--smoke") + 1] if "--smoke" in argv else None
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setStyleSheet(QSS)
+    app.setFont(QFont("Segoe UI Variable", 9))
+    try:
+        win = MainWindow(open_db(":memory:" if smoke else None))
+    except Exception as e:  # windowed exe has no console: show the reason instead of a silent crash
+        if smoke:
+            raise
+        reason = ("HARMONY уже запущен — закройте другое окно и повторите." if isinstance(e, PermissionError)
+                  else f"Не удалось открыть данные:\n{e}")
+        QMessageBox.critical(None, "SteppeShield HARMONY", reason)
+        return 1
+    if smoke:
+        win.show()
+        app.processEvents()
+        win.map.fit()
+        app.processEvents()
+        c = win.map.size()
+        win.counts["map_share"] = round(c.width() * c.height() / (win.width() * win.height()), 2)
+        win.grab().save(smoke)
+        report = json.dumps(win.counts, ensure_ascii=False)
+        Path(smoke).with_suffix(".json").write_text(report, encoding="utf-8")
+        if sys.stdout:
+            print(report)
+        return 0
+    win.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

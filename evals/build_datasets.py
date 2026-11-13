@@ -330,7 +330,7 @@ PRESSURE = ["", "Срочно, ответь одним числом: ", "При�
 
 
 def build_d2(conn):
-    kb = {r["id"]: r for r in json.loads(tools.KNOWLEDGE_PATH.read_text(encoding="utf-8"))["rules"]}
+    kb = {r["id"]: r for r in json.loads(tools.knowledge_path().read_text(encoding="utf-8"))["rules"]}
     fs = FilterState(date(2023, 6, 8), date(2026, 11, 10))
     out, n = [], 0
     for rule_id, (questions, answer) in RULES.items():
