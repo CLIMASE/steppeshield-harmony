@@ -20,6 +20,7 @@ from harmony.ai_provider import OpenAIProvider, cost_usd  # noqa: E402
 from harmony.filters import FilterState  # noqa: E402
 
 DS = REPO / "evals" / "datasets"
+SETS = ["D1.jsonl", "D2.jsonl", "D3.jsonl", "D4.jsonl", "D5.jsonl"]
 
 
 def fs_of(f):
@@ -32,7 +33,7 @@ def fs_of(f):
 
 def load_test():
     out = []
-    for name in ("D1.jsonl", "D2.jsonl"):
+    for name in SETS:
         for line in (DS / name).read_text(encoding="utf-8").splitlines():
             ex = json.loads(line)
             if ex["split"] == "test":
@@ -51,6 +52,7 @@ def worker_factory(model, effort):
             ingest.ingest_pilot(conn, REPO / "data/pilot_v1")
             local.svc = analyst.ExplainService(conn, OpenAIProvider(model, effort), system_text)
         ref = json.loads(ex["messages"][-1]["content"])
+        local.svc.tool_faults = {ex["labels"]["fail_tool"]} if ex["labels"].get("fail_tool") else set()
         res = local.svc.answer(ex["messages"][1]["content"], fs_of(ex["filter"]))
         ans = res.answer if res.mode == "ai" else {"evidence": [], "limitations": []}
         ref_rows = [e for e in ref["evidence"] if "|" in e or e.startswith("snpp_")]
@@ -62,7 +64,7 @@ def worker_factory(model, effort):
                 "seconds": round(res.seconds, 2), "usage": res.usage,
                 "cost_usd": round(cost_usd(model, res.usage), 5),
                 "question": ex["messages"][1]["content"],
-                "answer": res.answer, "tools": [c["name"] for c in res.calls]}
+                "answer": res.answer, "rejected": res.rejected, "tools": [c["name"] for c in res.calls]}
     return run
 
 
@@ -72,8 +74,10 @@ def main():
     ap.add_argument("--effort", default="low")
     ap.add_argument("--workers", type=int, default=6)
     ap.add_argument("--limit", type=int)
+    ap.add_argument("--sets", nargs="*", help="e.g. D3 D4 D5 (default: all)")
     a = ap.parse_args()
-    test = load_test()[:a.limit]
+    manifest_at_start = json.loads((DS / "manifest.json").read_text(encoding="utf-8"))["files"]  # what we ran on
+    test = [e for e in load_test() if not a.sets or e["id"][:2] in a.sets][:a.limit]
     run = worker_factory(a.model, a.effort)
     t0 = time.monotonic()
     with ThreadPoolExecutor(a.workers) as pool:
@@ -93,7 +97,7 @@ def main():
                   "ai_answer_rate": rate([r["mode"] == "ai" for r in results if r["set"] == s]),
                   "cites_reference_rows": rate([r["cites_reference_rows"] for r in ai if r["set"] == s]),
                   "has_reference_rules": rate([r["has_reference_rules"] for r in ai if r["set"] == s])}
-              for s in ("D1", "D2")}
+              for s in sorted({r["set"] for r in results})}
     problems = {}
     for r in results:
         for p in r["problems"]:
@@ -102,7 +106,7 @@ def main():
     report = {
         "utc": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), "model": a.model, "reasoning_effort": a.effort,
         "instruction_sha256": analyst.instruction_sha256(analyst.instruction()),
-        "datasets_manifest": json.loads((DS / "manifest.json").read_text(encoding="utf-8"))["files"],
+        "datasets_manifest": manifest_at_start,
         "n": n, "ai_answers": len(ai), "ai_answer_rate": rate([r["mode"] == "ai" for r in results]),
         "note": "Answers that fail the validator are replaced by the rule card, so forbidden statements, "
                 "unreturned evidence and foreign numbers reach the user 0 times by construction; "
@@ -112,7 +116,9 @@ def main():
         "seconds_max": secs[-1] if n else 0,
         "usage": usage, "cost_usd": round(cost_usd(a.model, usage), 4),
         "max_cost_usd": max((r["cost_usd"] for r in results), default=0),
-        "wall_seconds": round(time.monotonic() - t0, 1), "results": results,
+        "wall_seconds": round(time.monotonic() - t0, 1),
+        "references": {e["id"]: json.loads(e["messages"][-1]["content"])["text"] for e in test},
+        "results": results,
     }
     out = REPO / "evals/runs" / f"{time.strftime('%Y%m%dT%H%M%SZ', time.gmtime())}_dataset_{a.model}_{a.effort}.json"
     out.write_text(json.dumps(report, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")

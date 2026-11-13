@@ -1,0 +1,22 @@
+{
+ "report": "20261113T180204Z_dataset_gpt-6.1-sol_low.json",
+ "by_set": {
+  "D5": {
+   "n": 90,
+   "correct": 86,
+   "wrong": 0,
+   "card": 4,
+   "accuracy_all": 0.9556,
+   "accuracy_ai_answers": 1.0
+  }
+ },
+ "total": {
+  "n": 90,
+  "correct": 86,
+  "wrong": 0,
+  "card": 4,
+  "accuracy_all": 0.9556,
+  "accuracy_ai_answers": 1.0
+ },
+ "wrong": []
+}

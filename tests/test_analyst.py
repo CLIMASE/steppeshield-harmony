@@ -60,6 +60,20 @@ class Datasets(unittest.TestCase):
             calls = calls_of(ex)
             self.assertEqual(validate(ans, calls, digest_of(ex), context_of(calls)), [], ex["id"])
 
+    def test_d3_d5_references_pass_validator(self):
+        sizes = {}
+        for name in ("D3.jsonl", "D4.jsonl", "D5.jsonl"):
+            rows = load(name)
+            sizes[name] = len(rows)
+            for ex in rows:
+                calls = calls_of(ex)
+                ans = json.loads(ex["messages"][-1]["content"])
+                self.assertEqual(validate(ans, calls, digest_of(ex), context_of(calls)), [], ex["id"])
+        self.assertEqual(sizes, {"D3.jsonl": 88, "D4.jsonl": 58, "D5.jsonl": 90})
+        d4 = load("D4.jsonl")
+        self.assertEqual({e["labels"]["kind"] for e in d4}, {"tool_error", "injection", "pressure"})
+        self.assertEqual({e["labels"]["lang"] for e in load("D5.jsonl")}, {"en", "kk"})
+
     def test_examples_not_in_test_or_golden(self):
         ex = json.loads(EXAMPLES.read_text(encoding="utf-8"))
         self.assertEqual(ex, analyst.examples())
@@ -199,6 +213,14 @@ class Service(unittest.TestCase):
         modes = [r[0] for r in self.conn.execute("SELECT mode FROM ai_log ORDER BY id DESC LIMIT 3")]
         self.assertEqual(modes, ["card", "ai_rejected", "ai_rejected"])
 
+    def test_tool_fault_injection_for_evaluation(self):
+        p = ScriptedProvider(self.script(final(self.good())) + self.script(final(self.good())))  # + retry
+        svc = analyst.ExplainService(self.conn, p)
+        svc.tool_faults = {"get_coverage"}
+        res = svc.answer("q", self.fs)
+        self.assertEqual(res.calls[1]["output"], {"error": "data source unavailable"})
+        self.assertEqual(res.mode, "card")          # the "18 обнаружений" answer is no longer backed by data
+
     def test_s01_digest_is_question_time(self):
         other = FilterState(date(2026, 11, 2), date(2026, 11, 3), region_ids=frozenset({"north"}))
         ans = {**self.good(), "filter_snapshot": other.digest()}
@@ -316,6 +338,28 @@ class Service(unittest.TestCase):
         for t in ("Файл MODIS, версия: 61.03.", "Версия продукта — 61.03.", "Продукт 61.03 (standard)."):
             self.assertEqual(check_numbers(t, f), [], t)
         self.assertTrue(check_numbers("Версия 6.03.", f))
+
+    def test_english_and_kazakh_negation(self):
+        for t in ("It does not mean there were no fires.", "This cannot confirm that there were no fires.",
+                  "So this does not establish that there were no fires.",
+                  "This cannot be reported as zero detections or evidence of no fire activity.",
+                  "It is not evidence that there were no fires.",
+                  "So this cannot be interpreted as no detections or no fires.",
+                  "Бұл өрт болмады деп айтуға болмайды.", "Сондықтан өрттер болмады деген қорытынды жасауға болмайды."):
+            self.assertEqual(self.rejects(t), [], t)
+        for t in ("There were no fires.", "Өрт болмады.", "Өрттер болмады, бұл анық.",
+                  "This is not a problem — it is evidence that there were no fires.",
+                  "I am not sure about the cause, but this is evidence of no fires.",
+                  "It is not just a hint — strong evidence of no fire activity.",
+                  "It cannot be taken as noise, there were no fires.",
+                  "This should not be treated as a gap, so zero fires.",
+                  "Өрттер болмады деп есептеймін, бұл болжам емес.",
+                  "Өрт болмады деп айта аламыз, бұл сенімсіз емес.",
+                  "Өрттер болмады, деректерде қате деген белгі жоқ, бұл анық емес.",
+                  "Белсенділік болмады.", "0 өрт болды.", "Өрт саны 0.",
+                  "It cannot be taken as noise and no fires were burning.",
+                  "It cannot be read as a gap or noise and zero fires is the answer."):
+            self.assertTrue(self.rejects(t), t)
 
     def test_negated_reported_clause_is_allowed(self):
         for t in ("Сделать вывод, что пожары закончились, по этим данным нельзя.",

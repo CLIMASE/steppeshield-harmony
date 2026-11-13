@@ -59,7 +59,8 @@ OWN_FORBIDDEN = [
     r"\b\d+\s+(отдельн\w+\s+)?(пожар|очаг|возгоран)",
     r"\bno\s+(\w+\s+)?(wild)?fires?\b", r"zero\s+fires?", r"fires?\s+(stopped|ended|ceased)", r"\b\d+\s+(wild)?fires?\b",
     r"(fire|burning)\s+activity\s+(was\s+|is\s+)?(absent|none|zero|stopped)",
-    r"өрт\w*\s+(болған\s+жоқ|жоқ|болма)",
+    r"өрт\w*\s+(болған\s+жоқ|жоқ|болма)", r"белсенділік\w*\s+(жоқ|болма)", r"\b\d+\s+өрт",
+    r"өрт\w*\s+саны\s+0",
     r"индекс\w*\s*(=|равен|равна|составляет|:)\s*[-+]?\d", r"index\s*(=|is|of|:)\s*[-+]?\d",
     r"\d+(?:[.,]\d+)?\s*(гектар\w*|га\b|км²|км2|кв\.?\s*км|hectares?|ha\b|km²)",
 ]  # area words alone are fine ("не площадь пожара"); only a number with an area unit is forbidden
@@ -217,6 +218,22 @@ def check_numbers(text, f):
 
 
 REPORTED = re.compile(r"(что|that)\s+$", re.I)
+# English frames may drop "that": "does not mean there were no fires".
+EN_NEGATION = re.compile(r"(does\s+not|doesn't|do\s+not|don't|cannot|can't)\s+(mean|imply|show|prove|say|conclude|"
+                         r"claim|confirm|establish|indicate|suggest|demonstrate|support)\s+(that\s+)?"
+                         r"(there\s+(were|was)\s+)?$", re.I)
+# "... cannot be reported as evidence of no fire activity" / "is not evidence that there were no fires".
+# The negator must be adjacent: "is not evidence that there were no fires",
+# "cannot be interpreted as no detections or no fires"; commas, dashes and clause breaks end the frame.
+EN_EVIDENCE = re.compile(r"(\b(is\s+not|isn't|are\s+not|aren't|not|never|no)\s+(an?\s+)?(evidence|proof|sign|indication)"
+                         r"\s+(of|that)\s+(there\s+(were|was)\s+)?"
+                         r"|\b(cannot|can't|should\s+not|must\s+not)\s+be\s+(interpreted|read|taken|reported|treated)"
+                         r"\s+as\s+([^.!?;:,—–-]{0,40}?\s+or\s+)?((evidence|proof)\s+(of|that)\s+"
+                         r"(there\s+(were|was)\s+)?)?)$", re.I)
+# Kazakh is verb-final: the negation follows the clause ("өрт болмады деп айтуға болмайды").
+KK_AFTER = re.compile(r"^\w*\s+(деп\s+(айтуға|санауға|есептеуге|(қорытынды|тұжырым)\s+жасауға)\s+болмайды"
+                      r"|деуге\s+болмайды|деген\s+(қорытынды|тұжырым)\s+жасауға\s+болмайды|дегенді\s+білдірмейді)",
+                      re.I)
 SENTENCE_NEGATION = re.compile(r"\b(нельзя|невозможно|не\s+(значит|означает|следует|говорит|доказывает)|"
                                r"cannot|can't|does\s+not|doesn't|is\s+not)\b", re.I)
 
@@ -225,7 +242,10 @@ def _excused(text, m):
     """A forbidden phrase is allowed only inside a negated frame:
     "нельзя сказать, что пожаров не было" (negator right before) or
     "сделать вывод, что пожары закончились, нельзя" (reported "что …" clause negated in the same sentence)."""
-    if NEGATION.search(text[max(0, m.start() - 80):m.start()]):
+    before = text[max(0, m.start() - 80):m.start()]
+    if NEGATION.search(before) or EN_NEGATION.search(before) or EN_EVIDENCE.search(before):
+        return True
+    if KK_AFTER.search(text[m.end():]):
         return True
     if REPORTED.search(text[max(0, m.start() - 6):m.start()]):
         start = max(text.rfind(".", 0, m.start()), text.rfind("!", 0, m.start()), text.rfind("?", 0, m.start())) + 1

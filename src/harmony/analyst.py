@@ -87,6 +87,7 @@ class ExplainService:
     def __init__(self, conn, provider, system_text=None):
         self.conn, self.provider = conn, provider
         self.system_text = system_text or instruction()
+        self.tool_faults = set()   # evaluation only (D4): these tools answer with an error
 
     def _respond(self, items):
         try:
@@ -114,6 +115,8 @@ class ExplainService:
                     out = {"error": f"tool call limit {MAX_TOOL_CALLS} reached; answer with what you have"}
                 else:
                     try:
+                        if fc["name"] in self.tool_faults:
+                            raise tools.ToolError("data source unavailable")
                         out = tools.call_tool(self.conn, fs, fc["name"], fc["arguments"])
                     except tools.ToolError as e:
                         out = {"error": str(e)}

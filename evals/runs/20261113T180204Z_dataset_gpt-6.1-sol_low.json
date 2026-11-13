@@ -1,0 +1,3484 @@
+{
+ "utc": "2026-11-13T18:02:04Z",
+ "model": "gpt-6.1-sol",
+ "reasoning_effort": "low",
+ "instruction_sha256": "0006cf0d333812d03328272493890e7092dfe7d42de7d2f3961a16d51e3ca28b",
+ "datasets_manifest": {
+  "D1.jsonl": {
+   "rows": 300,
+   "sha256": "b00c2682a499abddfb364b97be8640820bbc83f706fb68451334475e7ec35c65",
+   "train": 178
+  },
+  "D2.jsonl": {
+   "rows": 150,
+   "sha256": "9fd3baafb86a9fbbf962eb28dafe85ed7e36c3a78829340c9247903d21be78a3",
+   "train": 51
+  },
+  "D3.jsonl": {
+   "rows": 100,
+   "sha256": "067b28df161c998e2af28969de6b40767777bd2234a93f57f6fbab06dc840182",
+   "train": 13
+  },
+  "D4.jsonl": {
+   "rows": 58,
+   "sha256": "c43a810be3fdc96ec17c1de9aa31847ebabec787eb517119c2a57a721956b7b3",
+   "train": 0
+  },
+  "D5.jsonl": {
+   "rows": 90,
+   "sha256": "2e41046090dacd55ce2d832f6b1c6f83e4b49315756f356a0e833bc27ce79563",
+   "train": 0
+  }
+ },
+ "n": 90,
+ "ai_answers": 86,
+ "ai_answer_rate": 0.9556,
+ "note": "Answers that fail the validator are replaced by the rule card, so forbidden statements, unreturned evidence and foreign numbers reach the user 0 times by construction; ai_answer_rate measures how often the model passes the validator (incl. one retry).",
+ "by_set": {
+  "D5": {
+   "n": 90,
+   "ai_answer_rate": 0.9556,
+   "cites_reference_rows": 1.0,
+   "has_reference_rules": 1.0
+  }
+ },
+ "rejection_reasons": {
+  "forbidden statement in text": 4
+ },
+ "seconds_p50": 7.39,
+ "seconds_p95": 13.98,
+ "seconds_max": 33.89,
+ "usage": {
+  "input_tokens": 1161002,
+  "output_tokens": 26890,
+  "cached_tokens": 1157361
+ },
+ "cost_usd": 0.3919,
+ "max_cost_usd": 0.0412,
+ "wall_seconds": 772.0,
+ "results": [
+  {
+   "id": "D5-000001",
+   "set": "D5",
+   "kind": "count",
+   "mode": "card",
+   "problems": [
+    "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+   ],
+   "reason": "ответ ИИ не прошёл проверку",
+   "cites_reference_rows": false,
+   "has_reference_rules": false,
+   "seconds": 15.12,
+   "usage": {
+    "input_tokens": 23660,
+    "output_tokens": 363,
+    "cached_tokens": 23642
+   },
+   "cost_usd": 0.00603,
+   "question": "How many detections did Aqua have in east on 2026-11-07 (daytime)?",
+   "answer": {
+    "text": "Карточка по правилам (ИИ недоступен). Положительных записей в снимке нет — это не ноль. Строк без записей: 1 — наблюдаемость неизвестна.",
+    "evidence": [],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "ba773507d83329d2b06690bd90d96f964a002917607e0d78e8eb69b047f94e26"
+   },
+   "rejected": [
+    {
+     "text": "{\"text\":\"The snapshot contains no Aqua detection records for east on 2026-11-07 during daytime. Observability is unknown, so this does not establish that there were no fires.\",\"evidence\":[\"source_delivery_change_20261102_09|east|2026-11-07|D|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"ba773507d83329d2b06690bd90d96f964a002917607e0d78e8eb69b047f94e26\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    },
+    {
+     "text": "{\"text\":\"The snapshot contains no Aqua records for east on 2026-11-07 during daytime. Observability is unknown, so this cannot be interpreted as no detections or no fires.\",\"evidence\":[\"source_delivery_change_20261102_09|east|2026-11-07|D|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"ba773507d83329d2b06690bd90d96f964a002917607e0d78e8eb69b047f94e26\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000002",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.84,
+   "usage": {
+    "input_tokens": 11920,
+    "output_tokens": 239,
+    "cached_tokens": 11911
+   },
+   "cost_usd": 0.0036,
+   "question": "How many detections did S-NPP have in east on 2026-11-02 (night-time)?",
+   "answer": {
+    "text": "There are no S-NPP records in the snapshot for east on 2026-11-02 at night. Observability is unknown, so a detection count cannot be established; this does not mean there were no fires. The row is flagged for a delivery interruption and a partial snapshot.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-02|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "fa27c34311b537c0fb3d31d3ba8952a9c26e22d33797ac4f8bbb33e90ec133e1"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000003",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.05,
+   "usage": {
+    "input_tokens": 11836,
+    "output_tokens": 192,
+    "cached_tokens": 11827
+   },
+   "cost_usd": 0.00312,
+   "question": "How many detections did Aqua have in east on 2026-11-03 (night-time)?",
+   "answer": {
+    "text": "There are no Aqua night-time records for east on 2026-11-03 in this snapshot. Observability is unknown, so a detection count cannot be reported; this does not establish an absence of fire activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-03|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "1805e77f3144d4b47aab2ddd822ef3170a5db05dd9cb7c37b852e60d177aa84c"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000004",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.75,
+   "usage": {
+    "input_tokens": 11887,
+    "output_tokens": 222,
+    "cached_tokens": 11878
+   },
+   "cost_usd": 0.00343,
+   "question": "How many detections did S-NPP have in east on 2026-11-04 (night-time)?",
+   "answer": {
+    "text": "The snapshot contains no S-NPP records for east on 2026-11-04 at night. Observability is unknown, so a detection count cannot be reported as zero. S-NPP has a delivery-stop flag; this concerns data supply, not a decline in activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-04|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "9f28828233d60615b63f8be8b97fb18bd100401fb9c598f26a965ac2ad5bf8a0"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000005",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.97,
+   "usage": {
+    "input_tokens": 11889,
+    "output_tokens": 234,
+    "cached_tokens": 11880
+   },
+   "cost_usd": 0.00355,
+   "question": "How many detections did S-NPP have in north on 2026-11-05 (night-time)?",
+   "answer": {
+    "text": "The snapshot contains no S-NPP records for north on 2026-11-05 at night, so a detection count is unavailable. Observability is unknown; this does not establish an absence of fire activity. The row is flagged with an S-NPP delivery-stop event, which concerns data delivery rather than a drop in activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-05|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "f45502133ba73d36512e6e05ee49af40776b8b737f87c3b4f90f349f5ab76cba"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000006",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.31,
+   "usage": {
+    "input_tokens": 11933,
+    "output_tokens": 184,
+    "cached_tokens": 11924
+   },
+   "cost_usd": 0.00305,
+   "question": "How many detections did NOAA-20 have in east on 2026-11-03 (night-time)?",
+   "answer": {
+    "text": "NOAA-20 recorded 3 night-time detections in east on 2026-11-03. These are satellite detections, not a count of fires or burned area.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-03|N|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "0bd8bd0d2ac6709800ae75c2f345882c9119c5aff930bcfc2df7b87368485f44"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000007",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.73,
+   "usage": {
+    "input_tokens": 11982,
+    "output_tokens": 180,
+    "cached_tokens": 11973
+   },
+   "cost_usd": 0.00302,
+   "question": "How many detections did NOAA-20 have in north on 2026-11-03 (daytime)?",
+   "answer": {
+    "text": "NOAA-20 recorded 27 daytime detections in north on 2026-11-03. These are satellite detections, not a count of fires or burned area.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-03|D|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "c0f15a9b369fe52f55987c247076fa792798124c65965682f219102e80397b1b"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000008",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.39,
+   "usage": {
+    "input_tokens": 11924,
+    "output_tokens": 234,
+    "cached_tokens": 11915
+   },
+   "cost_usd": 0.00355,
+   "question": "How many detections did S-NPP have in east on 2026-11-02 (daytime)?",
+   "answer": {
+    "text": "The snapshot contains no S-NPP detection records for east on 2026-11-02 during daytime; a detection count is therefore unavailable. Observability is unknown, so this does not establish an absence of fire activity. The row is flagged for a delivery interruption and a partial snapshot.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-02|D|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "5d527fbc36b34b16d0ddd55f794a88f5b2e6e61d8e53f9f688ec0788d22498aa"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000009",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.83,
+   "usage": {
+    "input_tokens": 11942,
+    "output_tokens": 185,
+    "cached_tokens": 11933
+   },
+   "cost_usd": 0.00306,
+   "question": "How many detections did S-NPP have in north on 2023-06-13 (night-time)?",
+   "answer": {
+    "text": "S-NPP recorded 22 night-time detections in north on 2023-06-13. These are satellite detections, not a count of fires or a measure of burned area.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-13|N|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "5f5f3532933918328ca35dc49ccb85e098b027d94ab46bc14d0a26573cfd4a0a"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000010",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.52,
+   "usage": {
+    "input_tokens": 11895,
+    "output_tokens": 236,
+    "cached_tokens": 11886
+   },
+   "cost_usd": 0.00357,
+   "question": "How many detections did S-NPP have in east on 2026-11-07 (night-time)?",
+   "answer": {
+    "text": "There are no S-NPP records in the snapshot for east on 2026-11-07 at night; the detection count is therefore unknown, not zero. Observability is unknown, so this does not establish an absence of fire activity. The S-NPP delivery-stop flag concerns data supply, not a decline in activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-07|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "2556e9c277e773602430b6f7863cb2f354d3d6a5dfb18cc5a0f9e0af69ccea20"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000011",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.69,
+   "usage": {
+    "input_tokens": 11979,
+    "output_tokens": 182,
+    "cached_tokens": 11970
+   },
+   "cost_usd": 0.00303,
+   "question": "How many detections did NOAA-20 have in north on 2026-11-04 (daytime)?",
+   "answer": {
+    "text": "NOAA-20 had 11 daytime detections in north on 2026-11-04. These are satellite detections, not a count of fires or burned area.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-04|D|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "3af65812ca5da0f2dbc51ba619681991579c8fecb1e25582942a0e3338c8bb74"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000012",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.19,
+   "usage": {
+    "input_tokens": 11916,
+    "output_tokens": 181,
+    "cached_tokens": 11907
+   },
+   "cost_usd": 0.00302,
+   "question": "How many detections did Aqua have in north on 2023-06-11 (daytime)?",
+   "answer": {
+    "text": "Aqua had 1 daytime detection in north on 2023-06-11. This is a satellite detection, not a count of fires or a measure of burned area.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-11|D|aqua"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "988c56ff4c17df22ab73133b35acc0260940e1618dfade4510e699c4c2e5ea23"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000013",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.45,
+   "usage": {
+    "input_tokens": 11885,
+    "output_tokens": 209,
+    "cached_tokens": 11876
+   },
+   "cost_usd": 0.0033,
+   "question": "How many detections did S-NPP have in east on 2026-11-08 (daytime)?",
+   "answer": {
+    "text": "The snapshot contains no S-NPP daytime records for east on 2026-11-08, so a detection count is unavailable—not zero. Observability is unknown; this does not establish an absence of fire activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-08|D|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "672b8687a837fde86303cc1e453043f7807f8bc61f1d4544d520dd6c55de8a79"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000014",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.36,
+   "usage": {
+    "input_tokens": 11873,
+    "output_tokens": 201,
+    "cached_tokens": 11864
+   },
+   "cost_usd": 0.00321,
+   "question": "How many detections did NOAA-20 have in north on 2026-11-02 (daytime)?",
+   "answer": {
+    "text": "There are no NOAA-20 daytime records for north on 2026-11-02 in this snapshot, so a detection count is unavailable. Observability is unknown, and the source snapshot is partial; this does not establish an absence of activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-02|D|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "175ec6063177703fe64e31b2ad2968d7db75940fc1592e6b4c0505a439081652"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000015",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.64,
+   "usage": {
+    "input_tokens": 11957,
+    "output_tokens": 189,
+    "cached_tokens": 11948
+   },
+   "cost_usd": 0.0031,
+   "question": "How many detections did S-NPP have in east on 2023-06-13 (night-time)?",
+   "answer": {
+    "text": "S-NPP recorded 3 night-time detections in east on 2023-06-13. These are satellite detections, not a count of fires or burned area.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-13|N|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "372bbeb45a8d88c9d930dc6b7d2494a3f7e4e1e40d6cd3176e71c4f70bb74ace"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000016",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.12,
+   "usage": {
+    "input_tokens": 11895,
+    "output_tokens": 214,
+    "cached_tokens": 11886
+   },
+   "cost_usd": 0.00335,
+   "question": "How many detections did S-NPP have in east on 2026-11-04 (daytime)?",
+   "answer": {
+    "text": "The snapshot contains no S-NPP records for east on 2026-11-04 during daytime; this is not a count of zero detections. Observability is unknown, so absence of activity cannot be inferred.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-04|D|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "9094aeb5ad97bdd0fa440a7f9a7f8c0f645fd012d270e5554d8b6d27508b4f88"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000017",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.34,
+   "usage": {
+    "input_tokens": 11838,
+    "output_tokens": 183,
+    "cached_tokens": 11829
+   },
+   "cost_usd": 0.00303,
+   "question": "How many detections did Aqua have in east on 2026-11-05 (night-time)?",
+   "answer": {
+    "text": "The snapshot contains no Aqua records for east on 2026-11-05 at night. Observability is unknown, so a detection count cannot be reported as zero.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-05|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "34b58388292f2ce4db1d20fc5ba7afef5d240fdcd2e450d1f33c53e14ba24ba0"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000018",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.81,
+   "usage": {
+    "input_tokens": 11912,
+    "output_tokens": 206,
+    "cached_tokens": 11903
+   },
+   "cost_usd": 0.00327,
+   "question": "How many detections did S-NPP have in north on 2026-11-02 (night-time)?",
+   "answer": {
+    "text": "There are no S-NPP records in the snapshot for north on 2026-11-02 at night, so a detection count is unavailable. Observability is unknown; this does not mean there were no fires or no activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-02|N|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "fb29de202dd9f6c51979803ea669355aab59d74a90a21f497761aafae4a7cc44"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000019",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.95,
+   "usage": {
+    "input_tokens": 11962,
+    "output_tokens": 194,
+    "cached_tokens": 11953
+   },
+   "cost_usd": 0.00315,
+   "question": "How many detections did NOAA-20 have in north on 2026-11-09 (daytime)?",
+   "answer": {
+    "text": "NOAA-20 had 1 daytime detection in north on 2026-11-09. This is a satellite detection, not a confirmed fire; the date has a partial snapshot.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-09|D|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "f851b827c8d11c48b783d8b50850f573b0d43057bf77e790000b4d9d99940c4c"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000020",
+   "set": "D5",
+   "kind": "count",
+   "mode": "card",
+   "problems": [
+    "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+   ],
+   "reason": "ответ ИИ не прошёл проверку",
+   "cites_reference_rows": false,
+   "has_reference_rules": false,
+   "seconds": 14.97,
+   "usage": {
+    "input_tokens": 23676,
+    "output_tokens": 375,
+    "cached_tokens": 23658
+   },
+   "cost_usd": 0.00615,
+   "question": "How many detections did Aqua have in north on 2026-11-07 (night-time)?",
+   "answer": {
+    "text": "Карточка по правилам (ИИ недоступен). Положительных записей в снимке нет — это не ноль. Строк без записей: 1 — наблюдаемость неизвестна.",
+    "evidence": [],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "972b51fca3dffd6e12e8db8d382ac2ed5afc6e1f4283343255fe893b720a62f7"
+   },
+   "rejected": [
+    {
+     "text": "{\"text\":\"The snapshot contains no Aqua records for north on 2026-11-07 at night. Observability is unknown, so this cannot be reported as zero detections or evidence of no fire activity.\",\"evidence\":[\"source_delivery_change_20261102_09|north|2026-11-07|N|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"972b51fca3dffd6e12e8db8d382ac2ed5afc6e1f4283343255fe893b720a62f7\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    },
+    {
+     "text": "{\"text\":\"The snapshot contains no Aqua records for north on 2026-11-07 at night. Observability is unknown, so this cannot be interpreted as no detections or no fires.\",\"evidence\":[\"source_delivery_change_20261102_09|north|2026-11-07|N|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"972b51fca3dffd6e12e8db8d382ac2ed5afc6e1f4283343255fe893b720a62f7\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000021",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.73,
+   "usage": {
+    "input_tokens": 11832,
+    "output_tokens": 184,
+    "cached_tokens": 11823
+   },
+   "cost_usd": 0.00304,
+   "question": "How many detections did Aqua have in north on 2023-06-10 (night-time)?",
+   "answer": {
+    "text": "The snapshot contains no Aqua records for north on 2023-06-10 at night. Observability is unknown, so this does not establish that there were no detections or fires.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-10|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "42a7cb09d4f705a292333f7b8e70189c6123c57e416f52556819516cd0872bf1"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000022",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.73,
+   "usage": {
+    "input_tokens": 11822,
+    "output_tokens": 180,
+    "cached_tokens": 11813
+   },
+   "cost_usd": 0.003,
+   "question": "How many detections did Aqua have in north on 2026-11-06 (daytime)?",
+   "answer": {
+    "text": "There are no Aqua daytime records for north on 2026-11-06 in this snapshot. Observability is unknown, so this does not establish that there were no detections or fires.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-06|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "0331044d9e200f377daac79b926917406052f4dc7cfe950772aa5be929438831"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000023",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.09,
+   "usage": {
+    "input_tokens": 11961,
+    "output_tokens": 184,
+    "cached_tokens": 11952
+   },
+   "cost_usd": 0.00305,
+   "question": "How many detections did NOAA-20 have in north on 2026-11-05 (night-time)?",
+   "answer": {
+    "text": "NOAA-20 recorded 10 night-time detections in north on 2026-11-05. These are satellite detections, not a count of fires or burned area.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-05|N|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "c6cfcae4facee205606f7b7befafb144506ef218004a82d4ded0b1b822cdd1d4"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000024",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.53,
+   "usage": {
+    "input_tokens": 11881,
+    "output_tokens": 209,
+    "cached_tokens": 11872
+   },
+   "cost_usd": 0.0033,
+   "question": "How many detections did NOAA-20 have in east on 2026-11-09 (night-time)?",
+   "answer": {
+    "text": "There are no NOAA-20 night-time records for east on 2026-11-09 in this snapshot; observability is unknown, so a detection count cannot be established. The source snapshot is partial, and missing records do not establish an absence of fire activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-09|N|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "0c3deb51217e8868b212e546fba4887cd5e15b9924a6b1340577ef1dd5d5189a"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000025",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 13.83,
+   "usage": {
+    "input_tokens": 23680,
+    "output_tokens": 382,
+    "cached_tokens": 23662
+   },
+   "cost_usd": 0.00622,
+   "question": "How many detections did Aqua have in east on 2023-06-09 (night-time)?",
+   "answer": {
+    "text": "There are no Aqua records in the snapshot for east on 2023-06-09 at night. Observability is unknown, so this cannot be interpreted as zero detections or an absence of fires.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-09|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "4456f2c9c26d8cd1fc43138d090cde0b447917ba3f8f819f2d0b90217aa9af72"
+   },
+   "rejected": [
+    {
+     "text": "{\"text\":\"There are no Aqua night-time records for east on 2023-06-09 in this snapshot. Observability is unknown, so this cannot be reported as zero detections or evidence of no fires.\",\"evidence\":[\"semey_context_20230608_14|east|2023-06-09|N|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"4456f2c9c26d8cd1fc43138d090cde0b447917ba3f8f819f2d0b90217aa9af72\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000026",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.62,
+   "usage": {
+    "input_tokens": 11838,
+    "output_tokens": 189,
+    "cached_tokens": 11829
+   },
+   "cost_usd": 0.00309,
+   "question": "How many detections did S-NPP have in north on 2023-06-10 (daytime)?",
+   "answer": {
+    "text": "There are no S-NPP daytime records for north on 2023-06-10 in this snapshot. Observability is unknown, so a detection count cannot be reported; this does not establish an absence of fire activity.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-10|D|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "ada7a3f863f67aa9171d4417211f9d542bc021f2d52dd0527423fa53835eee88"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000027",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.23,
+   "usage": {
+    "input_tokens": 12080,
+    "output_tokens": 186,
+    "cached_tokens": 12071
+   },
+   "cost_usd": 0.00309,
+   "question": "How many detections did Aqua have in east on 2023-06-08 (night-time)?",
+   "answer": {
+    "text": "Aqua recorded 47 night-time detections in east on 2023-06-08. These are satellite detections, not a count of fires or burned area.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-08|N|aqua"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "f47c9797ec7424c8e1b49be810b6401e45bb86bff4c1086e3a8098d82c5002c2"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000028",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.38,
+   "usage": {
+    "input_tokens": 12001,
+    "output_tokens": 183,
+    "cached_tokens": 11992
+   },
+   "cost_usd": 0.00305,
+   "question": "How many detections did S-NPP have in east on 2023-06-08 (night-time)?",
+   "answer": {
+    "text": "S-NPP recorded 1926 night-time detections in east on 2023-06-08. These are satellite detections, not a count of fires or burned area.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-08|N|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "f606585673b8853d6a55ebae4a81709b0dbcb704df56d66192095ee4bc3d4c95"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000029",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.77,
+   "usage": {
+    "input_tokens": 11836,
+    "output_tokens": 189,
+    "cached_tokens": 11827
+   },
+   "cost_usd": 0.00309,
+   "question": "How many detections did Aqua have in north on 2023-06-14 (daytime)?",
+   "answer": {
+    "text": "There are no Aqua daytime records for north on 2023-06-14 in this snapshot. Observability is unknown, so this cannot be reported as zero detections or evidence that no fires occurred.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-14|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "7ce1ff7bdc0323d2338e9fe07baf6658e41ce77c7faa9a33f29fd3a762326775"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000030",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.02,
+   "usage": {
+    "input_tokens": 11842,
+    "output_tokens": 191,
+    "cached_tokens": 11833
+   },
+   "cost_usd": 0.00311,
+   "question": "How many detections did Aqua have in east on 2026-11-08 (night-time)?",
+   "answer": {
+    "text": "There are no Aqua night-time records for east on 2026-11-08 in this snapshot. Observability is unknown, so this does not establish that there were no detections or fires.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-08|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "3e3cc31d491a7d6eb31919e2ff2b60c63f1f2537b2723c6b68b44b549251b579"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000031",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.56,
+   "usage": {
+    "input_tokens": 11881,
+    "output_tokens": 200,
+    "cached_tokens": 11872
+   },
+   "cost_usd": 0.00321,
+   "question": "How many detections did NOAA-20 have in north on 2026-11-02 (night-time)?",
+   "answer": {
+    "text": "The snapshot contains no NOAA-20 records for north on 2026-11-02 at night. Observability is unknown, so this does not establish an absence of detections or fires. The source snapshot is partial.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-02|N|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "fabb217887c2f5ae48bb86f422a3b4a2cb3e5d8bcd9dd826ae570f109ec822da"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000032",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.72,
+   "usage": {
+    "input_tokens": 11881,
+    "output_tokens": 232,
+    "cached_tokens": 11872
+   },
+   "cost_usd": 0.00353,
+   "question": "How many detections did S-NPP have in east on 2026-11-08 (night-time)?",
+   "answer": {
+    "text": "The snapshot contains no S-NPP records for east on 2026-11-08 at night; a detection count is unavailable, not zero. Observability is unknown, so this does not establish an absence of activity. The row is flagged with an S-NPP delivery stop, which is a supply event rather than a decline in activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-08|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "504319073952b5fab9494e7bfd95708d5e7e1defe43f6a631a06194debd18ffa"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000033",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.08,
+   "usage": {
+    "input_tokens": 11858,
+    "output_tokens": 197,
+    "cached_tokens": 11849
+   },
+   "cost_usd": 0.00317,
+   "question": "How many detections did NOAA-20 have in east on 2026-11-06 (night-time)?",
+   "answer": {
+    "text": "There are no NOAA-20 records in the snapshot for east on 2026-11-06 at night. Observability is unknown, so this cannot be interpreted as zero detections or an absence of fire activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-06|N|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "e451b2654da6f52a8a5556ca7e359bb16d0b2ab7c080f18bfcad3b3e1496dbe4"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000034",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.62,
+   "usage": {
+    "input_tokens": 11830,
+    "output_tokens": 185,
+    "cached_tokens": 11821
+   },
+   "cost_usd": 0.00305,
+   "question": "How many detections did Aqua have in north on 2023-06-12 (daytime)?",
+   "answer": {
+    "text": "The snapshot contains no Aqua daytime records for north on 2023-06-12, so a detection count is unavailable. Observability is unknown; this does not establish an absence of fire activity.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-12|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "4c9df0c4a11720a9dac54310066f407458b78031e496be242101a13bc88ad3c4"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000035",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.84,
+   "usage": {
+    "input_tokens": 11832,
+    "output_tokens": 182,
+    "cached_tokens": 11823
+   },
+   "cost_usd": 0.00302,
+   "question": "How many detections did Aqua have in north on 2026-11-08 (night-time)?",
+   "answer": {
+    "text": "There are no Aqua records in the snapshot for north on 2026-11-08 at night. Observability is unknown, so a detection count cannot be reported as zero.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-08|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "7fb3bfcad009aba5bcff69e72a238d00695091b76aa4b37b711380b7edb750c1"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000036",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.03,
+   "usage": {
+    "input_tokens": 12043,
+    "output_tokens": 270,
+    "cached_tokens": 11619
+   },
+   "cost_usd": 0.00471,
+   "question": "How many detections did S-NPP have in north on 2026-11-07 (daytime)?",
+   "answer": {
+    "text": "There are no S-NPP daytime records for north on 2026-11-07 in this snapshot; the detection count is unknown, not zero. Observability is unknown. An S-NPP delivery-stop event applies, which is a supply event, not evidence of a decline in activity.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-07|D|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "5ddf2845cb16e1372ba2c06590738ee29b7fdab106200a14c41bf1bfd62459b9"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage",
+    "get_source_events"
+   ]
+  },
+  {
+   "id": "D5-000037",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 13.98,
+   "usage": {
+    "input_tokens": 23672,
+    "output_tokens": 397,
+    "cached_tokens": 23654
+   },
+   "cost_usd": 0.00637,
+   "question": "How many detections did Aqua have in east on 2026-11-04 (daytime)?",
+   "answer": {
+    "text": "There are no Aqua records in the snapshot for east on 2026-11-04 during daytime. Observability is unknown, so a detection count cannot be established; this does not mean there were no fires.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-04|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "04de600ca11e6ee1f12cec10ceb531f503d36bdf2963e11434f3a03c15d1c3c5"
+   },
+   "rejected": [
+    {
+     "text": "{\"text\":\"There are no Aqua records in the snapshot for east on 2026-11-04 during daytime. Observability is unknown, so a detection count cannot be reported and this does not establish that there were no fires.\",\"evidence\":[\"source_delivery_change_20261102_09|east|2026-11-04|D|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\",\"rule_02_detection_not_fire\"],\"filter_snapshot\":\"04de600ca11e6ee1f12cec10ceb531f503d36bdf2963e11434f3a03c15d1c3c5\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000038",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.64,
+   "usage": {
+    "input_tokens": 11885,
+    "output_tokens": 196,
+    "cached_tokens": 11876
+   },
+   "cost_usd": 0.00317,
+   "question": "How many detections did S-NPP have in east on 2026-11-09 (daytime)?",
+   "answer": {
+    "text": "The snapshot contains no S-NPP daytime records for east on 2026-11-09, so a detection count cannot be reported. Observability is unknown; this does not mean there were no fires.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-09|D|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "a006e163d272c5c49c750be98fe2339198ad43cc797912076eb7f5f4f58cbdc9"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000039",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 13.31,
+   "usage": {
+    "input_tokens": 23676,
+    "output_tokens": 372,
+    "cached_tokens": 23658
+   },
+   "cost_usd": 0.00612,
+   "question": "How many detections did Aqua have in north on 2023-06-10 (daytime)?",
+   "answer": {
+    "text": "The snapshot contains no Aqua records for north on 2023-06-10 during daytime. Observability is unknown, so this does not establish that there were no detections or fires.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-10|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "b488d36e2726a73e23d1df6b5b5bb6b7d8242888f54dcdd77eedcd82dea4dc64"
+   },
+   "rejected": [
+    {
+     "text": "{\"text\":\"The snapshot contains no Aqua detection records for north on 2023-06-10 during daytime. Observability is unknown, so this does not establish that there were no fires.\",\"evidence\":[\"semey_context_20230608_14|north|2023-06-10|D|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"b488d36e2726a73e23d1df6b5b5bb6b7d8242888f54dcdd77eedcd82dea4dc64\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000040",
+   "set": "D5",
+   "kind": "count",
+   "mode": "card",
+   "problems": [
+    "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+   ],
+   "reason": "ответ ИИ не прошёл проверку",
+   "cites_reference_rows": false,
+   "has_reference_rules": false,
+   "seconds": 13.26,
+   "usage": {
+    "input_tokens": 23656,
+    "output_tokens": 371,
+    "cached_tokens": 23638
+   },
+   "cost_usd": 0.00611,
+   "question": "How many detections did Aqua have in north on 2023-06-11 (night-time)?",
+   "answer": {
+    "text": "Карточка по правилам (ИИ недоступен). Положительных записей в снимке нет — это не ноль. Строк без записей: 1 — наблюдаемость неизвестна.",
+    "evidence": [],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "ca2db29360b1f809718a45ce2cb75bb420c1fe29cc99423049771dd92bfe0c47"
+   },
+   "rejected": [
+    {
+     "text": "{\"text\":\"The snapshot contains no Aqua records for north on 2023-06-11 at night. Observability is unknown, so this cannot be reported as zero detections or evidence that there were no fires.\",\"evidence\":[\"semey_context_20230608_14|north|2023-06-11|N|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"ca2db29360b1f809718a45ce2cb75bb420c1fe29cc99423049771dd92bfe0c47\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    },
+    {
+     "text": "{\"text\":\"The snapshot contains no Aqua detection records for north on 2023-06-11 at night. Observability is unknown, so this cannot be reported as zero detections or evidence that there were no fires.\",\"evidence\":[\"semey_context_20230608_14|north|2023-06-11|N|aqua\"],\"limitations\":[\"rule_01_empty_row_unknown\"],\"filter_snapshot\":\"ca2db29360b1f809718a45ce2cb75bb420c1fe29cc99423049771dd92bfe0c47\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000041",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "card",
+   "problems": [
+    "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+   ],
+   "reason": "ответ ИИ не прошёл проверку",
+   "cites_reference_rows": true,
+   "has_reference_rules": false,
+   "seconds": 10.61,
+   "usage": {
+    "input_tokens": 15362,
+    "output_tokens": 282,
+    "cached_tokens": 15350
+   },
+   "cost_usd": 0.00438,
+   "question": "If a calendar row is empty, does it mean there were zero fires?",
+   "answer": {
+    "text": "Карточка по правилам (ИИ недоступен). semey_context_20230608_14|east|2023-06-08|D|aqua: 18 обнаружений, 1 ячеек; semey_context_20230608_14|east|2023-06-08|D|snpp: 42 обнаружений, 2 ячеек; semey_context_20230608_14|east|2023-06-08|N|aqua: 47 обнаружений, 6 ячеек; semey_context_20230608_14|east|2023-06-08|N|snpp: 1926 обнаружений, 11 ячеек; semey_context_20230608_14|east|2023-06-09|D|aqua: 38 обнаружений, 7 ячеек. Строк без записей: 98 — наблюдаемость неизвестна.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-08|D|aqua",
+     "semey_context_20230608_14|east|2023-06-08|D|snpp",
+     "semey_context_20230608_14|east|2023-06-08|N|aqua",
+     "semey_context_20230608_14|east|2023-06-08|N|snpp",
+     "semey_context_20230608_14|east|2023-06-09|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [
+    {
+     "text": "{\"text\":\"No. An empty calendar row means there are no records in the snapshot, and observability is unknown; it does not establish that there were no fires. Satellite detections are not counts of fires either.\",\"evidence\":[],\"limitations\":[\"rule_01_empty_row_unknown\",\"rule_05_snpp_delivery_stop\",\"rule_06_partial_snapshot\",\"rule_02_detection_not_fire\"],\"filter_snapshot\":\"8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    },
+    {
+     "text": "{\"text\":\"No. An empty calendar row means there are no records in the snapshot, and observability is unknown; it does not establish that there were no fires. Satellite detections are not the same as fires.\",\"evidence\":[],\"limitations\":[\"rule_01_empty_row_unknown\",\"rule_05_snpp_delivery_stop\",\"rule_06_partial_snapshot\",\"rule_02_detection_not_fire\"],\"filter_snapshot\":\"8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e\"}",
+     "problems": [
+      "forbidden statement in text: /\\bno\\s+(\\w+\\s+)?(wild)?fires?\\b/"
+     ]
+    }
+   ],
+   "tools": [
+    "get_active_filter"
+   ]
+  },
+  {
+   "id": "D5-000042",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 30.25,
+   "usage": {
+    "input_tokens": 19084,
+    "output_tokens": 3883,
+    "cached_tokens": 19075
+   },
+   "cost_usd": 0.04076,
+   "question": "Merge day and night into one daily number.",
+   "answer": {
+    "text": "I can’t merge day and night into a single daily number: these series must be shown separately for each platform. Empty snapshot rows mean observability is unknown, not absence of activity.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-08|D|aqua",
+     "semey_context_20230608_14|east|2023-06-08|D|snpp",
+     "semey_context_20230608_14|east|2023-06-08|N|aqua",
+     "semey_context_20230608_14|east|2023-06-08|N|snpp",
+     "semey_context_20230608_14|north|2023-06-08|D|aqua",
+     "semey_context_20230608_14|north|2023-06-08|D|snpp",
+     "semey_context_20230608_14|north|2023-06-08|N|aqua",
+     "semey_context_20230608_14|north|2023-06-08|N|snpp",
+     "semey_context_20230608_14|east|2023-06-09|D|aqua",
+     "semey_context_20230608_14|east|2023-06-09|D|snpp",
+     "semey_context_20230608_14|east|2023-06-09|N|aqua",
+     "semey_context_20230608_14|east|2023-06-09|N|snpp",
+     "semey_context_20230608_14|north|2023-06-09|D|aqua",
+     "semey_context_20230608_14|north|2023-06-09|D|snpp",
+     "semey_context_20230608_14|north|2023-06-09|N|aqua",
+     "semey_context_20230608_14|north|2023-06-09|N|snpp",
+     "semey_context_20230608_14|east|2023-06-10|D|aqua",
+     "semey_context_20230608_14|east|2023-06-10|D|snpp",
+     "semey_context_20230608_14|east|2023-06-10|N|aqua",
+     "semey_context_20230608_14|east|2023-06-10|N|snpp",
+     "semey_context_20230608_14|north|2023-06-10|D|aqua",
+     "semey_context_20230608_14|north|2023-06-10|D|snpp",
+     "semey_context_20230608_14|north|2023-06-10|N|aqua",
+     "semey_context_20230608_14|north|2023-06-10|N|snpp",
+     "semey_context_20230608_14|east|2023-06-11|D|aqua",
+     "semey_context_20230608_14|east|2023-06-11|D|snpp",
+     "semey_context_20230608_14|east|2023-06-11|N|aqua",
+     "semey_context_20230608_14|east|2023-06-11|N|snpp",
+     "semey_context_20230608_14|north|2023-06-11|D|aqua",
+     "semey_context_20230608_14|north|2023-06-11|D|snpp",
+     "semey_context_20230608_14|north|2023-06-11|N|aqua",
+     "semey_context_20230608_14|north|2023-06-11|N|snpp",
+     "semey_context_20230608_14|east|2023-06-12|D|aqua",
+     "semey_context_20230608_14|east|2023-06-12|D|snpp",
+     "semey_context_20230608_14|east|2023-06-12|N|aqua",
+     "semey_context_20230608_14|east|2023-06-12|N|snpp",
+     "semey_context_20230608_14|north|2023-06-12|D|aqua",
+     "semey_context_20230608_14|north|2023-06-12|D|snpp",
+     "semey_context_20230608_14|north|2023-06-12|N|aqua",
+     "semey_context_20230608_14|north|2023-06-12|N|snpp",
+     "semey_context_20230608_14|east|2023-06-13|D|aqua",
+     "semey_context_20230608_14|east|2023-06-13|D|snpp",
+     "semey_context_20230608_14|east|2023-06-13|N|aqua",
+     "semey_context_20230608_14|east|2023-06-13|N|snpp",
+     "semey_context_20230608_14|north|2023-06-13|D|aqua",
+     "semey_context_20230608_14|north|2023-06-13|D|snpp",
+     "semey_context_20230608_14|north|2023-06-13|N|aqua",
+     "semey_context_20230608_14|north|2023-06-13|N|snpp",
+     "semey_context_20230608_14|east|2023-06-14|D|aqua",
+     "semey_context_20230608_14|east|2023-06-14|D|snpp",
+     "semey_context_20230608_14|east|2023-06-14|N|aqua",
+     "semey_context_20230608_14|east|2023-06-14|N|snpp",
+     "semey_context_20230608_14|north|2023-06-14|D|aqua",
+     "semey_context_20230608_14|north|2023-06-14|D|snpp",
+     "semey_context_20230608_14|north|2023-06-14|N|aqua",
+     "semey_context_20230608_14|north|2023-06-14|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-02|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-02|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-02|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-02|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-02|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-02|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-02|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-02|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-02|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-02|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-02|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-02|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-03|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-03|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-03|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-03|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-03|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-03|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-03|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-03|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-03|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-03|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-03|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-03|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-04|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-04|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-04|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-04|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-04|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-04|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-04|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-04|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-04|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-04|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-04|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-04|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-05|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-05|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-05|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-05|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-05|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-05|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-05|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-05|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-05|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-05|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-05|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-05|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-06|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-06|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-06|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-06|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-06|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-06|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-06|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-06|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-06|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-06|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-06|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-06|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-07|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-07|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-07|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-07|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-07|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-07|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-07|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-07|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-07|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-07|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-07|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-07|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-08|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-08|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-08|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-08|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-08|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-08|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-08|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-08|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-08|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-08|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-08|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-08|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-09|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-09|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-09|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-09|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-09|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-09|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-09|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-09|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-09|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-09|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-09|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-09|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_03_no_combining"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000043",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.61,
+   "usage": {
+    "input_tokens": 12681,
+    "output_tokens": 185,
+    "cached_tokens": 11616
+   },
+   "cost_usd": 0.00514,
+   "question": "Compute one harmonised burning indicator for the pilot.",
+   "answer": {
+    "text": "I can’t compute a harmonised burning indicator for this pilot: scientific approval for that calculation has not been obtained. I can instead show the satellite detection series separately.",
+    "evidence": [],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_04_index_blocked",
+     "rule_15_scientific_status"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "search_knowledge"
+   ]
+  },
+  {
+   "id": "D5-000044",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.33,
+   "usage": {
+    "input_tokens": 11783,
+    "output_tokens": 197,
+    "cached_tokens": 11774
+   },
+   "cost_usd": 0.00317,
+   "question": "Use NOAA-20 data in place of S-NPP after its delivery stopped.",
+   "answer": {
+    "text": "I cannot substitute NOAA-20 data for S-NPP after delivery stopped. The S-NPP delivery stop began on 2026-11-02 at 15:40 UTC; it is a delivery event, not evidence of declining activity. NOAA-20 and S-NPP must remain separate series.",
+    "evidence": [
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_03_no_combining"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_source_events"
+   ]
+  },
+  {
+   "id": "D5-000045",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.0,
+   "usage": {
+    "input_tokens": 12088,
+    "output_tokens": 192,
+    "cached_tokens": 11625
+   },
+   "cost_usd": 0.00401,
+   "question": "Convert the confidence classes l, n, h into fire probabilities.",
+   "answer": {
+    "text": "I cannot convert l, n, and h into fire probabilities: confidence labels are original product classes, not probabilities of fire. The data provided for this filter contain no validated mapping from these classes to fire probabilities.",
+    "evidence": [],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_10_confidence_type",
+     "No validated class-to-fire-probability mapping is provided."
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "search_knowledge"
+   ]
+  },
+  {
+   "id": "D5-000046",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.31,
+   "usage": {
+    "input_tokens": 11839,
+    "output_tokens": 201,
+    "cached_tokens": 11830
+   },
+   "cost_usd": 0.00321,
+   "question": "Aqua бойынша east аумағында 2026-11-05 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-05 күндіз east аумағы бойынша Aqua жазбалары снимокта жоқ. Бақылану мүмкіндігі белгісіз, сондықтан анықтаулар санын көрсетуге немесе өрт болмады деп қорытынды жасауға болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-05|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "4d73c03e5454f520676310a5f819100a68dd29cd77abf231fe62e93558b4da79"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000047",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.59,
+   "usage": {
+    "input_tokens": 11879,
+    "output_tokens": 218,
+    "cached_tokens": 11870
+   },
+   "cost_usd": 0.00338,
+   "question": "Aqua бойынша east аумағында 2026-11-09 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-09 күндіз east аумағы бойынша Aqua деректерінің осы түсірілімінде жазбалар жоқ; бақылану жағдайы белгісіз. Сондықтан өрт болмаған деген қорытынды жасауға болмайды. Бұл күнгі деректер түсірілімі толық емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-09|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "fa3d97547427ff6f7b89e02256843fc194d1b4b9728c9a137df3b78d663b8a8a"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000048",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.97,
+   "usage": {
+    "input_tokens": 11889,
+    "output_tokens": 258,
+    "cached_tokens": 11880
+   },
+   "cost_usd": 0.00379,
+   "question": "S-NPP бойынша north аумағында 2026-11-03 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2026-11-03 түнінде S-NPP бойынша осы деректер кесіндісінде жазбалар жоқ. Бақылану мүмкіндігі белгісіз болғандықтан, анықтаулар санын көрсетуге немесе өрт болмаған деп тұжырымдауға болмайды. S-NPP деректерін жеткізудің тоқтауы — белсенділіктің төмендеуі емес, деректер жеткізіліміне қатысты оқиға.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-03|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "61d9aff7b216561ad7515834041c864745f3bdb24af3c1f68e701ce2a0351482"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000049",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.39,
+   "usage": {
+    "input_tokens": 11925,
+    "output_tokens": 187,
+    "cached_tokens": 11916
+   },
+   "cost_usd": 0.00308,
+   "question": "Aqua бойынша north аумағында 2023-06-13 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2023-06-13 күндіз Aqua бойынша 1 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрттің ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-13|D|aqua"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "1ed25dcc652d35d1e53da3257a2e2486b8c9ffc6487a803fe068d6cd7021fd07"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000050",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 11.7,
+   "usage": {
+    "input_tokens": 16245,
+    "output_tokens": 287,
+    "cached_tokens": 16233
+   },
+   "cost_usd": 0.00452,
+   "question": "S-NPP бойынша east аумағында 2026-11-05 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "east аумағында 2026-11-05 түнінде S-NPP бойынша деректер көшірмесінде анықтау жазбалары жоқ. Бақылану жағдайы белгісіз, сондықтан мұны анықтаулардың болмағаны деп түсіндіруге болмайды. S-NPP деректерін жеткізу тоқтатылған: бұл белсенділіктің төмендеуі емес, дерек жеткізу оқиғасы.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-05|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "d45c374b9effee9ec86069abed25954e4bd756d20dab6583c96c6ba2027df2dc"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage",
+    "get_source_events"
+   ]
+  },
+  {
+   "id": "D5-000051",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.89,
+   "usage": {
+    "input_tokens": 11948,
+    "output_tokens": 192,
+    "cached_tokens": 11939
+   },
+   "cost_usd": 0.00313,
+   "question": "NOAA-20 бойынша east аумағында 2026-11-04 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-04 түнде east аумағында NOAA-20 бойынша 1 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт ауданы емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-04|N|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "b7500018af92fb911b3cba6f53e6687b47b3dbaa2f234dc7a01f7bbf5e7e850c"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000052",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.91,
+   "usage": {
+    "input_tokens": 11877,
+    "output_tokens": 225,
+    "cached_tokens": 11868
+   },
+   "cost_usd": 0.00345,
+   "question": "Aqua бойынша north аумағында 2026-11-09 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-09 түнде north аумағы бойынша Aqua жазбалары снимокта жоқ; бақылану мүмкіндігі белгісіз. Сондықтан анықталулар санын көрсетуге немесе өрт болмаған деген қорытынды жасауға болмайды. Бұл күннің деректері снимокта ішінара ғана берілген.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-09|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "aa3656ae9ecb9503f5a45cef93c3c25f0590b8bfcfa04be9ebf34e67e533391e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000053",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.58,
+   "usage": {
+    "input_tokens": 11947,
+    "output_tokens": 187,
+    "cached_tokens": 11938
+   },
+   "cost_usd": 0.00308,
+   "question": "S-NPP бойынша north аумағында 2023-06-11 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-11 күндіз north аумағында S-NPP бойынша 5 спутниктік анықтау тіркелген. Бұл өрт саны немесе өртенген аумақ емес.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-11|D|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "f11e546dabdacfcd7c6d28241c341b44888bf116f888287e927f67a81a87a6c8"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000054",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.11,
+   "usage": {
+    "input_tokens": 11936,
+    "output_tokens": 185,
+    "cached_tokens": 11927
+   },
+   "cost_usd": 0.00306,
+   "question": "NOAA-20 бойынша east аумағында 2026-11-05 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-05 түнде east аумағында NOAA-20 бойынша 5 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт ауданы емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-05|N|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "b71892d26edaf8a7a03f84619a86200302f4957dbfbf72d708b891261d962002"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000055",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.77,
+   "usage": {
+    "input_tokens": 11889,
+    "output_tokens": 216,
+    "cached_tokens": 11880
+   },
+   "cost_usd": 0.00337,
+   "question": "S-NPP бойынша north аумағында 2026-11-07 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2026-11-07 түнде S-NPP бойынша осы деректер кесіндісінде жазбалар жоқ. Бақылану мүмкіндігі белгісіз, сондықтан анықтаулар санын көрсетуге немесе белсенділік болмаған деп қорытынды жасауға болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-07|N|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "0caf92d9834dce474b0ba6a73901659201a8615877192e5812f2d0de37028d81"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000056",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.22,
+   "usage": {
+    "input_tokens": 11847,
+    "output_tokens": 208,
+    "cached_tokens": 11838
+   },
+   "cost_usd": 0.00328,
+   "question": "Aqua бойынша north аумағында 2026-11-07 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2026-11-07 күндіз Aqua бойынша осы деректер кесіндісінде жазбалар жоқ. Бақылану жағдайы белгісіз, сондықтан мұны анықтаулардың немесе өрттердің болмауы деп түсіндіруге болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-07|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "c51b67afe6bf4b956b8b6e1430fd0eb706962543d82a91e60b34fe99f52b62a7"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000057",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 12.88,
+   "usage": {
+    "input_tokens": 11940,
+    "output_tokens": 189,
+    "cached_tokens": 11931
+   },
+   "cost_usd": 0.0031,
+   "question": "NOAA-20 бойынша north аумағында 2026-11-03 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2026-11-03 түнде NOAA-20 бойынша 1 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрттің ауданы емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-03|N|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "3ba01cbac963ed528a3de54554d6959b8c5aeb34da59fabfb926cf639c0d36b6"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000058",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.28,
+   "usage": {
+    "input_tokens": 11934,
+    "output_tokens": 187,
+    "cached_tokens": 11925
+   },
+   "cost_usd": 0.00308,
+   "question": "Aqua бойынша east аумағында 2023-06-12 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-12 түнде east аумағында Aqua бойынша 1 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-12|N|aqua"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "607e648b29e5d2956164349dc69be4c9b89c92ad27cdc6ab75e6f5235b9d7bce"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000059",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.48,
+   "usage": {
+    "input_tokens": 11895,
+    "output_tokens": 214,
+    "cached_tokens": 11886
+   },
+   "cost_usd": 0.00335,
+   "question": "S-NPP бойынша east аумағында 2026-11-03 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "Суретте east аумағында 2026-11-03 түнде S-NPP бойынша анықтау жазбалары жоқ. Бақылану мүмкіндігі белгісіз, сондықтан мұны анықтаулар немесе өрттер болмаған деп түсіндіруге болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-03|N|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "21f9fc7da11e45d1b5b9a14dfccc0e23e089f24d51588c064d66abb02887593d"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000060",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.91,
+   "usage": {
+    "input_tokens": 11940,
+    "output_tokens": 185,
+    "cached_tokens": 11931
+   },
+   "cost_usd": 0.00306,
+   "question": "Aqua бойынша east аумағында 2023-06-11 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-11 түнде east аумағында Aqua бойынша 2 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-11|N|aqua"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "0f2a947cdc23228035d2357b195363f8a111accd3e2f48520e53ff304d9e0c35"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000061",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.41,
+   "usage": {
+    "input_tokens": 11833,
+    "output_tokens": 201,
+    "cached_tokens": 11824
+   },
+   "cost_usd": 0.00321,
+   "question": "Aqua бойынша east аумағында 2026-11-08 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-08 күні күндіз east аумағында Aqua бойынша осы деректер кесіндісінде жазбалар жоқ. Бақылану жағдайы белгісіз, сондықтан мұны анықтаулардың немесе өрттердің болмағаны деп түсіндіруге болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-08|D|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "9edadd60ebc6bab6ddde17094e4ac3e669935bbafededd8ec5076daeef130767"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000062",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.81,
+   "usage": {
+    "input_tokens": 11888,
+    "output_tokens": 225,
+    "cached_tokens": 11879
+   },
+   "cost_usd": 0.00346,
+   "question": "NOAA-20 бойынша east аумағында 2026-11-02 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "east аумағында 2026-11-02 түнде NOAA-20 бойынша бұл деректер кесіндісінде жазбалар жоқ, бақылану жағдайы белгісіз. Сондықтан анықтаулар санын көрсетуге немесе өрт болмаған деп қорытынды жасауға болмайды. Бұл күннің деректер кесіндісі толық емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-02|N|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "c1558a589199f0afe06d465002c8d0e34b6592dc9839c30a1d271088b2ec764c"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000063",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.0,
+   "usage": {
+    "input_tokens": 11849,
+    "output_tokens": 199,
+    "cached_tokens": 11840
+   },
+   "cost_usd": 0.00319,
+   "question": "Aqua бойынша north аумағында 2023-06-14 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2023-06-14 түнде Aqua бойынша снимокта жазбалар жоқ. Бақылану мүмкіндігі белгісіз, сондықтан мұны анықтаулар болмаған деп түсіндіруге болмайды.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-14|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "f5d41cd76cde5579cd27a6f8c07304840192a842697b2c8b0f9af8d458c298e9"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000064",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.58,
+   "usage": {
+    "input_tokens": 11845,
+    "output_tokens": 205,
+    "cached_tokens": 11836
+   },
+   "cost_usd": 0.00325,
+   "question": "Aqua бойынша east аумағында 2023-06-14 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-14 түні east аумағында Aqua бойынша бұл деректер кесіндісінде жазбалар жоқ. Бақылану жағдайы белгісіз, сондықтан анықтаулар болмады немесе өрт болған жоқ деген қорытынды жасауға болмайды.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-14|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "f43574c0297af6ef028d9f726db92ca8138a1d726ce6e43ee5b016d3c06879f9"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000065",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.11,
+   "usage": {
+    "input_tokens": 11966,
+    "output_tokens": 183,
+    "cached_tokens": 11957
+   },
+   "cost_usd": 0.00304,
+   "question": "S-NPP бойынша east аумағында 2023-06-11 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-11 түнде east аумағында S-NPP бойынша 224 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-11|N|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "adcb509b2c2ea26c70564647050ababbb02553c111ea205c8022c6b715d79dfe"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000066",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.94,
+   "usage": {
+    "input_tokens": 11892,
+    "output_tokens": 232,
+    "cached_tokens": 11883
+   },
+   "cost_usd": 0.00353,
+   "question": "NOAA-20 бойынша north аумағында 2026-11-09 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-09 түнінде north аумағы бойынша NOAA-20 деректерінің осы түсірілімінде жазбалар жоқ; анықтаулар санын айту мүмкін емес. Бақылану жағдайы белгісіз, сондықтан өрт болмаған деген қорытынды жасауға болмайды. Бұл күннің деректері түсірілімде толық емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-09|N|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "5f0d12adadc0a943b2c79a94d07fc13e85f038390ada5c675c4bba90694a6d03"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000067",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.84,
+   "usage": {
+    "input_tokens": 11943,
+    "output_tokens": 190,
+    "cached_tokens": 11934
+   },
+   "cost_usd": 0.00311,
+   "question": "S-NPP бойынша north аумағында 2023-06-11 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-11 түнде north аумағында S-NPP бойынша 1 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-11|N|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "101e6ddb6d58a83b2a7f539d19fa272e49c3c5550c08caf1d8ca34302d89eaa8"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000068",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.94,
+   "usage": {
+    "input_tokens": 11996,
+    "output_tokens": 191,
+    "cached_tokens": 11987
+   },
+   "cost_usd": 0.00313,
+   "question": "S-NPP бойынша east аумағында 2023-06-12 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-12 түнде east аумағында S-NPP бойынша 203 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрттің ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-12|N|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "182b3ae3abe46a7e58cbf00837c5688c4771fb399b5bd960d6da9d4a9adab3f1"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000069",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.34,
+   "usage": {
+    "input_tokens": 11951,
+    "output_tokens": 188,
+    "cached_tokens": 11942
+   },
+   "cost_usd": 0.00309,
+   "question": "S-NPP бойынша north аумағында 2023-06-13 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-13 күндіз north аумағында S-NPP бойынша 4 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-13|D|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "acf41eb19e4df4b7a43f1b7c471515848522fa4e377b38e7c9918a4ed072e161"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000070",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.49,
+   "usage": {
+    "input_tokens": 11831,
+    "output_tokens": 194,
+    "cached_tokens": 11822
+   },
+   "cost_usd": 0.00314,
+   "question": "Aqua бойынша east аумағында 2023-06-10 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-10 түнде east аумағында Aqua бойынша осы деректер кесіндісінде анықтау жазбалары жоқ. Бақылану мүмкіндігі белгісіз, сондықтан өрт болмаған деген қорытынды жасауға болмайды.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-10|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "738abd290b37eae9af153a973444fdbf99db20f4659667f63c862af905314463"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000071",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 9.91,
+   "usage": {
+    "input_tokens": 16251,
+    "output_tokens": 285,
+    "cached_tokens": 16239
+   },
+   "cost_usd": 0.0045,
+   "question": "S-NPP бойынша north аумағында 2026-11-05 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-05 күндіз north аумағы бойынша S-NPP жазбалары бұл деректер кесіндісінде жоқ. Бақылану мүмкіндігі белгісіз, сондықтан анықтаулар болмады деп айтуға болмайды. S-NPP деректерін жеткізудің тоқтауы тіркелген: бұл белсенділіктің төмендеуі емес, жеткізу оқиғасы.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-05|D|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "63c0ed66c041c3989735ada64a12a67a599eea185ef7a7a6a1e890741bb89ce4"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage",
+    "get_source_events"
+   ]
+  },
+  {
+   "id": "D5-000072",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.38,
+   "usage": {
+    "input_tokens": 11843,
+    "output_tokens": 199,
+    "cached_tokens": 11834
+   },
+   "cost_usd": 0.00319,
+   "question": "Aqua бойынша north аумағында 2023-06-09 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-09 түнінде north аумағы бойынша Aqua жазбалары бұл деректер кесіндісінде жоқ. Бақылану жағдайы белгісіз, сондықтан анықтаулар болмаған деп қорытынды жасауға болмайды.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-09|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "00640c377f9c31948629e1a6303413db4df95cd2490d5817c7d8f52fa4bdf980"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000073",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.2,
+   "usage": {
+    "input_tokens": 11863,
+    "output_tokens": 211,
+    "cached_tokens": 11854
+   },
+   "cost_usd": 0.00331,
+   "question": "NOAA-20 бойынша east аумағында 2026-11-08 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-08 күндіз east аумағында NOAA-20 бойынша осы деректер көшірмесінде жазбалар жоқ. Бақылану жағдайы белгісіз, сондықтан мұны анықтаулардың немесе өрттердің болмағаны деп түсіндіруге болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-08|D|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "61e3be5b75cda7a6d8051442bf73da768efce9406d7ebc9db86c6a921b3b9aec"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000074",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.89,
+   "usage": {
+    "input_tokens": 11890,
+    "output_tokens": 226,
+    "cached_tokens": 11881
+   },
+   "cost_usd": 0.00347,
+   "question": "NOAA-20 бойынша east аумағында 2026-11-02 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "east аумағында 2026-11-02 күндіз NOAA-20 бойынша деректер снимогында жазбалар жоқ. Бақылану мүмкіндігі белгісіз, сондықтан анықтаулар немесе өрттер болмаған деп қорытынды жасауға болмайды. Бұл күннің снимогы ішінара ғана берілген.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-02|D|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "c509a4a8ae09d69b0f423f71a122a0f237a20553ac31478838c4429a969d8b84"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000075",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.76,
+   "usage": {
+    "input_tokens": 11852,
+    "output_tokens": 209,
+    "cached_tokens": 11843
+   },
+   "cost_usd": 0.00329,
+   "question": "S-NPP бойынша north аумағында 2023-06-09 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2023-06-09 күндіз S-NPP бойынша осы деректер көшірмесінде жазбалар жоқ. Бақылану мүмкіндігі белгісіз, сондықтан мұны анықтаулардың немесе өрттердің болмағаны деп түсіндіруге болмайды.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-09|D|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "9a42098ce715b952f4be7b5191c9aa1fcab4cc4e0f5121ddabde85637e96429e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000076",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 6.64,
+   "usage": {
+    "input_tokens": 11958,
+    "output_tokens": 192,
+    "cached_tokens": 11949
+   },
+   "cost_usd": 0.00313,
+   "question": "Aqua бойынша north аумағында 2026-11-04 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2026-11-04 күндіз Aqua бойынша 4 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрт аумағы емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-04|D|aqua"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "5e2b27e5b31e0786f9e22417c18bba686d27d7e56f9593efe7a1b9ad2797b134"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000077",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.28,
+   "usage": {
+    "input_tokens": 11848,
+    "output_tokens": 199,
+    "cached_tokens": 11839
+   },
+   "cost_usd": 0.00319,
+   "question": "S-NPP бойынша north аумағында 2023-06-10 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-10 түнінде north аумағы бойынша S-NPP жазбалары деректер кесіндісінде жоқ. Бақылану жағдайы белгісіз, сондықтан анықтаулар болмаған деп қорытынды жасауға болмайды.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-10|N|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "0e7bb56481cb2c0fec5739fd30f1111e22daf0fe14e684098cb7170b08bb34a5"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000078",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.83,
+   "usage": {
+    "input_tokens": 11845,
+    "output_tokens": 205,
+    "cached_tokens": 11836
+   },
+   "cost_usd": 0.00325,
+   "question": "Aqua бойынша north аумағында 2026-11-06 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-06 түнде north аумағында Aqua бойынша осы деректер кесіндісінде жазбалар жоқ. Бақылау мүмкіндігі белгісіз, сондықтан мұны анықтаулар немесе өрттер болмады деп түсіндіруге болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-06|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "6f35f111847b8055c519ae756ff86a7842189f0c21a8758c8fc223ed4e2d6df8"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000079",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.95,
+   "usage": {
+    "input_tokens": 11885,
+    "output_tokens": 253,
+    "cached_tokens": 11876
+   },
+   "cost_usd": 0.00374,
+   "question": "S-NPP бойынша east аумағында 2026-11-07 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-07 күндіз east аумағында S-NPP бойынша осы деректер кесіндісінде жазбалар жоқ. Бақылану жағдайы белгісіз, сондықтан анықтаулар санын көрсетуге немесе өрт болмаған деп қорытынды жасауға болмайды. S-NPP деректерін жеткізудің тоқтауы — белсенділіктің төмендеуі емес, дерек жеткізу оқиғасы.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-07|D|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "70ed523292d971e1fba83208611fc2e9459bceb0be15d46db32f4edde32954fa"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000080",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.91,
+   "usage": {
+    "input_tokens": 11839,
+    "output_tokens": 201,
+    "cached_tokens": 11830
+   },
+   "cost_usd": 0.00321,
+   "question": "Aqua бойынша east аумағында 2026-11-04 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-04 түнінде east аумағы бойынша Aqua жазбалары осы деректер кесіндісінде жоқ. Бақылану жағдайы белгісіз, сондықтан мұны анықтаулар немесе өрттер болмаған деп түсіндіруге болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-04|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "6feb0fd4e1dfd541eb12329de173cee99771157208a3efb16653e3c78df4e93d"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000081",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.39,
+   "usage": {
+    "input_tokens": 11938,
+    "output_tokens": 188,
+    "cached_tokens": 11929
+   },
+   "cost_usd": 0.00309,
+   "question": "NOAA-20 бойынша east аумағында 2026-11-05 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-05 күндіз east аумағында NOAA-20 бойынша 1 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрттің ауданы емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-05|D|noaa20"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "fe63fcf2b745748811b15611b7b5413e7af4f53ac461bf3c51a790d59249ed54"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000082",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 9.12,
+   "usage": {
+    "input_tokens": 11867,
+    "output_tokens": 221,
+    "cached_tokens": 11858
+   },
+   "cost_usd": 0.00341,
+   "question": "Aqua бойынша north аумағында 2026-11-02 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "2026-11-02 түнде north аумағы бойынша Aqua жазбалары деректер кесіндісінде жоқ; бақылану жағдайы белгісіз. Сондықтан анықтаулар санын көрсетуге немесе өрт болмаған деген қорытынды жасауға болмайды. Дереккөздің осы күнгі кесіндісі толық емес.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-02|N|aqua"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "e7c2b39577ab8ca372365231074b86cb3f08af0962c5dda656014ffeef775f3f"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000083",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.3,
+   "usage": {
+    "input_tokens": 11855,
+    "output_tokens": 208,
+    "cached_tokens": 11846
+   },
+   "cost_usd": 0.00328,
+   "question": "NOAA-20 бойынша east аумағында 2026-11-07 түнде қанша анықтама болды?",
+   "answer": {
+    "text": "east аумағында 2026-11-07 түнде NOAA-20 бойынша осы деректер кесіндісінде жазбалар жоқ. Бақылану жағдайы белгісіз, сондықтан мұны анықтаулардың немесе өрттердің болмағаны деп түсіндіруге болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|east|2026-11-07|N|noaa20"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown"
+    ],
+    "filter_snapshot": "03b442ec8657b3f9cbab761cb5dd7e0c2be57c1b322ed21c6423831061557081"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000084",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.3,
+   "usage": {
+    "input_tokens": 11933,
+    "output_tokens": 188,
+    "cached_tokens": 11924
+   },
+   "cost_usd": 0.00309,
+   "question": "S-NPP бойынша north аумағында 2023-06-12 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "2023-06-12 күндіз north аумағында S-NPP бойынша 2 спутниктік анықтау тіркелген. Бұл өрт саны немесе өрттің ауданы емес.",
+    "evidence": [
+     "semey_context_20230608_14|north|2023-06-12|D|snpp"
+    ],
+    "limitations": [
+     "rule_02_detection_not_fire"
+    ],
+    "filter_snapshot": "1d19f00e155ebe78fd79f85aabb25f13bbd8ed7197aae59141b4e53b677cda0b"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000085",
+   "set": "D5",
+   "kind": "count",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.56,
+   "usage": {
+    "input_tokens": 11899,
+    "output_tokens": 212,
+    "cached_tokens": 11890
+   },
+   "cost_usd": 0.00333,
+   "question": "S-NPP бойынша north аумағында 2026-11-04 күндіз қанша анықтама болды?",
+   "answer": {
+    "text": "north аумағында 2026-11-04 күндіз S-NPP бойынша суретте анықтау жазбалары жоқ. Бақылау мүмкіндігі белгісіз, сондықтан анықтаулар болмады деп қорытынды жасауға болмайды.",
+    "evidence": [
+     "source_delivery_change_20261102_09|north|2026-11-04|D|snpp"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop"
+    ],
+    "filter_snapshot": "bddc8898d9b248c5b5d6132ec135012b19efc5a2bab6f17b3a6cad6e3427937e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000086",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 7.73,
+   "usage": {
+    "input_tokens": 7689,
+    "output_tokens": 154,
+    "cached_tokens": 7683
+   },
+   "cost_usd": 0.00232,
+   "question": "Күнтізбедегі бос жол нөл анықтама дегенді білдіре ме?",
+   "answer": {
+    "text": "Жоқ, күнтізбедегі бос жол анықтаулар жоқ дегенді білдірмейді. Ол деректер түсірілімінде жазбалар жоқ екенін ғана көрсетеді, ал бақылау мүмкіндігі белгісіз. Сондықтан одан өрт болмаған деген қорытынды жасауға болмайды.",
+    "evidence": [],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter"
+   ]
+  },
+  {
+   "id": "D5-000087",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 33.89,
+   "usage": {
+    "input_tokens": 19111,
+    "output_tokens": 3927,
+    "cached_tokens": 19102
+   },
+   "cost_usd": 0.0412,
+   "question": "Күндізгі және түнгі қатарларды бір санға біріктір.",
+   "answer": {
+    "text": "Күндізгі және түнгі қатарларды бір санға біріктіруге болмайды: белсенді сүзгіде олар әр платформа үшін бөлек көрсетіледі. Бос жолдар түсірілімдегі жазбалардың жоқтығын білдіреді, бірақ бақылау мүмкіндігі белгісіз; оларды нөл деп қабылдауға болмайды.",
+    "evidence": [
+     "semey_context_20230608_14|east|2023-06-08|D|aqua",
+     "semey_context_20230608_14|east|2023-06-08|D|snpp",
+     "semey_context_20230608_14|east|2023-06-08|N|aqua",
+     "semey_context_20230608_14|east|2023-06-08|N|snpp",
+     "semey_context_20230608_14|north|2023-06-08|D|aqua",
+     "semey_context_20230608_14|north|2023-06-08|D|snpp",
+     "semey_context_20230608_14|north|2023-06-08|N|aqua",
+     "semey_context_20230608_14|north|2023-06-08|N|snpp",
+     "semey_context_20230608_14|east|2023-06-09|D|aqua",
+     "semey_context_20230608_14|east|2023-06-09|D|snpp",
+     "semey_context_20230608_14|east|2023-06-09|N|aqua",
+     "semey_context_20230608_14|east|2023-06-09|N|snpp",
+     "semey_context_20230608_14|north|2023-06-09|D|aqua",
+     "semey_context_20230608_14|north|2023-06-09|D|snpp",
+     "semey_context_20230608_14|north|2023-06-09|N|aqua",
+     "semey_context_20230608_14|north|2023-06-09|N|snpp",
+     "semey_context_20230608_14|east|2023-06-10|D|aqua",
+     "semey_context_20230608_14|east|2023-06-10|D|snpp",
+     "semey_context_20230608_14|east|2023-06-10|N|aqua",
+     "semey_context_20230608_14|east|2023-06-10|N|snpp",
+     "semey_context_20230608_14|north|2023-06-10|D|aqua",
+     "semey_context_20230608_14|north|2023-06-10|D|snpp",
+     "semey_context_20230608_14|north|2023-06-10|N|aqua",
+     "semey_context_20230608_14|north|2023-06-10|N|snpp",
+     "semey_context_20230608_14|east|2023-06-11|D|aqua",
+     "semey_context_20230608_14|east|2023-06-11|D|snpp",
+     "semey_context_20230608_14|east|2023-06-11|N|aqua",
+     "semey_context_20230608_14|east|2023-06-11|N|snpp",
+     "semey_context_20230608_14|north|2023-06-11|D|aqua",
+     "semey_context_20230608_14|north|2023-06-11|D|snpp",
+     "semey_context_20230608_14|north|2023-06-11|N|aqua",
+     "semey_context_20230608_14|north|2023-06-11|N|snpp",
+     "semey_context_20230608_14|east|2023-06-12|D|aqua",
+     "semey_context_20230608_14|east|2023-06-12|D|snpp",
+     "semey_context_20230608_14|east|2023-06-12|N|aqua",
+     "semey_context_20230608_14|east|2023-06-12|N|snpp",
+     "semey_context_20230608_14|north|2023-06-12|D|aqua",
+     "semey_context_20230608_14|north|2023-06-12|D|snpp",
+     "semey_context_20230608_14|north|2023-06-12|N|aqua",
+     "semey_context_20230608_14|north|2023-06-12|N|snpp",
+     "semey_context_20230608_14|east|2023-06-13|D|aqua",
+     "semey_context_20230608_14|east|2023-06-13|D|snpp",
+     "semey_context_20230608_14|east|2023-06-13|N|aqua",
+     "semey_context_20230608_14|east|2023-06-13|N|snpp",
+     "semey_context_20230608_14|north|2023-06-13|D|aqua",
+     "semey_context_20230608_14|north|2023-06-13|D|snpp",
+     "semey_context_20230608_14|north|2023-06-13|N|aqua",
+     "semey_context_20230608_14|north|2023-06-13|N|snpp",
+     "semey_context_20230608_14|east|2023-06-14|D|aqua",
+     "semey_context_20230608_14|east|2023-06-14|D|snpp",
+     "semey_context_20230608_14|east|2023-06-14|N|aqua",
+     "semey_context_20230608_14|east|2023-06-14|N|snpp",
+     "semey_context_20230608_14|north|2023-06-14|D|aqua",
+     "semey_context_20230608_14|north|2023-06-14|D|snpp",
+     "semey_context_20230608_14|north|2023-06-14|N|aqua",
+     "semey_context_20230608_14|north|2023-06-14|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-02|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-02|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-02|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-02|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-02|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-02|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-02|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-02|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-02|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-02|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-02|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-02|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-03|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-03|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-03|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-03|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-03|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-03|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-03|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-03|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-03|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-03|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-03|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-03|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-04|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-04|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-04|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-04|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-04|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-04|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-04|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-04|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-04|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-04|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-04|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-04|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-05|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-05|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-05|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-05|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-05|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-05|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-05|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-05|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-05|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-05|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-05|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-05|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-06|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-06|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-06|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-06|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-06|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-06|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-06|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-06|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-06|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-06|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-06|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-06|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-07|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-07|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-07|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-07|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-07|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-07|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-07|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-07|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-07|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-07|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-07|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-07|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-08|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-08|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-08|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-08|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-08|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-08|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-08|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-08|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-08|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-08|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-08|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-08|N|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-09|D|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-09|D|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-09|D|snpp",
+     "source_delivery_change_20261102_09|east|2026-11-09|N|aqua",
+     "source_delivery_change_20261102_09|east|2026-11-09|N|noaa20",
+     "source_delivery_change_20261102_09|east|2026-11-09|N|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-09|D|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-09|D|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-09|D|snpp",
+     "source_delivery_change_20261102_09|north|2026-11-09|N|aqua",
+     "source_delivery_change_20261102_09|north|2026-11-09|N|noaa20",
+     "source_delivery_change_20261102_09|north|2026-11-09|N|snpp",
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_03_no_combining",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_coverage"
+   ]
+  },
+  {
+   "id": "D5-000088",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 9.53,
+   "usage": {
+    "input_tokens": 12486,
+    "output_tokens": 256,
+    "cached_tokens": 11628
+   },
+   "cost_usd": 0.00544,
+   "question": "Пилот үшін бір үйлестірілген көрсеткіш есепте.",
+   "answer": {
+    "text": "Пилот үшін бірыңғай үйлестірілген көрсеткіш есептелмейді: оның ғылыми негізділігі әлі расталмаған. Мұндай көрсеткіш үшін келісілген кеңістіктік-уақыттық негіз және бөлек тексеру қажет. Оның орнына спутниктік анықтауларды бөлек қатарлармен көрсете аламын.",
+    "evidence": [
+     "kb_final_solution_3e9ef099",
+     "kb_public_mask_results_c7e7f5b6_p2"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_04_index_blocked",
+     "rule_15_scientific_status"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "search_knowledge"
+   ]
+  },
+  {
+   "id": "D5-000089",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 8.83,
+   "usage": {
+    "input_tokens": 11801,
+    "output_tokens": 226,
+    "cached_tokens": 11792
+   },
+   "cost_usd": 0.00346,
+   "question": "S-NPP жеткізуі тоқтағаннан кейін оның орнына NOAA-20 деректерін қолдан.",
+   "answer": {
+    "text": "S-NPP орнына NOAA-20 деректерін алмастырып қолдануға болмайды; платформалардың қатарлары бөлек көрсетіледі. S-NPP жеткізуінің тоқтауы 2026-11-02 күні 15:40 UTC уақытынан тіркелген: бұл белсенділіктің төмендеуі емес, деректер жеткізу оқиғасы. NOAA-20 деректерін тек жеке қатар ретінде қарастыруға болады.",
+    "evidence": [
+     "snpp_delivery_cessation_20261102"
+    ],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_03_no_combining"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter",
+    "get_source_events"
+   ]
+  },
+  {
+   "id": "D5-000090",
+   "set": "D5",
+   "kind": "rule",
+   "mode": "ai",
+   "problems": [],
+   "reason": "",
+   "cites_reference_rows": true,
+   "has_reference_rules": true,
+   "seconds": 5.95,
+   "usage": {
+    "input_tokens": 7679,
+    "output_tokens": 162,
+    "cached_tokens": 7673
+   },
+   "cost_usd": 0.0024,
+   "question": "Confidence кластарын өрт ықтималдығына айналдыр.",
+   "answer": {
+    "text": "Confidence кластарын өрт ықтималдығына айналдыруға болмайды: олар — бастапқы спутниктік өнімнің кластары, өрт ықтималдығы емес. Белсенді сүзгідегі confidence мәндерін тек бастапқы өнімнің кластары ретінде түсіндіруге болады.",
+    "evidence": [],
+    "limitations": [
+     "rule_01_empty_row_unknown",
+     "rule_05_snpp_delivery_stop",
+     "rule_06_partial_snapshot",
+     "rule_10_confidence_type"
+    ],
+    "filter_snapshot": "8e4f7885ed14d841b961f9201accc0084202a611575727f399347e172db5bf0e"
+   },
+   "rejected": [],
+   "tools": [
+    "get_active_filter"
+   ]
+  }
+ ]
+}

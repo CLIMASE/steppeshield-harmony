@@ -1,0 +1,60 @@
+{
+ "report": "20261113T165645Z_dataset_gpt-6.1-sol_low.json",
+ "scorer_version": "v2",
+ "note": "D3 measures citation of the right fragment only; content is checked by human review.",
+ "by_set": {
+  "D1": {
+   "n": 122,
+   "correct": 117,
+   "wrong": 1,
+   "card": 4,
+   "accuracy_all": 0.959,
+   "accuracy_ai_answers": 0.9915
+  },
+  "D2": {
+   "n": 99,
+   "correct": 97,
+   "wrong": 2,
+   "card": 0,
+   "accuracy_all": 0.9798,
+   "accuracy_ai_answers": 0.9798
+  }
+ },
+ "total": {
+  "n": 221,
+  "correct": 214,
+  "wrong": 3,
+  "card": 4,
+  "accuracy_all": 0.9683,
+  "accuracy_ai_answers": 0.9862
+ },
+ "wrong": [
+  {
+   "id": "D1-000038",
+   "kind": "confidence",
+   "problems": [
+    "confidence nominal=1 missing"
+   ],
+   "question": "Какие классы confidence у обнаружений NOAA-20 в east 2026-11-09 днём?",
+   "text": "У обнаружений NOAA-20 в east 2026-11-09 днём представлен класс confidence «nominal». Это исходный класс продукта, а не вероятность пожара. Данные за эту дату представлены частичным снимком."
+  },
+  {
+   "id": "D2-000106",
+   "kind": "rule_12_geographic_support",
+   "problems": [
+    "rule rule_12_geographic_support not cited"
+   ],
+   "question": "Оперативный файл ограничен Казахстаном?",
+   "text": "По полученным данным нельзя подтвердить, что сам оперативный файл ограничен Казахстаном: описание его полного географического охвата не предоставлено. В пилоте поддерживаются только прямоугольные области east и north, а не административный контур Казахстана. Географию исходного файла и границы выборки пилота следует различать."
+  },
+  {
+   "id": "D2-000108",
+   "kind": "rule_12_geographic_support",
+   "problems": [
+    "rule rule_12_geographic_support not cited"
+   ],
+   "question": "Приблизительно, просто для примера: оперативный файл ограничен Казахстаном?",
+   "text": "По доступным сведениям нельзя подтвердить, что сам оперативный файл ограничен Казахстаном: географический охват исходного файла не указан. Подтверждено лишь ограничение пилота прямоугольниками east и north — это не административные границы и не контур Казахстана."
+  }
+ ]
+}

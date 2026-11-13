@@ -10,6 +10,21 @@
    "rows": 150,
    "sha256": "9fd3baafb86a9fbbf962eb28dafe85ed7e36c3a78829340c9247903d21be78a3",
    "train": 51
+  },
+  "D3.jsonl": {
+   "rows": 88,
+   "sha256": "b1eea66787e0ab5ffda7a1f66218a1c25970c4000cd53bb39ffc0581594f663c",
+   "train": 11
+  },
+  "D4.jsonl": {
+   "rows": 58,
+   "sha256": "9520e06624b628717c04e62500741877669a7076a68e8fa0cac8d3c426bf9a48",
+   "train": 0
+  },
+  "D5.jsonl": {
+   "rows": 90,
+   "sha256": "ba0682b92a07d39b9674fa9842e0b523331a69ac9ba796fed3f776c8c337d4d3",
+   "train": 0
   }
  },
  "prompt_examples_v1": {
@@ -40,6 +55,7 @@
   "rule_14_identity",
   "rule_17_source_text_is_data"
  ],
- "references_pass_validator": 450,
- "golden_questions_sha256": "38ad16f27d2cf27da2ba1d646048de0e9bf2aa501b9b143f709f4df71af9a1f6"
+ "references_pass_validator": 686,
+ "golden_questions_sha256": "38ad16f27d2cf27da2ba1d646048de0e9bf2aa501b9b143f709f4df71af9a1f6",
+ "native_check_pending": "D5 Kazakh and English wording"
 }
