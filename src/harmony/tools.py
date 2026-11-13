@@ -12,6 +12,7 @@ from pathlib import Path
 from .db import PLATFORM_ID
 
 MAX_ROWS = 200
+MAX_CELLS = 50   # per row; rows are capped separately at MAX_ROWS
 KNOWLEDGE_PATH = Path(__file__).resolve().parents[2] / "data" / "knowledge" / "knowledge.json"
 PLATFORMS = ["Aqua", "Terra", "S-NPP", "NOAA-20", "NOAA-21"]
 # No "week": weekly aggregation is not enabled by the pilot contract.
@@ -97,8 +98,28 @@ def _capped(name, rows, **extra):
     return {"tool": name, "rows": rows[:MAX_ROWS], "truncated": len(rows) > MAX_ROWS, **extra}
 
 
+def filter_limits(conn, fs):
+    """Rules the active filter itself requires in every answer (from the DB, whatever the model queries)."""
+    d0, d1, plats, regs = _clamp(fs)
+    where, params = _where(fs, d0, d1, plats, regs, "obs_date", "region_id")
+    rules = set()
+    for r in conn.execute(f"SELECT n_detections, availability_event_ids, partial_snapshot_source_refs "
+                          f"FROM observation_row WHERE {where}", params):
+        if r[0] is None:
+            rules.add("rule_01_empty_row_unknown")
+        if json.loads(r[1]):
+            rules.add("rule_05_snpp_delivery_stop")
+        if json.loads(r[2]):
+            rules.add("rule_06_partial_snapshot")
+    if get_source_events(conn, fs)["rows"]:
+        rules.add("rule_05_snpp_delivery_stop")
+    return sorted(rules)
+
+
 def get_active_filter(conn, fs):
-    return {"tool": "get_active_filter", "filter_snapshot": fs.digest(), "filter": fs.to_json()}
+    return {"tool": "get_active_filter", "filter_snapshot": fs.digest(), "filter": fs.to_json(),
+            "limits_in_filter": filter_limits(conn, fs),
+            "note": "Every answer must list limits_in_filter in limitations."}
 
 
 def query_detections(conn, fs, group_by, date_from=None, date_to=None, platforms=None, region_ids=None):
@@ -158,7 +179,8 @@ def get_coverage(conn, fs, date_from=None, date_to=None, region_ids=None):
             extra = {"cells": sorted({(d["cell_i"], d["cell_j"]) for d in dets}),
                      "raw_confidence_counts": dict(sorted(conf.items())),
                      "example_detection": {"id": first, "source": src["source"], "line": src["line"]}}
-            extra["cells"] = [list(c) for c in extra["cells"]]
+            extra["cells"] = [list(c) for c in extra["cells"][:MAX_CELLS]]
+            extra["cells_truncated"] = r["n_cells"] > MAX_CELLS
         rows.append({
             "row_id": row_id(r), "window_id": r["window_id"], "region_id": r["region_id"],
             "date_utc": r["obs_date"], "daynight": r["daynight"], "platform": r["platform"],
@@ -179,7 +201,7 @@ def get_source_events(conn, fs, date_from=None, date_to=None):
     d0, d1, plats, _ = _clamp(fs, date_from, date_to)
     c, p = _in("platform", plats)
     rows = [dict(r) for r in conn.execute(
-        f"SELECT * FROM source_event WHERE starts_utc < ? AND (ends_utc IS NULL OR ends_utc >= ?) AND {c} "
+        f"SELECT event_id, platform, starts_utc, ends_utc, kind, note FROM source_event WHERE starts_utc < ? AND (ends_utc IS NULL OR ends_utc >= ?) AND {c} "
         f"ORDER BY starts_utc", [d1.isoformat(), d0.isoformat()] + p)]
     return _capped("get_source_events", rows)
 
@@ -203,7 +225,8 @@ def get_anomaly(conn, fs, cell_or_region, iso_week):
         return {"tool": "get_anomaly", "status": "not_computed", "rows": [], "harmonized_index": None,
                 "note": "Region-level anomaly is not available; scores exist only per 10 km cell."}
     rows = [dict(r) for r in conn.execute(
-        "SELECT * FROM anomaly_score WHERE cell_i=? AND cell_j=? AND iso_week=?",
+        "SELECT cell_i, cell_j, iso_week, model_version, expected, p_upper, observed, is_anomaly, "
+        "source_sensitive FROM anomaly_score WHERE cell_i=? AND cell_j=? AND iso_week=?",
         (int(m[1]), int(m[2]), iso_week))]
     return {"tool": "get_anomaly", "status": "experimental" if rows else "not_computed",
             "rows": rows[:MAX_ROWS], "harmonized_index": None,

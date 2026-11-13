@@ -5,6 +5,9 @@ description = "Offline Windows GIS for MODIS/VIIRS satellite fire detections ove
 requires-python = ">=3.12,<3.13"
 dependencies = []
 
+[project.optional-dependencies]
+ai = ["openai==3.50.0", "keyring>=25,<26"]
+
 [build-system]
 requires = ["setuptools>=69"]
 build-backend = "setuptools.build_meta"

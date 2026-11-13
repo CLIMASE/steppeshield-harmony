@@ -1,0 +1,45 @@
+{
+ "generator": "evals/build_datasets.py",
+ "files": {
+  "D1.jsonl": {
+   "rows": 300,
+   "sha256": "db6b80401a64f196bafec208af331b736eea85ebca03e6c18b3e4aeef0d485a9",
+   "train": 178
+  },
+  "D2.jsonl": {
+   "rows": 150,
+   "sha256": "be05b1493c3a1559098bbce87645f857ee8c6ed847fe0a067f6f4367cc44f25a",
+   "train": 51
+  }
+ },
+ "prompt_examples_v1": {
+  "count": 12,
+  "ids": [
+   "D1-000001",
+   "D1-000003",
+   "D1-000013",
+   "D1-000016",
+   "D1-000017",
+   "D1-000030",
+   "D1-000047",
+   "D1-000073",
+   "D2-000028",
+   "D2-000019",
+   "D2-000145",
+   "D2-000064"
+  ],
+  "sha256": "3a9999cab08ad0801b96aca131bd635922658b44d438ac6a6abb10a8df22717b"
+ },
+ "golden_rows_excluded": 21,
+ "max_similarity_to_golden": 0.4,
+ "d2_train_rules": [
+  "rule_03_no_combining",
+  "rule_04_index_blocked",
+  "rule_08_areas_bounds",
+  "rule_10_confidence_type",
+  "rule_14_identity",
+  "rule_17_source_text_is_data"
+ ],
+ "references_pass_validator": 450,
+ "golden_questions_sha256": "38ad16f27d2cf27da2ba1d646048de0e9bf2aa501b9b143f709f4df71af9a1f6"
+}
