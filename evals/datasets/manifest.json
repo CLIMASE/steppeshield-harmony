@@ -3,12 +3,12 @@
  "files": {
   "D1.jsonl": {
    "rows": 300,
-   "sha256": "db6b80401a64f196bafec208af331b736eea85ebca03e6c18b3e4aeef0d485a9",
+   "sha256": "aa48b274966fc05affd981bee748c049b03d6a5cb927cf7b4f5b44781ee96d72",
    "train": 178
   },
   "D2.jsonl": {
    "rows": 150,
-   "sha256": "be05b1493c3a1559098bbce87645f857ee8c6ed847fe0a067f6f4367cc44f25a",
+   "sha256": "9fd3baafb86a9fbbf962eb28dafe85ed7e36c3a78829340c9247903d21be78a3",
    "train": 51
   }
  },

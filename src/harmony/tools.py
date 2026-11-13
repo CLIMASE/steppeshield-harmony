@@ -27,7 +27,8 @@ def _nullable(schema):
     return s
 
 
-_DATE = {"type": "string", "description": "UTC date YYYY-MM-DD"}
+_DATE = {"type": "string", "description": "UTC date YYYY-MM-DD. date_from and date_to are both INCLUSIVE: "
+                                         "one day = same date in both."}
 _PLAT = {"type": "array", "items": {"type": "string", "enum": PLATFORMS}}
 _REG = {"type": "array", "items": {"type": "string"}}
 
@@ -68,8 +69,12 @@ def _clamp(fs, date_from=None, date_to=None, platforms=None, region_ids=None):
     for name, v in (("platforms", platforms), ("region_ids", region_ids)):
         if v is not None and (not isinstance(v, list) or not v or not all(isinstance(x, str) for x in v)):
             raise ToolError(f"{name} must be a non-empty list of strings or null")
+    # Tool arguments use an inclusive date_to (what models and people write); FilterState is half-open.
     d0 = max(fs.date_from, date.fromisoformat(date_from)) if date_from else fs.date_from
-    d1 = min(fs.date_to, date.fromisoformat(date_to)) if date_to else fs.date_to
+    d1 = min(fs.date_to, date.fromisoformat(date_to) + timedelta(days=1)) if date_to else fs.date_to
+    if d1 <= d0:
+        raise ToolError(f"requested dates are outside the active filter "
+                        f"{fs.date_from.isoformat()}..{(fs.date_to - timedelta(days=1)).isoformat()} (inclusive)")
     plats = set(fs.platforms) & set(platforms) if platforms else set(fs.platforms)
     regs = fs.region_ids
     if region_ids:
@@ -120,6 +125,8 @@ def filter_limits(conn, fs):
 
 def get_active_filter(conn, fs):
     return {"tool": "get_active_filter", "filter_snapshot": fs.digest(), "filter": fs.to_json(),
+            "dates_inclusive": {"first": fs.date_from.isoformat(),
+                                "last": (fs.date_to - timedelta(days=1)).isoformat()},
             "limits_in_filter": filter_limits(conn, fs),
             "note": "Every answer must list limits_in_filter in limitations."}
 

@@ -33,7 +33,7 @@ LINE = re.compile(r"(строк\w*|line)\s+(\d+)", re.I)
 VERSION = re.compile(r"(верси\w*(?:\s+продукта)?|version)\s+((?:\d[\w.]*(?:,\s*)?)+)", re.I)
 # get_anomaly values are deliberately absent: the analyst must not state anomaly numbers.
 COUNT_KEYS = {"positive_count", "positive_cells", "n_detections", "n_cells"}
-DATE_KEYS = {"date_utc", "date_from", "date_to", "starts_utc", "ends_utc", "obs_date"}
+DATE_KEYS = {"date_utc", "date_from", "date_to", "starts_utc", "ends_utc", "obs_date", "first", "last"}
 EVIDENCE_TOOLS = {"query_detections", "get_coverage", "get_source_events"}
 
 ANSWER_SCHEMA = {
@@ -118,7 +118,7 @@ def facts(calls):
                     f["strip"].add(v)
             elif not data:
                 return
-            elif k in DATE_KEYS and isinstance(v, str) and DATE.match(v):
+            elif k in DATE_KEYS and isinstance(v, str) and re.match(r"\d{4}-\d{2}-\d{2}", v):  # no \b: "...02T15:40"
                 f["dates"].add(v[:10])
                 if len(v) >= 16 and v[10] == "T":
                     f["times"].add(v[11:16])

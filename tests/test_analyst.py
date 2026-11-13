@@ -263,6 +263,26 @@ class Service(unittest.TestCase):
                "limitations": ["rule_01_empty_row_unknown", "rule_05_snpp_delivery_stop"]}
         self.assertTrue(validate(ans, calls, fs.digest(), tools.filter_limits(self.conn, fs)))
 
+    def test_event_date_and_time_allowed_from_source_events(self):
+        from harmony import tools
+        fs = FilterState(date(2026, 11, 2), date(2026, 11, 3), platforms=frozenset({"S-NPP"}),
+                         region_ids=frozenset({"north"}))
+        out = tools.call_tool(self.conn, fs, "get_source_events", {"date_from": "2026-11-02", "date_to": "2026-11-02"})
+        f = __import__("harmony.validator", fromlist=["facts"]).facts(
+            [{"name": "get_source_events", "arguments": {}, "output": out}])
+        from harmony.validator import check_numbers
+        self.assertEqual(check_numbers("Доставка остановлена 2 ноября 2026 в 15:40 UTC (2026-11-02).", f), [])
+        self.assertTrue(check_numbers("Доставка остановлена в 16:40 UTC.", f))
+
+    def test_inclusive_date_arguments(self):
+        from harmony import tools
+        out = tools.call_tool(self.conn, self.fs, "get_coverage",
+                              {"date_from": "2023-06-08", "date_to": "2023-06-08", "region_ids": None})
+        self.assertEqual([r["row_id"] for r in out["rows"]], [self.row])
+        with self.assertRaises(tools.ToolError):
+            tools.call_tool(self.conn, self.fs, "get_coverage",
+                            {"date_from": "2023-06-20", "date_to": "2023-06-21", "region_ids": None})
+
     def test_negation_frame_is_adjacent_only(self):
         for t in ("Нельзя сказать иначе: пожаров не было.", "Это не значит ничего; пожаров не было.",
                   "Не следует сомневаться, пожаров не было.", "There were no wildfires.",
