@@ -13,6 +13,7 @@ import csv
 import hashlib
 import json
 import math
+import re
 import sys
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
@@ -98,17 +99,21 @@ def record_problem(rec, p):
     if not (-90 <= lat <= 90 and -180 <= lon <= 180):
         return "coordinates out of range"
     t = rec["acq_time"] or ""
-    if not (t.isdigit() and len(t) <= 4 and int(t.zfill(4)[:2]) < 24 and int(t.zfill(4)[2:]) < 60):
+    if not (re.fullmatch(r"[0-9]{1,4}", t) and int(t.zfill(4)[:2]) < 24 and int(t.zfill(4)[2:]) < 60):
         return f"bad acq_time {t!r}"
+    if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", rec["acq_date"] or ""):
+        return f"bad acq_date {rec['acq_date']!r}"
     try:
         date.fromisoformat(rec["acq_date"])
-    except (TypeError, ValueError):
+    except ValueError:
         return f"bad acq_date {rec['acq_date']!r}"
+    if None in rec or None in rec.values():
+        return "wrong number of fields"
     if rec["daynight"] not in ("D", "N"):
         return f"bad daynight {rec['daynight']!r}"
     c = rec["confidence"]
     if p == "aqua":
-        if not (c or "").isdigit() or not 0 <= int(c) <= 100:
+        if not re.fullmatch(r"[0-9]{1,3}", c or "") or int(c) > 100:
             return f"bad MODIS confidence {c!r}"
     elif c not in VIIRS_CONFIDENCE:
         return f"bad VIIRS confidence {c!r}"
