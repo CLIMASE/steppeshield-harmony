@@ -9,3 +9,5 @@ deployment/
 *.dist/
 *.onefile-build/
 *.exe
+ml/*.sqlite
+ml/out/
