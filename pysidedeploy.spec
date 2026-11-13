@@ -16,7 +16,7 @@ exec_directory = .
 project_file = 
 
 # application icon
-icon = C:\Users\Jangir\Desktop\Tamos navigator\steppeshield-harmony\.venv\Lib\site-packages\PySide6\scripts\deploy_lib\pyside_icon.ico
+icon = 
 
 [python]
 

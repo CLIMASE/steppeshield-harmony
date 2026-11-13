@@ -40,5 +40,16 @@ python -m venv .venv && .venv\Scripts\pip install -e .[ai]
 .venv\Scripts\python -X utf8 evals\run_golden.py --effort low
 ```
 
+Desktop window and standalone build (PySide6 6.12, PyInstaller 6.22.3):
+
+```
+.venv\Scripts\pip install -e .[gui] pyinstaller==6.22.3
+.venv\Scripts\python -m harmony.app
+pwsh scriptsuild.ps1          # -> build\dist\SteppeShield-HARMONY\SteppeShield-HARMONY.exe
+pwsh scripts\smoke_exe.ps1      # runs the exe in --smoke mode from a copy outside the repo
+```
+
+The CI `package` job builds the exe on a clean windows-latest VM, runs it with outbound network blocked and uploads it as an artifact. An unsigned exe can be blocked by Windows App Control / SmartScreen until code signing (T10).
+
 Expected oracle result: 31 hashes, 152 rows, 3395 detections, 98 empty rows, 7 acceptance checks, 0 failures.
 CI runs both on `windows-latest` (`.github/workflows/ci.yml`).
