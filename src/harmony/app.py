@@ -17,13 +17,16 @@ import sys
 from datetime import date
 from pathlib import Path
 
-from PySide6.QtCore import QObject, QPointF, QRectF, Qt, QTimer, Signal
-from PySide6.QtGui import QBrush, QColor, QFont, QKeySequence, QPainter, QPen, QPolygonF, QShortcut
+from datetime import datetime, timedelta, timezone
+
+from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPen, QPolygonF,
+                           QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QGraphicsEllipseItem,
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
-                               QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog)
+                               QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
 from . import analyst, db, export, ingest, report, tools
 from .filters import FilterState
@@ -78,6 +81,7 @@ class FilterBus(QObject):
 class MapView(QGraphicsView):
     detection_clicked = Signal(str)
     cursor_moved = Signal(str)
+    ask_cell = Signal(int, int)
 
     def __init__(self, conn):
         super().__init__()
@@ -91,6 +95,10 @@ class MapView(QGraphicsView):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.points = []
         self.cells = []
+        self.mouse = None                    # viewport position of the cursor for the crosshair readout
+        # ponytail: full repaint per mouse move for the crosshair; fine at pilot size (3.4k points). With 20k+ points
+        # move the crosshair to an overlay or cache the item layer, and measure frames (strategy: >= 55 fps).
+        self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
         self._draw_frame()
 
     def _draw_frame(self):
@@ -182,14 +190,96 @@ class MapView(QGraphicsView):
     def wheelEvent(self, e):
         f = 1.25 if e.angleDelta().y() > 0 else 0.8
         self.scale(f, f)
+        if self.mouse is not None:           # keep the 1:N readout in the status bar current after zooming
+            lat, lon, i, j = self.readout(self.mouse)
+            self.cursor_moved.emit(f"{lat:.4f} N {lon:.4f} E · i {i} j {j} · "
+                                   f"1:{self.scale_denominator():,}".replace(",", " "))
 
-    def mouseMoveEvent(self, e):
-        p = self.mapToScene(e.position().toPoint())
+    def readout(self, pos):
+        p = self.mapToScene(pos)
         lon, lat = unproject(p.x(), p.y())
         i = math.floor(R_KM * C50 * math.radians(lon) / 10)
         j = math.floor(R_KM * math.sin(math.radians(lat)) / C50 / 10)
-        self.cursor_moved.emit(f"{lat:.4f} N {lon:.4f} E · i {i} j {j}")
+        return lat, lon, i, j
+
+    def mouseMoveEvent(self, e):
+        self.mouse = e.position().toPoint()
+        lat, lon, i, j = self.readout(self.mouse)
+        self.cursor_moved.emit(f"{lat:.4f} N {lon:.4f} E · i {i} j {j} · 1:{self.scale_denominator():,}".replace(",", " "))
+        self.viewport().update()
         super().mouseMoveEvent(e)
+
+    def leaveEvent(self, e):
+        self.mouse = None
+        self.viewport().update()
+        super().leaveEvent(e)
+
+    def km_per_px(self):
+        """Ground km per screen pixel at the latitude of the view centre: scene x is R·cos50·λ, so east-west
+        ground distance is scene distance × cos(lat)/cos50 (−13 % at 56°N, +8 % at 46°N without this)."""
+        c = self.mapToScene(self.viewport().rect().center())
+        lat = unproject(c.x(), c.y())[1]
+        return math.cos(math.radians(lat)) / C50 / max(self.transform().m11(), 1e-9)
+
+    def scale_denominator(self):
+        """Map scale at 96 dpi: 1 px = 0.2646 mm."""
+        return int(round(self.km_per_px() * 1e6 / 0.2646, -3)) or 1
+
+    def drawForeground(self, painter, rect):
+        """Instrument overlays in screen space: graticule labels, scale bar, crosshair with readout."""
+        painter.save()
+        painter.resetTransform()
+        vw, vh = self.viewport().width(), self.viewport().height()
+        mono = QFont("Consolas", 8)
+        painter.setFont(mono)
+        painter.setPen(QColor(TEXT2))
+        for lon in range(60, 90, 2):
+            x = self.mapFromScene(QPointF(*project(lon, 50))).x()
+            if 30 < x < vw - 30:
+                painter.drawText(QRectF(x - 20, 2, 40, 14), Qt.AlignCenter, f"{lon}°E")
+        for lat in range(46, 57, 2):
+            y = self.mapFromScene(QPointF(*project(70, lat))).y()
+            if 20 < y < vh - 40:
+                painter.drawText(QRectF(2, y - 7, 40, 14), Qt.AlignLeft | Qt.AlignVCenter, f"{lat}°N")
+        kpp = self.km_per_px()
+        steps = (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1)
+        km = next((k for k in steps if k / kpp <= 140), steps[-1])
+        bar = km / kpp
+        y = vh - 18
+        painter.setPen(QPen(QColor(TEXT), 2))
+        painter.drawLine(QPointF(12, y), QPointF(12 + bar, y))
+        for x in (12, 12 + bar / 2, 12 + bar):
+            painter.drawLine(QPointF(x, y - 4), QPointF(x, y))
+        painter.setPen(QColor(TEXT))
+        painter.drawText(QRectF(18 + bar, y - 9, 90, 14), Qt.AlignLeft | Qt.AlignVCenter, f"{km:g} км")
+        if self.mouse is not None:
+            mx, my = self.mouse.x(), self.mouse.y()
+            pen = QPen(QColor(TEXT2), 0)
+            pen.setStyle(Qt.DotLine)
+            painter.setPen(pen)
+            painter.drawLine(QPointF(0, my), QPointF(vw, my))
+            painter.drawLine(QPointF(mx, 0), QPointF(mx, vh))
+            lat, lon, i, j = self.readout(self.mouse)
+            text = f"{lat:.4f} N  {lon:.4f} E\ni {i}  j {j}"
+            box = QRectF(mx + 12, my + 12, 150, 30)
+            if box.right() > vw:
+                box.moveRight(mx - 12)
+            if box.bottom() > vh:
+                box.moveBottom(my - 12)
+            fill = QColor(BG)
+            fill.setAlpha(224)
+            painter.fillRect(box, fill)
+            painter.setPen(QColor(TEXT))
+            painter.drawText(box.adjusted(4, 1, -2, 0), Qt.AlignLeft | Qt.AlignVCenter, text)
+        painter.restore()
+
+    def contextMenuEvent(self, e):
+        lat, lon, i, j = self.readout(e.pos())
+        menu = QMenu(self)
+        menu.addAction("Копировать координаты", lambda: QGuiApplication.clipboard().setText(f"{lat:.5f}, {lon:.5f}"))
+        menu.addAction(f"Копировать ячейку i {i} j {j}", lambda: QGuiApplication.clipboard().setText(f"{i},{j}"))
+        menu.addAction("Спросить аналитика об этой ячейке", lambda: self.ask_cell.emit(i, j))
+        menu.exec(e.globalPos())
 
     def mousePressEvent(self, e):
         item = self.itemAt(e.position().toPoint())
@@ -266,6 +356,72 @@ class Calendar(QTableWidget):
         if sel and self.rows:
             self.row_selected.emit(self.rows[sel[0].row()])
 
+    ask_row = Signal(str)
+
+    def contextMenuEvent(self, e):
+        n = self.rowAt(e.pos().y())
+        if not self.rows or n < 0 or n >= len(self.rows):
+            return
+        rid = self.rows[n]["row_id"]
+        menu = QMenu(self)
+        menu.addAction("Копировать row_id", lambda: QGuiApplication.clipboard().setText(rid))
+        menu.addAction("Спросить аналитика об этой строке", lambda: self.ask_row.emit(rid))
+        menu.exec(e.globalPos())
+
+
+class DayStrip(QWidget):
+    """Recorder-style day strip over the calendar: detections per UTC day as bars, days whose rows are all empty
+    hatched grey (no records = unknown, never zero), red hatch on days with a delivery stop."""
+    day_clicked = Signal(str)
+
+    def __init__(self):
+        super().__init__()
+        self.setFixedHeight(40)
+        self.days = []                       # [(iso date, count or None, stopped)]
+
+    def show_days(self, fs, rows):
+        by = {}
+        for r in rows:
+            n, stop = by.get(r["date_utc"], (None, False))
+            if r["positive_count"] is not None:
+                n = (n or 0) + r["positive_count"]
+            by[r["date_utc"]] = (n, stop or bool(r["availability_event_ids"]))
+        d, self.days = fs.date_from, []
+        while d < fs.date_to:
+            n, stop = by.get(d.isoformat(), (None, False))
+            self.days.append((d.isoformat(), n, stop))
+            d += timedelta(days=1)
+        self.update()
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.fillRect(self.rect(), QColor(BG))
+        if not self.days:
+            return
+        w = self.width() / len(self.days)
+        top = max([n or 0 for _, n, _ in self.days] + [1])
+        mono = QFont("Consolas", 7)
+        p.setFont(mono)
+        for k, (day, n, stop) in enumerate(self.days):
+            x = k * w
+            cell = QRectF(x + 1, 2, w - 2, 24)
+            if n is None:
+                p.fillRect(cell, QBrush(QColor(LINE), Qt.BDiagPattern))
+            else:
+                h = max(2.0, 22 * math.sqrt(n / top))           # sqrt: one big day does not flatten the rest
+                p.fillRect(QRectF(x + w * 0.2, 26 - h, w * 0.6, h), QColor(TEXT2))
+            if stop:
+                p.fillRect(QRectF(x + 1, 2, w - 2, 5), QBrush(QColor(STOP), Qt.BDiagPattern))
+            p.setPen(QColor(LINE))
+            p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+            p.setPen(QColor(TEXT2))
+            p.drawText(QRectF(x, 27, w, 12), Qt.AlignCenter, day[8:10] + "." + day[5:7])
+
+    def mousePressEvent(self, e):
+        if self.days:
+            k = int(e.position().x() / (self.width() / len(self.days)))
+            self.day_clicked.emit(self.days[max(0, min(k, len(self.days) - 1))][0])
+
 
 def run_ask(db_path, provider_factory, question, fs, results):
     """One ExplainService answer off the UI thread, with its own SQLite connection (WAL, same file).
@@ -310,8 +466,9 @@ def ai_status():
 
 
 class MainWindow(QMainWindow):
-    def __init__(self, conn, db_path=None, provider_factory=None):
+    def __init__(self, conn, db_path=None, provider_factory=None, persist=False):
         super().__init__()
+        self.persist = persist           # remember the panel layout between runs (the real app; not tests)
         self.conn = conn
         self.db_path = db_path            # None / ":memory:" -> the analyst runs offline cards only
         self.provider_factory = provider_factory or default_provider
@@ -348,15 +505,28 @@ class MainWindow(QMainWindow):
         self.tabs = tabs = QTabWidget()
         tabs.addTab(self.inspector, "Объект")
         tabs.addTab(analyst_panel, "Аналитик")
+        self.limits_view = QTextBrowser()
+        self.limits_tab = tabs.addTab(self.limits_view, "Огр.")
+        tabs.setTabToolTip(self.limits_tab, "Ограничения данных для текущего фильтра")
         self.recovery_view = QTextBrowser()
-        tabs.addTab(self.recovery_view, "Восстановление")
-        bottom = self._dock("ЛЕНТА ВРЕМЕНИ И КАЛЕНДАРЬ", self.calendar, Qt.BottomDockWidgetArea)
+        tabs.addTab(self.recovery_view, "Гари")
+        tabs.setTabToolTip(tabs.count() - 1, "После пожара: восстановление гарей")
+        self.strip = DayStrip()
+        timeline = QWidget()
+        tl = QVBoxLayout(timeline)
+        tl.setContentsMargins(0, 0, 0, 0)
+        tl.setSpacing(0)
+        tl.addWidget(self.strip)
+        tl.addWidget(self.calendar, 1)
+        bottom = self._dock("ЛЕНТА ВРЕМЕНИ И КАЛЕНДАРЬ", timeline, Qt.BottomDockWidgetArea)
         right = self._dock("ИНСПЕКТОР", tabs, Qt.RightDockWidgetArea)
         left = self._dock("ФИЛЬТРЫ", self._filters(), Qt.LeftDockWidgetArea)
-        # map keeps >= 75% of the window (strategy: panels 240 / 300 / 220 px)
+        # map keeps >= 75 % of the window area at 1920x1080 with the inspector closed (smoke test measures it)
+        bottom.setTitleBarWidget(QWidget())     # the day strip is the timeline's own header; dock is pinned (no drag)
         self.resizeDocks([bottom], [130], Qt.Vertical)
-        self.resizeDocks([left, right], [170, 280], Qt.Horizontal)
-        self.inspector_dock = right
+        self.resizeDocks([left, right], [140, 300], Qt.Horizontal)
+        self.inspector_dock, self.filters_dock, self.timeline_dock = right, left, bottom
+        self.setMenuWidget(self._header())
         right.hide()                     # opens on first selection (strategy: inspector after selection)
         self.cursor_label, self.state_label, self.ai_label = QLabel(), QLabel(), QLabel()
         self.statusBar().addWidget(self.cursor_label, 1)
@@ -367,6 +537,14 @@ class MainWindow(QMainWindow):
         else:
             self.ai_label.setText("ИИ: тестовый провайдер" if provider_factory else ai_status())
         QShortcut(QKeySequence("Ctrl+I"), self, activated=self.ask_about_selection)
+        for keys, slot in (("F4", lambda: self._toggle(self.inspector_dock)),
+                           ("Ctrl+B", lambda: self._toggle(self.filters_dock)),
+                           ("Ctrl+J", lambda: self._toggle(self.timeline_dock)),
+                           ("F11", self.focus_mode), ("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
+            QShortcut(QKeySequence(keys), self, activated=slot)
+        self.map.ask_cell.connect(lambda i, j: self._prefill(f"Объясни ячейку i {i} j {j} в текущем фильтре"))
+        self.calendar.ask_row.connect(lambda rid: self._prefill(f"Объясни строку {rid}"))
+        self.strip.day_clicked.connect(self.select_day)
         self.map.cursor_moved.connect(self.cursor_label.setText)
         self.map.detection_clicked.connect(self.show_detection)
         self.calendar.row_selected.connect(self.select_row)
@@ -374,6 +552,107 @@ class MainWindow(QMainWindow):
         self.resize(1920, 1080)
         self.refresh(self.bus.fs)
         self.map.fit()
+
+    def _header(self):
+        """Instrument plate (28 px): product, the active filter in one line, source indicators, snapshot, UTC clock."""
+        bar = QWidget()
+        bar.setFixedHeight(28)
+        bar.setStyleSheet(f"background: {PANEL}; border-bottom: 1px solid {LINE};")
+        lay = QHBoxLayout(bar)
+        lay.setContentsMargins(10, 0, 10, 0)
+        lay.setSpacing(14)
+        name = QLabel("HARMONY")
+        name.setStyleSheet(f"color: {TEXT}; font-weight: 600; letter-spacing: 2px; border: none;")
+        self.filter_label = QLabel()
+        self.filter_label.setStyleSheet(f"color: {TEXT2}; border: none;")
+        lay.addWidget(name)
+        lay.addWidget(self.filter_label, 1)
+        self.source_labels = {}
+        for plat in PLATFORM_STYLE:
+            lab = QLabel()
+            lab.setStyleSheet(f"color: {TEXT2}; border: none;")
+            lay.addWidget(lab)
+            self.source_labels[plat] = lab
+        snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
+        snap_label = QLabel(f"снимок {snap}")
+        snap_label.setStyleSheet(f"color: {TEXT2}; font-family: Consolas; border: none;")
+        self.clock = QLabel()
+        self.clock.setStyleSheet(f"color: {TEXT}; font-family: Consolas; border: none;")
+        lay.addWidget(snap_label)
+        lay.addWidget(self.clock)
+        self._tick()
+        self.clock_timer = QTimer(self)
+        self.clock_timer.timeout.connect(self._tick)
+        self.clock_timer.start(1000)
+        return bar
+
+    def _sources(self, fs):
+        """Indicators follow the filter: ⊘ only when a delivery stop of that platform overlaps the filter dates."""
+        stops = {e["platform"]: e["starts_utc"] for e in tools.get_source_events(self.conn, fs)["rows"]}
+        for plat, (_, color) in PLATFORM_STYLE.items():
+            stop, on = stops.get(plat), plat in fs.platforms
+            mark = "⊘" if stop else "■"
+            self.source_labels[plat].setText(
+                f"<span style='color:{STOP if stop else (color if on else TEXT2)}'>{mark}</span> {plat}")
+            self.source_labels[plat].setToolTip(
+                f"{plat}: доставка остановлена {stop.replace('T', ' ').replace(':00Z', ' UTC')}" if stop
+                else f"{plat}: {'в фильтре' if on else 'не выбрана'}; событий доставки в датах фильтра нет")
+
+    def _tick(self):
+        self.clock.setText(datetime.now(timezone.utc).strftime("%H:%M:%S UTC"))
+
+    def _toggle(self, dock):
+        dock.setVisible(not dock.isVisible())
+
+    def focus_mode(self):
+        """F11: only the map and the status line; F11 again restores the panels as they were on entry, even if a
+        panel was opened meanwhile (F4, "ask the analyst")."""
+        docks = (self.filters_dock, self.timeline_dock, self.inspector_dock)
+        if not getattr(self, "_focus_on", False):
+            self._focus_saved = [d.isVisible() for d in docks]
+            for d in docks:
+                d.hide()
+            self._focus_on = True
+        else:
+            for d, vis in zip(docks, self._focus_saved):
+                d.setVisible(vis)
+            self._focus_on = False
+
+    def _prefill(self, text):
+        self.inspector_dock.show()
+        self.tabs.setCurrentIndex(1)
+        self.question.setText(text)
+        self.question.setFocus()
+
+    def select_day(self, day):
+        for i, r in enumerate(self.calendar.rows):
+            if r["date_utc"] == day:
+                self.calendar.selectRow(i)
+                self.calendar.scrollToItem(self.calendar.item(i, 0))
+                return
+        self.statusBar().showMessage(f"{day}: строк календаря в фильтре нет", 4000)
+
+    def restore_layout(self):
+        s = QSettings("SteppeShield", "HARMONY")
+        if s.value("geometry"):
+            self.restoreGeometry(s.value("geometry"))
+        if s.value("state"):
+            self.restoreState(s.value("state"))
+        # never start with the filters or the timeline hidden (e.g. saved in focus mode); cap the inspector width
+        self.filters_dock.show()
+        self.timeline_dock.show()
+        self.resizeDocks([self.filters_dock, self.inspector_dock],
+                         [min(self.filters_dock.width(), 260), min(self.inspector_dock.width(), 480)], Qt.Horizontal)
+        if not QGuiApplication.screenAt(self.geometry().center()):     # saved on a monitor that is gone
+            self.resize(1920, 1080)
+            self.move(0, 0)
+
+    def closeEvent(self, e):
+        if self.persist:
+            s = QSettings("SteppeShield", "HARMONY")
+            s.setValue("geometry", self.saveGeometry())
+            s.setValue("state", self.saveState())
+        super().closeEvent(e)
 
     def _dock(self, title, widget, area):
         d = QDockWidget(title, self)
@@ -409,13 +688,15 @@ class MainWindow(QMainWindow):
         self.ml_box.toggled.connect(lambda _: self.refresh(self.bus.fs))
         lay.addWidget(self.ml_box)
         lay.addStretch(1)
-        self.export_btn = QPushButton("Экспорт CSV + metadata + trace…")
+        self.export_btn = QPushButton("Экспорт…")
+        self.export_btn.setToolTip("CSV + metadata.json + trace.json текущего фильтра (Ctrl+E)")
         self.export_btn.clicked.connect(self.export_dialog)
         lay.addWidget(self.export_btn)
-        self.report_btn = QPushButton("Справка по событию (PDF)…")
+        self.report_btn = QPushButton("Справка PDF…")
+        self.report_btn.setToolTip("Справка по событию: карта, календарь, ограничения, штамп (Ctrl+P)")
         self.report_btn.clicked.connect(self.report_dialog)
         lay.addWidget(self.report_btn)
-        w.setMinimumWidth(180)
+        w.setMinimumWidth(140)
         return w
 
     def _toggled(self, cb, keys, on):
@@ -442,6 +723,12 @@ class MainWindow(QMainWindow):
         n_ml = self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         self.inspector.setHtml("Ничего не выбрано")       # never keep a card from the previous filter
         self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs)))
+        self.strip.show_days(fs, self.calendar.rows)
+        self._sources(fs)
+        self._limits(fs)
+        last = (fs.date_to - timedelta(days=1)).isoformat()
+        self.filter_label.setText(f"{', '.join(sorted(fs.region_ids or ['все области']))} · {fs.date_from.isoformat()} … "
+                                  f"{last} UTC · {' '.join(sorted(fs.platforms))} · {'+'.join(sorted(fs.daynight))}")
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
         self.analyst_view.setPlainText(card.answer["text"] + "\n\nОграничения: " +
                                        ", ".join(card.answer["limitations"]))
@@ -478,6 +765,20 @@ class MainWindow(QMainWindow):
                 self.report_to(path)
             except Exception as e:   # a Qt slot must not die silently; show the reason
                 QMessageBox.warning(self, "Справка", f"Не удалось сохранить: {e}")
+
+    def _limits(self, fs):
+        """Inspector tab "Ограничения N": rules the active filter requires (same source as the analyst card)."""
+        try:
+            ids = tools.filter_limits(self.conn, fs)
+        except tools.ToolError:
+            ids = []
+        kb = json.loads(tools.knowledge_path().read_text(encoding="utf-8"))
+        rules = {r["id"]: r for r in kb["rules"]}
+        items = [f"<b>{esc(rules[i]['title'])}</b><br><span style='color:{TEXT2}'>{esc(rules[i]['body'])}</span>"
+                 if i in rules else esc(i) for i in ids]
+        self.limits_view.setHtml("<br><br>".join(items) or "Для этого фильтра особых ограничений нет.")
+        self.tabs.setTabText(self.limits_tab, f"Огр. {len(ids)}" if ids else "Огр.")
+        self.counts_limits = len(ids)
 
     # ---- analyst -----------------------------------------------------------
     def ask_about_selection(self):
@@ -717,7 +1018,9 @@ def main(argv=None):
     app.setFont(QFont("Segoe UI Variable", 9))
     try:
         path = ":memory:" if smoke else user_db_path()
-        win = MainWindow(open_db(path), db_path=path)
+        win = MainWindow(open_db(path), db_path=path, persist=not smoke)
+        if not smoke:
+            win.restore_layout()
     except Exception as e:  # windowed exe has no console: show the reason instead of a silent crash
         if smoke:
             raise

@@ -174,6 +174,42 @@ class Window(unittest.TestCase):
         self.assertIn("6.1–8", html)
         self.assertIn("вывод зависит от спутника", html)
 
+    def test_instrument_plate_strip_and_limits(self):
+        w = self.win
+        self.assertIn("2023-06-08 … 2023-06-14 UTC", w.filter_label.text())
+        self.assertIn("UTC", w.clock.text())
+        self.assertNotIn("⊘", w.source_labels["S-NPP"].text())       # June 2023: no delivery stop in these dates
+        self.assertEqual(len(w.strip.days), 7)
+        self.assertEqual(sum(n or 0 for _, n, _ in w.strip.days), w.counts["detections_on_map"])
+        self.assertTrue(w.tabs.tabText(w.limits_tab).startswith("Огр."))
+        w.window_box.setCurrentIndex(1)
+        try:
+            self.assertTrue(any(stop for _, _, stop in w.strip.days))  # red hatch on the delivery-stop day
+            self.assertIn("⊘", w.source_labels["S-NPP"].text())
+            self.assertGreaterEqual(w.counts_limits, 1)
+        finally:
+            w.window_box.setCurrentIndex(0)
+
+    def test_day_click_shortcuts_and_context_prefill(self):
+        w = self.win
+        w.select_day("2023-06-10")
+        self.qapp.processEvents()
+        sel = w.calendar.selectionModel().selectedRows()
+        self.assertEqual(w.calendar.rows[sel[0].row()]["date_utc"], "2023-06-10")
+        inspector_before = w.inspector_dock.isVisible()
+        w.focus_mode()
+        self.assertFalse(w.filters_dock.isVisible() or w.timeline_dock.isVisible())
+        w.inspector_dock.show()                                     # F4 inside focus mode
+        w.focus_mode()
+        self.assertTrue(w.filters_dock.isVisible() and w.timeline_dock.isVisible())
+        self.assertEqual(w.inspector_dock.isVisible(), inspector_before)
+        kpp = w.map.km_per_px()
+        self.assertGreater(kpp, 0)
+        w.map.ask_cell.emit(576, 765)
+        self.assertIn("i 576 j 765", w.question.text())
+        w.question.clear()
+        self.assertGreater(w.map.scale_denominator(), 0)
+
     def test_export_follows_window_filter(self):
         import tempfile
         w = self.win
