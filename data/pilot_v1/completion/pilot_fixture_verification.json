@@ -1,0 +1,10 @@
+{
+  "status": "passed",
+  "calendar_rows": 152,
+  "compared_to_original_tables": 152,
+  "trace_detections": 3395,
+  "json_csv_roundtrip": true,
+  "no_unverified_index_values": true,
+  "contract_sha256": "259158d91adf14eb62f81c97bb480f1966b58be6a94db145f6c6355431b7bcc2",
+  "limitation": "Проверяется согласованность исследовательской передачи, не качество гармонизированного индекса."
+}

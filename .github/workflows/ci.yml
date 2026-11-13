@@ -1,0 +1,21 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - name: Pilot oracle
+        run: python -X utf8 oracle/pilot_oracle.py
+      - name: Unit tests
+        run: python -X utf8 -m unittest discover -s tests -v

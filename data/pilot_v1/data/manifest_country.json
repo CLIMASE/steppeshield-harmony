@@ -1,0 +1,160 @@
+[
+  {
+    "path": "data/modis_2023_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2023/modis_2023_Kazakhstan.csv",
+    "sha256": "c666f1d7a9561b6e20ae41c857e651ba89c3e3622aa039acbd40eccd789a89f5",
+    "bytes": 1183774,
+    "rows": 14904,
+    "date_range": [
+      "2023-01-03",
+      "2023-12-29"
+    ],
+    "versions": [
+      "61.03"
+    ],
+    "platforms": [
+      "Aqua",
+      "Terra"
+    ],
+    "saved_file_utc": "2026-11-09T17:39:54.538128+00:00",
+    "role": "primary",
+    "range_verification": "manifest_modis_2023_range.json"
+  },
+  {
+    "path": "data/viirs-snpp_2023_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2023/viirs-snpp_2023_Kazakhstan.csv",
+    "sha256": "3b66b8e11cf8ac537b43813cddae5f47b00336dd4e6b5efa8d1a3cc844753784",
+    "bytes": 5142520,
+    "rows": 65706,
+    "date_range": [
+      "2023-01-01",
+      "2023-12-31"
+    ],
+    "versions": [
+      "2"
+    ],
+    "platforms": [
+      "N"
+    ],
+    "saved_file_utc": "2026-11-09T17:38:47.961322+00:00",
+    "role": "primary"
+  },
+  {
+    "path": "data/modis_2024_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2024/modis_2024_Kazakhstan.csv",
+    "sha256": "44d737884d9e359119dab49e2d212d12be022dcefdb0afea93ba040e2ea30326",
+    "bytes": 585518,
+    "rows": 7388,
+    "date_range": [
+      "2024-01-03",
+      "2024-12-11"
+    ],
+    "versions": [
+      "61.03"
+    ],
+    "platforms": [
+      "Aqua",
+      "Terra"
+    ],
+    "saved_file_utc": "2026-11-09T17:35:08.086362+00:00",
+    "role": "primary"
+  },
+  {
+    "path": "data/viirs-snpp_2024_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2024/viirs-snpp_2024_Kazakhstan.csv",
+    "sha256": "5a3d8a92aeb3f654c1ff431a2b52e4eb44f7b1c16c42fa58fbcfaf36d819cfda",
+    "bytes": 2640761,
+    "rows": 33736,
+    "date_range": [
+      "2024-01-01",
+      "2024-12-31"
+    ],
+    "versions": [
+      "2"
+    ],
+    "platforms": [
+      "N"
+    ],
+    "saved_file_utc": "2026-11-09T17:36:41.328187+00:00",
+    "role": "primary"
+  },
+  {
+    "path": "data/modis_2025_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2025/modis_2025_Kazakhstan.csv",
+    "sha256": "2126c6328fd6b73731b3a33f849a00096a8bca4b7f49c2e69086a0b40d812302",
+    "bytes": 1225095,
+    "rows": 15458,
+    "date_range": [
+      "2025-01-14",
+      "2025-12-09"
+    ],
+    "versions": [
+      "61.03"
+    ],
+    "platforms": [
+      "Aqua",
+      "Terra"
+    ],
+    "saved_file_utc": "2026-11-09T17:37:44.885430+00:00",
+    "role": "transfer"
+  },
+  {
+    "path": "data/viirs-snpp_2025_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2025/viirs-snpp_2025_Kazakhstan.csv",
+    "sha256": "40898ffdfb4ae4a4e27463748c712d57f60dc9d75e950d0424f82e4ea6518126",
+    "bytes": 5019297,
+    "rows": 64117,
+    "date_range": [
+      "2025-01-01",
+      "2025-12-31"
+    ],
+    "versions": [
+      "2"
+    ],
+    "platforms": [
+      "N"
+    ],
+    "saved_file_utc": "2026-11-09T17:41:08.387661+00:00",
+    "role": "transfer",
+    "range_verification": "manifest_snpp_2025_range.json"
+  },
+  {
+    "path": "data/modis_2022_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2022/modis_2022_Kazakhstan.csv",
+    "sha256": "ff140d940980e0ca0aa9f2cce75f8aae93292820721c408a860a0521f648514e",
+    "bytes": 1464847,
+    "rows": 18622,
+    "date_range": [
+      "2022-01-18",
+      "2022-12-14"
+    ],
+    "versions": [
+      "6.03"
+    ],
+    "platforms": [
+      "Aqua",
+      "Terra"
+    ],
+    "saved_file_utc": "2026-11-09T17:36:03.446654+00:00",
+    "role": "excluded_version_check"
+  },
+  {
+    "path": "data/viirs-snpp_2022_Kazakhstan.csv",
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2022/viirs-snpp_2022_Kazakhstan.csv",
+    "sha256": "3f63181ef9dd316c64a723c3fcc260eb246eb09a976bcaaa13c207b0ba4d2e30",
+    "bytes": 6577559,
+    "rows": 84024,
+    "date_range": [
+      "2022-01-01",
+      "2022-12-31"
+    ],
+    "versions": [
+      "2"
+    ],
+    "platforms": [
+      "N"
+    ],
+    "saved_file_utc": "2026-11-09T17:41:52.301061+00:00",
+    "role": "excluded_version_check"
+  }
+]

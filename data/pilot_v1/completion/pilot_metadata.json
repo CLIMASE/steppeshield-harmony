@@ -1,0 +1,118 @@
+{
+  "schema_version": "harmony_observation_pilot_v1",
+  "contract_sha256": "259158d91adf14eb62f81c97bb480f1966b58be6a94db145f6c6355431b7bcc2",
+  "source_manifests": {
+    "data/modis_2023_Kazakhstan.csv": {
+      "path": "data/modis_2023_Kazakhstan.csv",
+      "url": "https://firms.modaps.eosdis.nasa.gov/data/country/modis/2023/modis_2023_Kazakhstan.csv",
+      "sha256": "c666f1d7a9561b6e20ae41c857e651ba89c3e3622aa039acbd40eccd789a89f5",
+      "bytes": 1183774,
+      "rows": 14904,
+      "date_range": [
+        "2023-01-03",
+        "2023-12-29"
+      ],
+      "versions": [
+        "61.03"
+      ],
+      "platforms": [
+        "Aqua",
+        "Terra"
+      ],
+      "saved_file_utc": "2026-11-09T17:39:54.538128+00:00",
+      "role": "primary",
+      "range_verification": "manifest_modis_2023_range.json"
+    },
+    "data/viirs-snpp_2023_Kazakhstan.csv": {
+      "path": "data/viirs-snpp_2023_Kazakhstan.csv",
+      "url": "https://firms.modaps.eosdis.nasa.gov/data/country/viirs-snpp/2023/viirs-snpp_2023_Kazakhstan.csv",
+      "sha256": "3b66b8e11cf8ac537b43813cddae5f47b00336dd4e6b5efa8d1a3cc844753784",
+      "bytes": 5142520,
+      "rows": 65706,
+      "date_range": [
+        "2023-01-01",
+        "2023-12-31"
+      ],
+      "versions": [
+        "2"
+      ],
+      "platforms": [
+        "N"
+      ],
+      "saved_file_utc": "2026-11-09T17:38:47.961322+00:00",
+      "role": "primary"
+    },
+    "data/modis_rolling7.csv": {
+      "url": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis/csv/MODIS_C6_1_Russia_Asia_7d.csv",
+      "accessed_utc": "2026-11-09T17:12:59.239119+00:00",
+      "http_date": "Mon, 09 Nov 2026 17:12:15 GMT",
+      "last_modified": "Mon, 09 Nov 2026 16:54:42 GMT",
+      "path": "data/modis_rolling7.csv",
+      "bytes": 944356,
+      "rows": 12395,
+      "days_utc": [
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09"
+      ],
+      "versions": [
+        "6.1NRT"
+      ],
+      "sha256": "db8205755c93505155d74f3d13bc8875b083e48e85e06dd32d7799e5342e8a58"
+    },
+    "data/snpp_rolling7.csv": {
+      "url": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/viirs-i/csv/SUOMI_VIIRS_C2_Russia_Asia_7d.csv",
+      "accessed_utc": "2026-11-09T17:12:34.938952+00:00",
+      "http_date": "Mon, 09 Nov 2026 17:12:14 GMT",
+      "last_modified": "Mon, 09 Nov 2026 16:57:23 GMT",
+      "path": "data/snpp_rolling7.csv",
+      "bytes": 471232,
+      "rows": 5845,
+      "days_utc": [
+        "2026-11-02"
+      ],
+      "versions": [
+        "2.0NRT"
+      ],
+      "sha256": "d93a5c25940e29d83d5049788189eeddc201842786d327f71d6e792e46e6a44e"
+    },
+    "data/noaa20_rolling7.csv": {
+      "url": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-i/csv/J1_VIIRS_C2_Russia_Asia_7d.csv",
+      "accessed_utc": "2026-11-09T17:16:12.880727+00:00",
+      "http_date": "Mon, 09 Nov 2026 17:12:14 GMT",
+      "last_modified": "Mon, 09 Nov 2026 16:44:11 GMT",
+      "path": "data/noaa20_rolling7.csv",
+      "bytes": 5144193,
+      "rows": 62142,
+      "days_utc": [
+        "2026-11-02",
+        "2026-11-03",
+        "2026-11-04",
+        "2026-11-05",
+        "2026-11-06",
+        "2026-11-07",
+        "2026-11-08",
+        "2026-11-09"
+      ],
+      "versions": [
+        "2.0NRT"
+      ],
+      "sha256": "178436a4f934787aa7ead312d1998fbc7b249e1665305bf688cd9270de2dbee6"
+    }
+  },
+  "availability_events": [
+    {
+      "id": "snpp_delivery_cessation_20261102",
+      "platform": "snpp",
+      "delivery_stop_utc": "2026-11-02T15:40:00Z",
+      "meaning": "Окончание доставки научных продуктов по уведомлению NOAA; это не время последней детекции внутри области",
+      "source": "https://www.nesdis.noaa.gov/news/update-3-cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-november-02-2026-1540-utc-and-decommissioning-issued-october-30-2026-1400-utc"
+    }
+  ],
+  "scientific_status": "observations_only"
+}

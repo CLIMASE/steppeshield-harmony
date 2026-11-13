@@ -1,0 +1,95 @@
+{
+  "schema_version": "harmony_observation_pilot_v1",
+  "method_version": "unique_positive_cells_all_confidence_all_types_v1",
+  "status": "research_fixture_not_approved_product",
+  "purpose": "Воспроизвести ограниченный календарь положительных обнаружений из зафиксированных снимков",
+  "timezone": "UTC",
+  "geography": {
+    "crs": "EPSG:4326",
+    "boundary_rule": "west <= longitude < east and south <= latitude < north",
+    "areas": {
+      "east": [78, 49, 82, 52],
+      "north": [64, 50, 71, 53]
+    },
+    "provider_country_filter": "Архивные годовые файлы уже ограничены поставщиком Казахстаном; оперативные файлы ограничены выпуском Russia–Asia. Эти географические опоры не объявляются одинаковыми."
+  },
+  "grid": {
+    "id": "sphere_cea_lat50_origin0_10km_v1",
+    "radius_km": 6371.0088,
+    "standard_parallel_degrees": 50,
+    "origin_projected_km": [0, 0],
+    "cell_km": 10,
+    "formula": "i=floor(R*cos(50deg)*longitude_rad/10); j=floor(R*sin(latitude_rad)/cos(50deg)/10)"
+  },
+  "windows": [
+    {
+      "id": "semey_context_20230608_14",
+      "start_inclusive": "2023-06-08",
+      "end_exclusive": "2023-06-15",
+      "areas": ["east", "north"],
+      "platforms": ["aqua", "snpp"],
+      "data_kind": "standard",
+      "sources": ["data/modis_2023_Kazakhstan.csv", "data/viirs-snpp_2023_Kazakhstan.csv"],
+      "input_manifest": "data/manifest_country.json"
+    },
+    {
+      "id": "source_delivery_change_20261102_09",
+      "start_inclusive": "2026-11-02",
+      "end_exclusive": "2026-11-10",
+      "areas": ["east", "north"],
+      "platforms": ["aqua", "snpp", "noaa20"],
+      "data_kind": "nrt",
+      "sources": ["data/modis_rolling7.csv", "data/snpp_rolling7.csv", "data/noaa20_rolling7.csv"],
+      "input_manifest": "data/manifest_rolling7.json",
+      "source_partial_dates": {
+        "data/modis_rolling7.csv": ["2026-11-02", "2026-11-09"],
+        "data/snpp_rolling7.csv": ["2026-11-02"],
+        "data/noaa20_rolling7.csv": ["2026-11-02", "2026-11-09"]
+      },
+      "partial_date_meaning": "Предупреждение о границе сохранённого выпуска и остановке доставки; не оценка пригодной площади"
+    }
+  ],
+  "selection": {
+    "daynight": ["D", "N"],
+    "confidence": "all_preserve_raw",
+    "viirs_confidence_input_forms": ["l", "n", "h", "low", "nominal", "high"],
+    "type": "all_preserve_raw_or_unknown",
+    "duplicate_key": ["platform", "date_utc", "time_utc_hhmm", "daynight", "latitude", "longitude"],
+    "conflicting_duplicate_metadata": "retain_all_source_row_refs_and_report_conflict",
+    "platforms_not_in_selected_profile": "exclude_with_count",
+    "invalid_schema_coordinate_time_confidence": "fail_before_emitting_fixture"
+  },
+  "aggregation": {
+    "row_unit": "window x area x UTC_date x daynight x platform",
+    "positive_cells": "unique grid cells among unique positive records for that row",
+    "missing_positive_records": "counts null; observation_state positive_record_absent_observation_unknown",
+    "weekly_product": "not_enabled_in_this_fixture",
+    "combined_daynight_or_platform": "not_enabled_in_this_fixture",
+    "harmonized_index": null,
+    "seasonal_anomaly": null,
+    "uncertainty": null,
+    "comparability_status": "coverage_unknown"
+  },
+  "availability_events": [
+    {
+      "id": "snpp_delivery_cessation_20261102",
+      "platform": "snpp",
+      "delivery_stop_utc": "2026-11-02T15:40:00Z",
+      "meaning": "Окончание доставки научных продуктов по уведомлению NOAA; это не время последней детекции внутри области",
+      "source": "https://www.nesdis.noaa.gov/news/update-3-cessation-of-suomi-national-polar-orbiting-partnership-s-npp-data-users-november-02-2026-1540-utc-and-decommissioning-issued-october-30-2026-1400-utc"
+    }
+  ],
+  "exports": {
+    "calendar_json": "completion/pilot_calendar.json",
+    "calendar_csv": "completion/pilot_calendar.csv",
+    "trace_json": "completion/pilot_trace.json",
+    "metadata_json": "completion/pilot_metadata.json",
+    "csv_interpretation": "CSV передаётся вместе с metadata_json и trace_json; источники и версии также указаны в каждой строке",
+    "csv_lists": "JSON strings in quoted CSV cells",
+    "csv_nulls": "empty field",
+    "csv_booleans": "true or false",
+    "integer_comparison": "exact",
+    "area_and_physical_fire_claims": "not_computed"
+  },
+  "unresolved_product_parameters": ["Команда и навыки", "Человеко-часы", "Площадка и точный срок", "Исходная версия и лицензия SteppeShield", "Научный допуск общего индекса", "Опыт с целевыми пользователями"]
+}

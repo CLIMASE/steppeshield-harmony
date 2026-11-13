@@ -1,0 +1,13 @@
+[project]
+name = "steppeshield-harmony"
+version = "0.0.1"
+description = "Offline Windows GIS for MODIS/VIIRS satellite fire detections over Kazakhstan"
+requires-python = ">=3.12,<3.13"
+dependencies = []
+
+[build-system]
+requires = ["setuptools>=69"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+where = ["src"]

@@ -1,0 +1,64 @@
+{
+  "modis": {
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/modis/csv/MODIS_C6_1_Russia_Asia_7d.csv",
+    "accessed_utc": "2026-11-09T17:12:59.239119+00:00",
+    "http_date": "Mon, 09 Nov 2026 17:12:15 GMT",
+    "last_modified": "Mon, 09 Nov 2026 16:54:42 GMT",
+    "path": "data/modis_rolling7.csv",
+    "bytes": 944356,
+    "rows": 12395,
+    "days_utc": [
+      "2026-11-02",
+      "2026-11-03",
+      "2026-11-04",
+      "2026-11-05",
+      "2026-11-06",
+      "2026-11-07",
+      "2026-11-08",
+      "2026-11-09"
+    ],
+    "versions": [
+      "6.1NRT"
+    ],
+    "sha256": "db8205755c93505155d74f3d13bc8875b083e48e85e06dd32d7799e5342e8a58"
+  },
+  "snpp": {
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/viirs-i/csv/SUOMI_VIIRS_C2_Russia_Asia_7d.csv",
+    "accessed_utc": "2026-11-09T17:12:34.938952+00:00",
+    "http_date": "Mon, 09 Nov 2026 17:12:14 GMT",
+    "last_modified": "Mon, 09 Nov 2026 16:57:23 GMT",
+    "path": "data/snpp_rolling7.csv",
+    "bytes": 471232,
+    "rows": 5845,
+    "days_utc": [
+      "2026-11-02"
+    ],
+    "versions": [
+      "2.0NRT"
+    ],
+    "sha256": "d93a5c25940e29d83d5049788189eeddc201842786d327f71d6e792e46e6a44e"
+  },
+  "noaa20": {
+    "url": "https://firms.modaps.eosdis.nasa.gov/data/active_fire/noaa-20-viirs-i/csv/J1_VIIRS_C2_Russia_Asia_7d.csv",
+    "accessed_utc": "2026-11-09T17:16:12.880727+00:00",
+    "http_date": "Mon, 09 Nov 2026 17:12:14 GMT",
+    "last_modified": "Mon, 09 Nov 2026 16:44:11 GMT",
+    "path": "data/noaa20_rolling7.csv",
+    "bytes": 5144193,
+    "rows": 62142,
+    "days_utc": [
+      "2026-11-02",
+      "2026-11-03",
+      "2026-11-04",
+      "2026-11-05",
+      "2026-11-06",
+      "2026-11-07",
+      "2026-11-08",
+      "2026-11-09"
+    ],
+    "versions": [
+      "2.0NRT"
+    ],
+    "sha256": "178436a4f934787aa7ead312d1998fbc7b249e1665305bf688cd9270de2dbee6"
+  }
+}

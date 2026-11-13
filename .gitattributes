@@ -1,0 +1,3 @@
+* text=auto eol=lf
+# Frozen snapshots: keep bytes exactly as shipped so SHA-256 matches (SHA256SUMS.txt is CRLF).
+data/** -text
