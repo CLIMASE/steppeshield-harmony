@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SteppeShield HARMONY</title>
+<style>
+  :root { --bg:#121417; --panel:#1A1D21; --line:#2B3036; --text:#E4E7EB; --text2:#9AA3AD; --focus:#F2C200;
+          --stop:#D93A2B; --aqua:#F28C28; --snpp:#3D8BFD; --n20:#22B8B0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif; }
+  .slide { display:none; height:100vh; padding:5vh 6vw 9vh; flex-direction:column; gap:2.4vh; }
+  .slide.on { display:flex; }
+  .tag { color:var(--text2); font-size:1.5vh; letter-spacing:.25em; text-transform:uppercase; }
+  h1 { margin:0; font-size:5.4vh; font-weight:600; line-height:1.15; text-wrap:balance; }
+  h1 em { font-style:normal; border-bottom:.4vh solid var(--focus); }
+  p, li { font-size:2.5vh; line-height:1.45; margin:0; }
+  .lead { font-size:2.9vh; color:var(--text2); max-width:62ch; }
+  ul { margin:0; padding-left:1.2em; display:flex; flex-direction:column; gap:1.1vh; }
+  .cols { display:grid; grid-template-columns:1fr 1.25fr; gap:4vw; flex:1; min-height:0; align-items:center; }
+  .cols.even { grid-template-columns:1fr 1fr; }
+  img { max-width:100%; max-height:62vh; border:1px solid var(--line); display:block; }
+  .nums { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); border:1px solid var(--line); }
+  .nums.four { grid-template-columns:repeat(4,1fr); }
+  .num { background:var(--panel); padding:2.2vh 1.6vw; }
+  .num b { display:block; font:600 4.6vh/1.1 "IBM Plex Mono",Consolas,monospace; font-variant-numeric:tabular-nums; }
+  .num span { color:var(--text2); font-size:1.9vh; line-height:1.3; display:block; margin-top:.8vh; }
+  .aqua { color:var(--aqua); } .snpp { color:var(--snpp); } .stop { color:var(--stop); }
+  .note { color:var(--text2); font-size:1.9vh; }
+  table { border-collapse:collapse; font:2.1vh/1.4 "IBM Plex Mono",Consolas,monospace; font-variant-numeric:tabular-nums; }
+  th, td { padding:.7vh 1.4vw; border-bottom:1px solid var(--line); text-align:right; }
+  th { color:var(--text2); font-weight:400; font-size:1.7vh; text-transform:uppercase; letter-spacing:.08em; }
+  td:first-child, th:first-child { text-align:left; }
+  .empty { color:var(--text2); background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px); }
+  .steps { counter-reset:s; list-style:none; padding:0; }
+  .steps li { counter-increment:s; padding-left:2.4em; position:relative; }
+  .steps li::before { content:counter(s); position:absolute; left:0; top:.1em; width:1.6em; height:1.6em;
+                      border:1px solid var(--line); text-align:center; line-height:1.6em;
+                      font:1.9vh "IBM Plex Mono",Consolas,monospace; color:var(--text2); }
+  .foot { position:fixed; left:6vw; right:6vw; bottom:3vh; display:flex; justify-content:space-between;
+          color:var(--text2); font:1.6vh "IBM Plex Mono",Consolas,monospace; border-top:1px solid var(--line); padding-top:1.2vh; }
+  kbd { font:1.9vh "IBM Plex Mono",Consolas,monospace; border:1px solid var(--line); padding:.1em .5em; }
+  @media (max-width:900px) { .cols, .cols.even { grid-template-columns:1fr; } .nums, .nums.four { grid-template-columns:1fr 1fr; } }
+  @media print { .slide { display:flex; page-break-after:always; height:100vh; } .foot { display:none; } }
+</style>
+</head>
+<body>
+
+<section class="slide on">
+  <div class="tag">1 · Проблема</div>
+  <h1>Два спутника смотрят на один пожар и дают <em>разные числа</em></h1>
+  <p class="lead">Семей орманы, 9 июня 2023, одна и та же область, один и тот же день.</p>
+  <div class="nums">
+    <div class="num"><b class="aqua">38</b><span>обнаружений у Aqua (MODIS, 1 км)</span></div>
+    <div class="num"><b class="snpp">188</b><span>обнаружений у S-NPP (VIIRS, 375 м)</span></div>
+    <div class="num"><b>7 из 28</b><span>строк календаря за неделю пустые: записей нет</span></div>
+  </div>
+  <ul>
+    <li>Какому числу верить? Ни одно не «число пожаров»: это число срабатываний прибора.</li>
+    <li>Пустая строка — не ноль. Это «наблюдаемость неизвестна»: облака, пролёта не было или файл не пришёл.</li>
+    <li>Сводки складывают такие числа и показывают одну цифру. Ошибка уходит в решение.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <div class="tag">2 · Почему счётчики обманывают</div>
+  <h1>Число зависит от прибора и от того, <em>пришли ли данные</em></h1>
+  <div class="cols even">
+    <div>
+      <table>
+        <tr><th>Дата UTC</th><th>Aqua</th><th>S-NPP</th></tr>
+        <tr><td>08.06.2023</td><td>65</td><td>1968</td></tr>
+        <tr><td>09.06.2023</td><td>38</td><td>188</td></tr>
+        <tr><td>10.06.2023</td><td class="empty">нет записей</td><td>11</td></tr>
+        <tr><td>11.06.2023</td><td>38</td><td>421</td></tr>
+        <tr><td>12.06.2023</td><td>53</td><td>317</td></tr>
+        <tr><td>13.06.2023</td><td>15</td><td>68</td></tr>
+        <tr><td>14.06.2023</td><td>6</td><td>29</td></tr>
+        <tr><td>Всего</td><td>215</td><td>3002</td></tr>
+      </table>
+      <p class="note" style="margin-top:1.4vh">Область east, день и ночь вместе. Источник: NASA FIRMS, снимок пилота.</p>
+    </div>
+    <ul>
+      <li>Приборы разные: пиксель 375 м у VIIRS и 1 км у MODIS, разное время пролёта, разная облачность. Какая причина сработала в этом окне, не установлено.</li>
+      <li>10 июня у Aqua записей нет вовсе. Сводка показала бы «0 пожаров».</li>
+      <li>2 ноября 2026 в 15:40 UTC доставка данных S-NPP остановлена. В ту неделю <span class="stop">39 из 48</span> строк пустые.</li>
+      <li>Общий индекс по двум спутникам не считаем: научного допуска для него нет.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">3 · Решение</div>
+  <h1>HARMONY: каждый спутник отдельно, каждое число <em>проверяемо</em></h1>
+  <div class="cols">
+    <ul>
+      <li><b>Раздельный календарь.</b> Строка = дата, день или ночь, область, спутник. Пустая строка заштрихована и подписана «нет записей».</li>
+      <li><b>Одна карта, один фильтр.</b> Карта, календарь, инспектор и ИИ читают один и тот же фильтр.</li>
+      <li><b>До строки файла NASA.</b> Клик по точке показывает файл и строку источника.</li>
+      <li><b>ИИ-аналитик под проверкой.</b> Числа только из данных; ответ проверяет код, а не модель.</li>
+      <li><b>Без интернета.</b> Одна программа для Windows, данные внутри. Сеть нужна только ИИ-аналитику; без неё он показывает карточку по правилам.</li>
+    </ul>
+    <img src="img/01_main.png" alt="Главное окно HARMONY: карта, фильтры, лента дней, календарь">
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">4 · Демо · 3 минуты</div>
+  <h1>Что покажем <em>вживую</em></h1>
+  <div class="cols even">
+    <ol class="steps">
+      <li>Открыть программу: восток, 8–14 июня 2023.</li>
+      <li>Календарь: 10 июня у Aqua «нет записей», не ноль.</li>
+      <li>Шторка: слева Aqua, справа VIIRS, один масштаб.</li>
+      <li>Клик по точке: файл и строка NASA.</li>
+      <li>Вопрос ИИ «почему у VIIRS больше?» и просьба «посчитай общий индекс»: ответ с основаниями и отказ (нужен интернет).</li>
+      <li>Ноябрь 2026: остановка S-NPP показана событием.</li>
+      <li>Слой «Эксперимент ML» и вкладка «Гари».</li>
+      <li>Справка PDF: <kbd>Ctrl+P</kbd>.</li>
+    </ol>
+    <img src="img/03_curtain.png" alt="Шторка сравнения спутников: Aqua слева, VIIRS справа">
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">5 · Доказательства</div>
+  <h1>Проверено кодом, а <em>не обещано</em></h1>
+  <div class="nums four">
+    <div class="num"><b>0</b><span>расхождений: независимый пересчёт пилота (31 файл по хешу, 152 строки, 3395 обнаружений)</span></div>
+    <div class="num"><b>17 / 17</b><span>контрольных вопросов ИИ-аналитик проходит</span></div>
+    <div class="num"><b>0 из 60</b><span>ответов назвали «деградацией» то, что правила так не отметили (ловушки D6, тестовые гари)</span></div>
+    <div class="num"><b>163</b><span>автотеста; сборка exe проверяется на чистой машине без сети</span></div>
+  </div>
+  <div class="cols even" style="align-items:start">
+    <ul>
+      <li><b>ML честно.</b> Модель заморожена до проверки и оценена один раз на 2025 году. Из 126 клеток-недель, оценённых по обоим VIIRS, в 19 вывод зависит от спутника: они помечены, а не скрыты.</li>
+      <li><b>После пожара.</b> Статус гари ставят правила, не ИИ. Срок восстановления — только из прогноза с диапазоном.</li>
+    </ul>
+    <ul>
+      <li><b>Семей орманы, 2023.</b> Площадь гари по MCD64A1: около 55&nbsp;600 га при официальных 63&nbsp;333 га (−12&nbsp;%, допуск ±20&nbsp;%).</li>
+      <li id="semey"><b>Восстановление Семея.</b> Расчёт на реальных данных NASA идёт; четыре гипотезы записаны до расчёта. Результат покажем любым.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">6 · Что дальше</div>
+  <h1>От пилота к <em>рабочему инструменту</em> лесных служб</h1>
+  <div class="cols even">
+    <ul>
+      <li>Расширить данные с двух областей пилота на весь Казахстан.</li>
+      <li>Довести расчёт восстановления по Семею и другим крупным гарям.</li>
+      <li>Казахский интерфейс после проверки носителем языка.</li>
+      <li>Независимая проверка ответов ИИ двумя специалистами: листы готовы.</li>
+      <li>Подпись программы сертификатом для раздачи.</li>
+    </ul>
+    <div>
+      <img src="img/06_presentation.png" alt="Режим презентации HARMONY: светлая тема">
+      <p class="note" style="margin-top:1.4vh">Данные: NASA FIRMS, AppEEARS (MODIS, VIIRS, SRTM). Границы: © OpenStreetMap.</p>
+    </div>
+  </div>
+</section>
+
+<div class="foot"><span>SteppeShield HARMONY</span><span id="n">1 / 6</span><span>← → листать · F11 во весь экран</span></div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')], n = document.getElementById('n');
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function show(k) {
+    i = Math.max(0, Math.min(slides.length - 1, k));
+    slides.forEach((s, j) => s.classList.toggle('on', j === i));
+    n.textContent = (i + 1) + ' / ' + slides.length;
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) show(i + 1);
+    if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) show(i - 1);
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+  addEventListener('click', e => show(i + (e.clientX > innerWidth / 3 ? 1 : -1)));
+  show(i);
+</script>
+</body>
+</html>

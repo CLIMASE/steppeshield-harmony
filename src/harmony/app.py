@@ -1029,7 +1029,7 @@ class MainWindow(QMainWindow):
                                "данных; пустые ячейки не заполняются.")
         self.ml_box.toggled.connect(lambda _: self.refresh(self.bus.fs))
         lay.addWidget(self.ml_box)
-        self.curtain_box = QCheckBox("Шторка спутников")
+        self.curtain_box = QCheckBox("Шторка")
         self.curtain_box.setToolTip("Слева от линии — только Aqua (MODIS), справа — только VIIRS (S-NPP, NOAA-20); "
                                     "общий масштаб и центр. Линию можно тянуть мышью.")
         self.curtain_box.toggled.connect(self.map.set_curtain)
