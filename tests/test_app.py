@@ -608,6 +608,64 @@ class Window(unittest.TestCase):
             m.mouse = None
             w.question.clear()
 
+    def test_pass_ticks_and_step(self):
+        """Observed passes as ticks on the day strip; Alt+→ / Alt+← step through them and light their points."""
+        from harmony import passes
+        from PySide6.QtCore import QEvent, QPoint
+        from PySide6.QtGui import QHelpEvent
+        w, s, m = self.win, self.win.strip, self.win.map
+        want = passes.passes_for(w.bus.fs)
+        self.assertEqual(s.passes, want)
+        self.assertEqual(len(want), 60)                                      # June 2023: S-NPP 37, Aqua 23
+        first = want[0]
+        r = s._tick_rect(first)                                              # 08.06 06:52 UTC: first day, S-NPP row
+        self.assertAlmostEqual(r.left(), (6 * 60 + 52) / 1440 * s.width() / len(s.days), places=3)
+        self.assertEqual(r.top(), s.LANE + 4)
+        img = s.grab().toImage()
+        color = img.pixelColor(int((r.left() + 1) * img.devicePixelRatio()), int((r.top() + 1) * img.devicePixelRatio()))
+        self.assertEqual(color.name().upper(), self.app_mod.PLATFORM_STYLE["S-NPP"][1].upper())
+        self.assertIn("наблюдённый пролёт: спутник что-то зафиксировал", self.app_mod.pass_text(first))
+        pos = r.center().toPoint()
+        from unittest import mock
+        with mock.patch.object(self.app_mod.QToolTip, "showText") as show:
+            self.assertTrue(s.event(QHelpEvent(QEvent.ToolTip, pos, s.mapToGlobal(pos))))
+        self.assertIn(f"S-NPP {first.start:%Y-%m-%d %H:%M}", show.call_args[0][1])
+        empty = next(p for p in want if not p.n_east and not p.n_north)    # never "Восток 0": unknown
+        self.assertIn("прошёл ли он над ними, неизвестно", self.app_mod.pass_text(empty))
+        self.assertNotIn("Восток 0", self.app_mod.pass_text(empty))
+        try:
+            self.assertEqual(w.step_pass(1), first)
+            self.assertEqual(w.step_pass(1), want[1])
+            self.assertEqual(w.step_pass(-1), first)
+            self.assertIn("Пролёт 1 из 60", w.statusBar().currentMessage())
+            self.assertIsNone(w.step_pass(-1))                               # no step out of the shown dates
+            self.assertEqual(s.pass_sel, first)
+            lit = [p for p in m.points if p.opacity() == 1.0]
+            start, end = f"{first.start:%Y-%m-%dT%H:%M}:00Z", f"{first.end:%Y-%m-%dT%H:%M}:00Z"
+            n = w.conn.execute("SELECT count(*) FROM detection WHERE platform=? AND acq_utc BETWEEN ? AND ? "
+                               "AND region_id='east'", (first.platform, start, end)).fetchone()[0]
+            self.assertEqual(len(lit), n)
+            self.assertEqual(n, first.n_east)
+            self.assertEqual(w.counts["detections_on_map"], len(m.points))  # counts unchanged
+            self.assertIn("следующий пролёт (Alt+→)", w.palette("следующий пролёт"))
+            self.assertEqual(s.pass_sel, want[1])
+            w.presentation()                                                 # theme switch keeps pass and light
+            try:
+                self.assertEqual(s.pass_sel, want[1])
+                self.assertEqual(m.highlight[0], "pass")
+            finally:
+                w.presentation()
+                self.qapp.processEvents()
+            w.select_day("2023-06-09")                                       # a calendar row replaces the pass
+            self.assertIsNone(s.pass_sel)
+            w.set_day_range(("2023-06-10", "2023-06-10"))                    # strip keeps the window's ticks,
+            self.assertEqual(s.passes, want)                                 # steps stay inside the range
+            ps = w.step_pass(1)
+            self.assertEqual(ps.start.date().isoformat(), "2023-06-10")
+        finally:
+            w.set_day_range(None)
+        self.assertIsNone(s.pass_sel)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])

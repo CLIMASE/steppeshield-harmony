@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import analyst, db, export, fonts, ingest, report, tools
+from . import analyst, db, export, fonts, ingest, passes, report, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -242,7 +242,7 @@ class MapView(QGraphicsView):
             size = max(4.0, min(12.0, 3 + math.sqrt(r["frp"] or 0)))   # FRP by size, not colour
             rect = QRectF(-size / 2, -size / 2, size, size)
             item = QGraphicsRectItem(rect) if shape == "square" else QGraphicsEllipseItem(rect)
-            on = highlight is None or (r["acq_date"], r["daynight"], r["region_id"], r["platform"]) == highlight
+            on = highlight is None or self._lit(r)
             if shape == "ring":
                 item.setPen(QPen(QColor(color), 1.6))
                 item.setBrush(Qt.NoBrush)
@@ -288,6 +288,14 @@ class MapView(QGraphicsView):
         self._cache = None
         self.viewport().update()
 
+    def _lit(self, r):
+        """Is a detection part of the highlight: a calendar row key (date, D/N, region, platform) or
+        ("pass", platform, first UTC, last UTC) of an observed pass (times as stored, to the minute)."""
+        h = self.highlight
+        if h[0] == "pass":
+            return r["platform"] == h[1] and h[2] <= r["acq_utc"] <= h[3]
+        return (r["acq_date"], r["daynight"], r["region_id"], r["platform"]) == h
+
     def set_mode(self, mode):
         """Points, 10 km cells or 50 km cells; the points, the filter and the counts stay the same."""
         if mode not in dict(MAP_MODES):
@@ -319,8 +327,8 @@ class MapView(QGraphicsView):
             by = seen.setdefault(c, {})
             by[r["platform"]] = by.get(r["platform"], 0) + 1
             keys.setdefault(c, set()).add((r["acq_date"], r["daynight"], r["region_id"]))
-            if self.highlight == (r["acq_date"], r["daynight"], r["region_id"], r["platform"]):
-                picked.add(c)                    # cells of the selected calendar row
+            if self.highlight is not None and self._lit(r):
+                picked.add(c)                    # cells of the selected calendar row or pass
         # "not seen by the other satellite" only where its calendar row has records: an empty row is unknown
         where, params = tools._where(self.fs, *tools._clamp(self.fs), "obs_date", "region_id")
         has_records = {tuple(r) for r in self.conn.execute(
@@ -777,6 +785,17 @@ class Calendar(QTableWidget):
         menu.exec(e.globalPos())
 
 
+def pass_text(ps, sep=" · "):
+    """One observed pass in words, stored values only."""
+    return sep.join(filter(None, (
+        "наблюдённый пролёт: спутник что-то зафиксировал",
+        f"{ps.platform} {ps.start:%Y-%m-%d %H:%M}–{ps.end:%H:%M} UTC, обнаружений {ps.n}"
+        + (" (прямоугольник вокруг Казахстана, с соседними районами)" if ps.geo == "kz_box" else "")
+        + (f"; из них в области Восток {ps.n_east}, Север {ps.n_north}" if ps.n_east or ps.n_north else
+           "; в областях пилота обнаружений нет — прошёл ли он над ними, неизвестно"),
+        "у края файла: пролёт может быть обрезан" if ps.partial else "")))
+
+
 class DayStrip(QWidget):
     """Recorder-style day strip over the calendar: detections per UTC day as bars, days whose rows are all empty
     hatched grey (no records = unknown, never zero), red hatch on days with a delivery stop.
@@ -784,10 +803,13 @@ class DayStrip(QWidget):
     day_clicked = Signal(str)
     range_selected = Signal(object)          # (first, last) inclusive iso dates, or None = whole window
 
+    LANE = 27                                # pass ticks: one 3 px row per satellite under the bars
+
     def __init__(self):
         super().__init__()
-        self.setFixedHeight(40)
+        self.setFixedHeight(50)
         self.days = []                       # [(iso date, count or None, stopped)]
+        self.passes, self.pass_sel = [], None    # observed passes of the shown dates; the stepped-to pass
         self.selected = None                 # (k0, k1) day indexes of the active range filter
         self._press = None
         self._click = QTimer(self)           # a single click waits out the double-click interval, so a double
@@ -795,8 +817,8 @@ class DayStrip(QWidget):
         self._click.timeout.connect(lambda: self.day_clicked.emit(self._click_day))
         self.setToolTip("Клик — строка дня; протянуть мышью — фильтр по датам; двойной клик — весь период")
 
-    def show_days(self, fs, rows, selected=None):
-        self.selected = selected
+    def show_days(self, fs, rows, selected=None, passes=()):
+        self.selected, self.passes, self.pass_sel = selected, list(passes), None
         by = {}
         for r in rows:
             n, stop = by.get(r["date_utc"], (None, False))
@@ -832,7 +854,9 @@ class DayStrip(QWidget):
             p.setPen(QColor(LINE))
             p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
             p.setPen(QColor(TEXT2))
-            p.drawText(QRectF(x, 27, w, 12), Qt.AlignCenter, day[8:10] + "." + day[5:7])
+            p.drawText(QRectF(x, 39, w, 11), Qt.AlignCenter, day[8:10] + "." + day[5:7])
+        for ps in self.passes:                   # observed passes: a tick in the satellite's colour
+            p.fillRect(self._tick_rect(ps), QColor(FOCUS if ps == self.pass_sel else PLATFORM_STYLE[ps.platform][1]))
         sel = self._drag_range() or self.selected
         if sel:                              # days outside the range are veiled; the range gets a frame
             a, b = sel
@@ -842,6 +866,25 @@ class DayStrip(QWidget):
             p.fillRect(QRectF((b + 1) * w, 0, self.width() - (b + 1) * w, self.height()), veil)
             p.setPen(QPen(QColor(TEXT), 1))
             p.drawRect(QRectF(a * w + 0.5, 0.5, (b - a + 1) * w - 1, self.height() - 1))
+
+    def _tick_rect(self, ps):
+        """Pass start..end on the time axis (at least 3 px wide), in its satellite's row of the pass lane."""
+        w = self.width() / len(self.days)
+        day0 = datetime.fromisoformat(self.days[0][0]).replace(tzinfo=timezone.utc)
+        x0 = (ps.start - day0).total_seconds() / 86400 * w
+        x1 = (ps.end - day0).total_seconds() / 86400 * w
+        row = list(PLATFORM_STYLE).index(ps.platform)
+        big = ps == self.pass_sel
+        return QRectF(x0 - (1 if big else 0), self.LANE + 4 * row, max(3.0, x1 - x0) + (2 if big else 0), 3)
+
+    def event(self, e):
+        """Tooltip over a pass tick describes that pass; elsewhere the strip's own hint."""
+        if e.type() == QEvent.ToolTip and self.days:
+            ps = next((ps for ps in self.passes if self._tick_rect(ps).adjusted(-3, 0, 3, 0).contains(e.pos())),
+                      None)
+            QToolTip.showText(e.globalPos(), pass_text(ps, "\n") if ps else self.toolTip(), self)
+            return True
+        return super().event(e)
 
     def _index(self, e):
         return max(0, min(int(e.position().x() / (self.width() / len(self.days))), len(self.days) - 1))
@@ -997,6 +1040,7 @@ class MainWindow(QMainWindow):
         for keys, slot in (("F4", lambda: self._toggle(self.inspector_dock)),
                            ("Ctrl+B", lambda: self._toggle(self.filters_dock)),
                            ("Ctrl+J", lambda: self._toggle(self.timeline_dock)),
+                           ("Alt+Right", lambda: self.step_pass(1)), ("Alt+Left", lambda: self.step_pass(-1)),
                            ("F11", self.focus_mode), ("F5", self.presentation), ("Ctrl+K", self.palette), ("F1", self.show_help), ("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
             QShortcut(QKeySequence(keys), self, activated=slot)
         self.map.ask_cell.connect(lambda i, j: self._prefill(f"Объясни ячейку i {i} j {j} в текущем фильтре"))
@@ -1205,6 +1249,8 @@ class MainWindow(QMainWindow):
                  ("слой «Эксперимент ML»", lambda: self.ml_box.setChecked(not self.ml_box.isChecked())),
                  ("шторка спутников (Aqua | VIIRS)", lambda: self.curtain_box.setChecked(not self.curtain_box.isChecked())),
                  *((f"карта: {label.lower()}", lambda key=key: self.map.set_mode(key)) for key, label in MAP_MODES),
+                 ("следующий пролёт (Alt+→)", lambda: self.step_pass(1)),
+                 ("предыдущий пролёт (Alt+←)", lambda: self.step_pass(-1)),
                  ("инспектор (F4)", lambda: self._toggle(self.inspector_dock)),
                  ("спросить аналитика", lambda: self._prefill(""))]
         return cmds
@@ -1354,9 +1400,40 @@ class MainWindow(QMainWindow):
         """A calendar row highlight dims every other point; the satellite comparison needs all of them bright."""
         if on and self.map.highlight is not None:
             self.calendar.clearSelection()
+            self._pass_select(None)
             self.map.show_detections(self.bus.fs)
             self.inspector.setHtml(EMPTY_CARD)   # the row card would describe a selection that is gone
         self.map.set_curtain(on)
+
+    def _pass_select(self, ps):
+        self.strip.pass_sel = ps
+        self.strip.update()
+
+    def step_pass(self, direction):
+        """Alt+→ / Alt+←: next / previous observed pass of the shown satellites and dates (any satellite, in time
+        order); its points are lit on the map, the others dimmed, like a calendar row."""
+        fs = self.bus.fs
+        cand = passes.passes_for(fs)                 # sorted by (start, platform): two passes in one minute both step
+        cur = self.strip.pass_sel
+        if cur in cand:
+            k = cand.index(cur) + direction
+        else:
+            k = 0 if direction > 0 else len(cand) - 1
+        if not 0 <= k < len(cand):
+            self.statusBar().showMessage("Дальше пролётов в датах фильтра нет", 4000)
+            return None
+        ps = cand[k]
+        self.calendar.blockSignals(True)             # the map now shows a pass, not a calendar row
+        self.calendar.clearSelection()
+        self.calendar.blockSignals(False)
+        self.map.show_detections(fs, highlight=("pass", ps.platform, f"{ps.start:%Y-%m-%dT%H:%M}:00Z",
+                                                f"{ps.end:%Y-%m-%dT%H:%M}:00Z"))
+        self._pass_select(ps)
+        self.inspector.setHtml(EMPTY_CARD)           # a point or row card would describe a selection that is gone
+        lit = sum(p.opacity() == 1.0 for p in self.map.points)
+        self.statusBar().showMessage(f"Пролёт {k + 1} из {len(cand)}: {pass_text(ps)} · его точек на карте: {lit}",
+                                     15000)
+        return ps
 
     def _toggled(self, cb, keys, on):
         """The last box of a group cannot be unchecked: the views must always show what the boxes show."""
@@ -1401,13 +1478,13 @@ class MainWindow(QMainWindow):
         self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs), self.conn))
         wfs = self._window_fs(fs)
         if wfs == fs:
-            self.strip.show_days(fs, self.calendar.rows)
+            self.strip.show_days(fs, self.calendar.rows, passes=passes.passes_for(fs))
         else:                                # the strip keeps the whole window; the range is shown as a frame
             sel = ((fs.date_from - wfs.date_from).days, (fs.date_to - wfs.date_from).days - 1)
             out = tools.get_coverage(self.conn, wfs) if wfs.bbox is None else {"rows": [], "truncated": False}
             if out["truncated"]:             # cap of 200 rows: later days would look empty
                 self.statusBar().showMessage("Лента дней: показаны первые 200 строк окна", 8000)
-            self.strip.show_days(wfs, out["rows"], sel)
+            self.strip.show_days(wfs, out["rows"], sel, passes=passes.passes_for(wfs))
         self._sources(fs)
         self._limits(fs)
         last = (fs.date_to - timedelta(days=1)).isoformat()
@@ -1567,6 +1644,7 @@ class MainWindow(QMainWindow):
         if self.tabs.currentIndex() != 1:        # the card is on «Объект»; the analyst answer stays in view when
             self.tabs.setCurrentIndex(0)         # its evidence link selects the row
         key = (row["date_utc"], row["daynight"], row["region_id"], row["platform"])
+        self._pass_select(None)
         self.map.show_detections(self.bus.fs, highlight=key)
         lines = [f"<b>{row['date_utc']} UTC · {FILTER_RU[row['daynight']].lower()} · "
                  f"{esc(FILTER_RU.get(row['region_id'], row['region_id']))} · {esc(row['platform'])}</b>"]
@@ -1589,6 +1667,7 @@ class MainWindow(QMainWindow):
         self.calendar.blockSignals(True)          # the inspector now shows a point, not the old row
         self.calendar.clearSelection()
         self.calendar.blockSignals(False)
+        self._pass_select(None)
         self.map.show_detections(self.bus.fs)
         d = self.conn.execute("SELECT * FROM detection WHERE det_id=?", (det_id,)).fetchone()
         src = self.conn.execute("SELECT source, line FROM detection_source WHERE det_id=? ORDER BY 1, 2",
@@ -1741,6 +1820,8 @@ def help_html():
     """F1 text. Plain words, no promises: only what the window really does."""
     rows = [("Узнать, откуда точка", "клик по точке на карте: спутник, время, файл и строка NASA"),
             ("Посмотреть один день", "клик по дню на ленте над таблицей"),
+            ("Пролёты спутников", "цветные риски под лентой дней (наведите — подробности); Alt+→ и Alt+← — "
+                                  "следующий и предыдущий пролёт, его точки подсвечиваются на карте"),
             ("Оставить несколько дней", "протянуть мышью по ленте дней; двойной клик возвращает весь период"),
             ("Сравнить спутники", "галочка «Шторка»: слева Aqua, справа VIIRS; линию можно тянуть"),
             ("Сравнить ячейки спутников", "переключатель вверху слева на карте: «Ячейки 10 км» или «Крупная сетка»; "
@@ -1897,7 +1978,7 @@ def main(argv=None):
         win.map.fit()
         app.processEvents()
         c = win.map.size()
-        win.counts["map_share"] = round(c.width() * c.height() / (win.width() * win.height()), 2)
+        win.counts["map_share"] = round(c.width() * c.height() / (win.width() * win.height()), 3)   # 0.745 must not pass as 0.75
         win.counts["window"] = [win.width(), win.height()]   # map share target applies at 1920x1080
         win.grab().save(smoke)
         report = json.dumps(win.counts, ensure_ascii=False)
