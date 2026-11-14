@@ -3,7 +3,7 @@
 What goes into the Windows build of SteppeShield HARMONY, and under which licence.
 Checked 2026-11-14 against:
 - the installed packages in `.venv` (`importlib.metadata`: `License-Expression` / `License` / classifiers, and the licence files in each `*.dist-info`);
-- what PyInstaller actually packed (`build/work/SteppeShield-HARMONY/PYZ-00.toc` and `build/dist/SteppeShield-HARMONY/_internal`, build of 2026-11-14 16:33, made by `scripts/build.ps1`).
+- what PyInstaller actually packed (`build/work/SteppeShield-HARMONY/PYZ-00.toc` and `build/dist/SteppeShield-HARMONY/_internal`, build of 2026-11-14 16:33, made by `scripts/build.ps1`; re-checked after the Virtual Keyboard removal on the build of 2026-11-14 23:13: 1 035 files, 266 371 230 bytes, 13.9 MB less than before).
 
 The licence of HARMONY's own code is not chosen yet. The owner strategy (p. 37) proposes Apache 2.0, but the owner has not decided, and the repository has no `LICENSE` file.
 
@@ -11,10 +11,9 @@ The licence of HARMONY's own code is not chosen yet. The owner strategy (p. 37) 
 
 | Item | Why it matters | Evidence | Options |
 |---|---|---|---|
-| Qt Virtual Keyboard (`Qt6VirtualKeyboard.dll`, `plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll`) is in the build | It is **GPL-3.0-only** (or a commercial Qt licence), not LGPL like the rest of Qt. HARMONY does not use an on-screen keyboard. | `.venv/Lib/site-packages/PySide6/qml/QtQuick/VirtualKeyboard/**/*.qml`: `SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only` | Leave the plugin out of the PyInstaller build (an exclusion in `scripts/build.ps1`), or accept GPL-3.0 terms for the bundle. |
 | numpy, pandas, scipy (with OpenBLAS, LAPACK, GCC runtime) are in the build | HARMONY's code does not import them (`src/harmony/`: no `numpy`/`pandas`/`scipy` imports), so they add size and licence notices for nothing. All are permissive; the GCC runtime has the GCC runtime library exception. | `PYZ-00.toc`; `_internal/numpy.libs`, `_internal/scipy.libs` | Exclude them from the build, or keep and ship their notices. |
 | OpenSSL DLLs come from two places | The build has `libssl-3.dll` / `libcrypto-3.dll` from CPython **and** `libssl-3-x64.dll` / `libcrypto-3-x64.dll` from `C:\Program Files\Git\mingw64\bin` (Git for Windows, found on PATH). The second pair depends on the build machine; its version is not recorded. | `build/work/SteppeShield-HARMONY/COLLECT-00.toc` | Exclude the Git copies in the build, or record their source and version. |
-| Licence texts are not shipped | `THIRD_PARTY_LICENSES.md` and most licence files (Qt LGPL, MIT/BSD packages) are not copied into `build/dist`: only 4 `*.dist-info` folders are there. LGPL and MIT/BSD require the notices to ship with the program. | `scripts/build.ps1` (no `--add-data` for them); `build/dist/SteppeShield-HARMONY/_internal` | Add this file and the licence texts with `--add-data` / `--copy-metadata`. |
+| Licence texts are not shipped | `THIRD_PARTY_LICENSES.md` and most licence files (Qt LGPL, MIT/BSD packages) are not copied into `build/dist`: only 5 `*.dist-info` folders are there (httpcore2, httpx2, keyring, numpy, pydantic). LGPL and MIT/BSD require the notices to ship with the program. | `scripts/build.ps1` (no `--add-data` for them); `build/dist/SteppeShield-HARMONY/_internal` | Add this file and the licence texts with `--add-data` / `--copy-metadata`. |
 | Citation text for NASA data | Owner strategy p. 33: FIRMS / NASA data are open "with attribution"; the exact FIRMS citation text is still "to be checked" (сверить текст). | Strategy p. 33, «Лицензии и документы» | Owner adds the official FIRMS citation to the window and the report. |
 
 ## Data and fonts shipped in `data/`
@@ -43,9 +42,9 @@ Not shipped, downloaded by scripts with the user's own NASA Earthdata login: NAS
 | Other libraries inside CPython (expat, mpdecimal, liblzma) | listed in `Python312/LICENSE.txt` and CPython docs; not checked one by one | — |
 | SQLite (`sqlite3.dll`) | Public domain | Not in `Python312/LICENSE.txt`; sqlite.org states public domain (not re-checked here) |
 | Microsoft Visual C++ runtime (`VCRUNTIME140*.dll`, `MSVCP140*.dll`) | Microsoft Distributable Code, redistribution allowed under the conditions quoted in `Python312/LICENSE.txt` | `Python312/LICENSE.txt` |
-| Qt 6.12 libraries (`Qt6Core`, `Qt6Gui`, `Qt6Widgets`, `Qt6Network`, `Qt6Svg`, `Qt6Pdf`, `Qt6OpenGL`; `Qt6Qml*` and `Qt6Quick` are pulled in only by Virtual Keyboard) | LGPL-3.0-only (or GPL-2.0/3.0, or commercial) | PySide6 metadata; qml SPDX headers |
+| Qt 6.12 libraries (`Qt6Core`, `Qt6Gui`, `Qt6Widgets`, `Qt6Network`, `Qt6Svg`, `Qt6Pdf`, `Qt6OpenGL`) | LGPL-3.0-only (or GPL-2.0/3.0, or commercial) | PySide6 metadata |
 | Third-party code inside Qt (PDFium in Qt Pdf, FreeType, HarfBuzz, libjpeg, libtiff, libwebp image plugins) | own permissive licences, listed in Qt's attribution files; not checked here | — |
-| Qt Virtual Keyboard | **GPL-3.0-only** or commercial | see "Needs a decision" |
+| Qt Virtual Keyboard — **removed from the build** | GPL-3.0-only or commercial (`SPDX-License-Identifier: LicenseRef-Qt-Commercial OR GPL-3.0-only` in `PySide6/qml/QtQuick/VirtualKeyboard/**/*.qml`) | `scripts/build.ps1` deletes `plugins/platforminputcontexts/qtvirtualkeyboardplugin.dll`, `Qt6VirtualKeyboard.dll` and the libraries only it pulls in: `Qt6Quick.dll`, `Qt6Qml.dll`, `Qt6QmlMeta.dll`, `Qt6QmlModels.dll`, `Qt6QmlWorkerScript.dll` (dependency chain checked with PyInstaller `bindepend`, 2026-11-14). The build fails if any of them is left. |
 | `opengl32sw.dll` (Qt software OpenGL) | Not checked here | — |
 
 ## Python packages in the build

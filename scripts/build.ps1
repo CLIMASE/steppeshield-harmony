@@ -12,4 +12,15 @@ python -m PyInstaller "$root\main.py" --name SteppeShield-HARMONY --noconfirm --
     --add-data "$root\src\harmony\prompts;harmony\prompts" `
     --distpath "$root\build\dist" --workpath "$root\build\work" --specpath "$root\build"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+# Qt Virtual Keyboard is GPL-3.0-only (not LGPL like the rest of Qt) and HARMONY has no on-screen keyboard.
+# PyInstaller collects every platforminputcontexts plugin with no option to skip one, so drop it here, with the Qt
+# libraries only it pulls in (plugin -> Qt6VirtualKeyboard -> Qt6Quick -> Qt6Qml*; checked with bindepend 2026-11-14).
+# Moving to pyside6-deploy (Nuitka) needs the same exclusion.
+$dist = "$root\build\dist\SteppeShield-HARMONY"
+$qt = "$dist\_internal\PySide6"
+if (-not (Test-Path -LiteralPath $qt)) { Write-Output "no $qt (PyInstaller layout changed?)"; exit 1 }
+$gpl = @("plugins\platforminputcontexts", "Qt6VirtualKeyboard*.dll", "Qt6Quick.dll", "Qt6Qml*.dll")
+foreach ($p in $gpl) { Remove-Item -Path "$qt\$p" -Recurse -Force -ErrorAction SilentlyContinue }
+$left = @(Get-ChildItem -Path $dist -Recurse -File | Where-Object { $_.Name -match "VirtualKeyboard|^Qt6Quick|^Qt6Qml" })
+if ($left.Count -gt 0) { Write-Output "still in the build: $($left.FullName -join ', ')"; exit 1 }
 Write-Output "built: $root\build\dist\SteppeShield-HARMONY\SteppeShield-HARMONY.exe"

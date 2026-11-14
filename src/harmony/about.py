@@ -54,7 +54,7 @@ DATA = [
 ]
 SOFTWARE = [
     ("Python 3.12", "PSF License 2.0"),
-    ("PySide6 6.12 / Qt 6", "LGPL-3.0 (модуль Qt Virtual Keyboard в сборке — GPL-3.0, см. THIRD_PARTY_LICENSES.md)"),
+    ("PySide6 6.12 / Qt 6", "LGPL-3.0 (модуль Qt Virtual Keyboard под GPL-3.0 из сборки убран)"),
     ("openai 3.50", "Apache-2.0"),
     ("keyring 25", "MIT"),
     ("шрифт IBM Plex Mono", "SIL Open Font License 1.1"),
