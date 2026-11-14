@@ -21,9 +21,14 @@ DN_RU = {"D": "день", "N": "ночь"}
 ROW_ID = re.compile(r"[\w.-]+\|(east|north)\|(\d{4}-\d{2}-\d{2})\|([DN])\|(aqua|snpp|noaa20)")
 
 
+REGION_CODE = re.compile(r"(?<![\w|])(east|north)(?![\w|])")      # a bare code, as in an AI answer "для east"
+
+
 def humanize(text):
-    """Calendar row ids inside a text -> "2023-06-10 день, Восток, Aqua" (display only; links keep the id)."""
-    return ROW_ID.sub(lambda m: f"{m[2]} {DN_RU[m[3]]}, {REGION_RU[m[1]]}, {db.PLATFORM_NAME[m[4]]}", text)
+    """Calendar row ids inside a text -> "2023-06-10 день, Восток, Aqua", a bare region code -> its name
+    (display only; links keep the id)."""
+    text = ROW_ID.sub(lambda m: f"{m[2]} {DN_RU[m[3]]}, {REGION_RU[m[1]]}, {db.PLATFORM_NAME[m[4]]}", text)
+    return REGION_CODE.sub(lambda m: REGION_RU[m[1]], text)
 
 
 def content(conn, fs, ml_on=False):

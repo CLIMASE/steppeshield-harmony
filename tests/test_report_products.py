@@ -66,6 +66,10 @@ class ReportProducts(unittest.TestCase):
         self.assertNotRegex(text, r"\beast\b|\bD/N\b")
         self.assertIn("|east|", c["conclusion"])                             # the stored text keeps the ids
         self.assertEqual(self.report.humanize("x s|north|2023-06-10|N|snpp"), "x 2023-06-10 ночь, Север, S-NPP")
+        h = self.report.humanize                                             # a bare code in an AI answer
+        self.assertEqual(h("2023-06-08 днём для east у S-NPP 42; north пуст."),
+                         "2023-06-08 днём для Восток у S-NPP 42; Север пуст.")
+        self.assertEqual(h("eastern northern east_x x|east|y"), "eastern northern east_x x|east|y")   # words, ids
         drawn.clear()                                                        # no area filter: "все области"
         with mock.patch.object(self.report, "_text", side_effect=lambda p, r, t, *a, **k: drawn.append(t) or orig(p, r, t, *a, **k)):
             with tempfile.TemporaryDirectory() as d:
