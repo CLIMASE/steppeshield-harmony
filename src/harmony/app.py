@@ -648,6 +648,13 @@ class MapView(QGraphicsView):
         painter.drawText(box.adjusted(4, 1, -2, 0), Qt.AlignLeft | Qt.AlignVCenter, text)
         painter.restore()
 
+    def copy_coords(self, pos):
+        """Ctrl+C over the map: decimal degrees and the 10 km cell under the cursor to the clipboard."""
+        lat, lon, i, j = self.readout(pos)
+        text = f"{lat:.5f}, {lon:.5f} (ячейка 10 км: i {i}, j {j})"
+        QGuiApplication.clipboard().setText(text)
+        return text
+
     def contextMenuEvent(self, e):
         lat, lon, i, j = self.readout(e.pos())
         menu = QMenu(self)
@@ -1004,6 +1011,25 @@ class MainWindow(QMainWindow):
         self.resize(1920, 1080)
         self.refresh(self.bus.fs)
         self.map.fit()
+        # Ctrl+C with the cursor over the map copies its coordinates, whichever widget has the keyboard focus;
+        # elsewhere Ctrl+C keeps its usual meaning. An app-wide filter: key events go to the focus widget.
+        QApplication.instance().installEventFilter(self)
+
+    def eventFilter(self, obj, e):
+        if (e.type() == QEvent.KeyPress and e.matches(QKeySequence.Copy) and self.map.mouse is not None
+                and self.isActiveWindow() and QApplication.activeModalWidget() is None
+                and QApplication.activePopupWidget() is None and not self._text_selected()):
+            self.statusBar().showMessage(f"Скопировано: {self.map.copy_coords(self.map.mouse)}", 4000)
+            return True
+        return False
+
+    @staticmethod
+    def _text_selected():
+        """Selected text in the focused field or card: Ctrl+C copies that text, not the map coordinates."""
+        fw = QApplication.focusWidget()
+        if isinstance(fw, QLineEdit):
+            return fw.hasSelectedText()
+        return isinstance(fw, QTextBrowser) and fw.textCursor().hasSelection()
 
     def _header(self):
         """Instrument plate (28 px): product, the active filter in one line, source indicators, snapshot, UTC clock."""
@@ -1264,6 +1290,7 @@ class MainWindow(QMainWindow):
             self.move(0, 0)
 
     def closeEvent(self, e):
+        QApplication.instance().removeEventFilter(self)
         if getattr(self, "_present_on", False):
             self.presentation()                  # never save the presentation layout as the working one
         if self.persist:
@@ -1719,6 +1746,7 @@ def help_html():
             ("Сравнить ячейки спутников", "переключатель вверху слева на карте: «Ячейки 10 км» или «Крупная сетка»; "
                                           "жирная рамка — ячейку видел только один спутник, а у другого в те же "
                                           "даты записи есть"),
+            ("Скопировать координаты", "навести курсор на карту и нажать Ctrl+C: градусы и ячейка 10 км"),
             ("Спросить ИИ-аналитика", "кнопка «Спросить ИИ» вверху: напишите вопрос и нажмите Enter; нужен интернет, "
                                       "без него ответ по правилам"),
             ("Спросить ИИ про строку таблицы", "выделить строку календаря и нажать Ctrl+I"),

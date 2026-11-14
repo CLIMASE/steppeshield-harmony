@@ -576,6 +576,38 @@ class Window(unittest.TestCase):
         self.assertNotIn(a.STATIC_NOTE, w.inspector.toPlainText())
         w.refresh(w.bus.fs)
 
+    def test_ctrl_c_over_map(self):
+        """Ctrl+C with the cursor over the map copies degrees and the cell; elsewhere the focus widget copies."""
+        from PySide6.QtCore import QEvent, QPoint, Qt
+        from PySide6.QtGui import QGuiApplication, QKeyEvent
+        w, m = self.win, self.win.map
+        w.activateWindow()
+        self.qapp.processEvents()
+        if not w.isActiveWindow():
+            self.skipTest("window cannot be activated on this platform")
+        clip = QGuiApplication.clipboard()
+        from PySide6.QtTest import QTest
+        w.question.setText("вопрос")
+        w.question.setFocus()
+        pos = QPoint(m.viewport().width() // 2, m.viewport().height() // 2)
+        try:
+            m.mouse = pos                                                    # cursor over the map
+            QTest.keyClick(w.question, Qt.Key_C, Qt.ControlModifier)        # full path, with ShortcutOverride
+            lat, lon, i, j = m.readout(pos)
+            self.assertEqual(clip.text(), f"{lat:.5f}, {lon:.5f} (ячейка 10 км: i {i}, j {j})")
+            self.assertIn("Скопировано", w.statusBar().currentMessage())
+            w.question.selectAll()                                           # selected text wins over the map
+            QTest.keyClick(w.question, Qt.Key_C, Qt.ControlModifier)
+            self.assertEqual(clip.text(), "вопрос")
+            clip.setText("")
+            m.mouse = None                                                   # cursor elsewhere: normal copy
+            QTest.keyClick(w.question, Qt.Key_C, Qt.ControlModifier)
+            self.assertEqual(clip.text(), "вопрос")
+            self.assertFalse(w.eventFilter(w.question, QKeyEvent(QEvent.KeyPress, Qt.Key_C, Qt.ControlModifier)))
+        finally:
+            m.mouse = None
+            w.question.clear()
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
