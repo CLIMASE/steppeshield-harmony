@@ -1007,6 +1007,39 @@ class Window(unittest.TestCase):
         self.assertIn("Абайская", labels)                  # 2022 reform: Semey is in Abai oblast
         self.assertEqual(sum(1 for t in labels if t not in ("ВОСТОК", "СЕВЕР")), 20)
 
+    def test_fit_shows_the_bulk(self):
+        """Fit frames the fire, not a few strays hundreds of km away: at most 2 % of the points out of view,
+        and the view is much closer than the full extent of all points."""
+        m = self.win.map
+        m.fit()
+        self.qapp.processEvents()
+        view = m.mapToScene(m.viewport().rect()).boundingRect()
+        out = sum(1 for p in m.points if not view.contains(p.pos()))
+        self.assertLessEqual(out, len(m.points) // 50)
+        xs = [p.pos().x() for p in m.points]
+        self.assertLess(view.width(), (max(xs) - min(xs)) / 2)             # the default east window has strays
+        m.viewport().grab()                                                # paintEvent counts for the legend
+        self.assertEqual(m.out_of_view, out)
+        self.assertGreater(out, 0)
+        try:                                                               # curtain: both halves, same count
+            self.win.curtain_box.setChecked(True)
+            m.viewport().grab()
+            self.assertEqual(m.out_of_view, out)
+        finally:
+            self.win.curtain_box.setChecked(False)
+
+    def test_rule_card_said_once(self):
+        """Offline: the note already says "карточка по правилам"; no second and third copy above the card."""
+        from harmony import analyst
+        w = self.win
+        w._render(analyst.rule_card(w.conn, w.bus.fs, ""), "вопрос",
+                  note="ИИ отключён в этом режиме: показана карточка по правилам.")
+        self.assertEqual(w.analyst_view.toPlainText().lower().count("карточка по правилам"), 1)
+        w._render(analyst.rule_card(w.conn, w.bus.fs, ""), "вопрос")       # no note: the head says it
+        self.assertEqual(w.analyst_view.toPlainText().lower().count("карточка по правилам"), 1)
+        w._render(analyst.rule_card(w.conn, w.bus.fs, ""), "вопрос", stale=True)   # stale head: the text says it
+        self.assertEqual(w.analyst_view.toPlainText().lower().count("карточка по правилам"), 1)
+
     def test_presentation_mode(self):
         w, m = self.win, self.app_mod
         frame, items = len(w.map.frame), len(w.map.scene().items())
@@ -1022,6 +1055,7 @@ class Window(unittest.TestCase):
             self.qapp.processEvents()
             self.assertEqual(m.BG, "#F3F1EC")
             self.assertIn("13pt", self.qapp.styleSheet())
+            self.assertEqual((w.map.overlay_pt, w.strip.height()), (11, 70))   # legend and strip grow for the room
             self.assertFalse(w.inspector_dock.isVisible() or w.calendar.isVisible())
             self.assertTrue(w.strip.isVisible() and w.filters_dock.isVisible())
             self.assertIn(m.PANEL, w.plate.styleSheet())
@@ -1039,6 +1073,7 @@ class Window(unittest.TestCase):
         self.qapp.processEvents()
         self.assertEqual(m.BG, "#121417")
         self.assertIn("9pt", self.qapp.styleSheet())
+        self.assertEqual((w.map.overlay_pt, w.strip.height()), (8, 50))
         self.assertTrue(w.inspector_dock.isVisible() and w.calendar.isVisible())
         # timeline hidden at entry (Ctrl+J): the table must come back with it, not stay hidden for good
         w.timeline_dock.hide()
