@@ -47,8 +47,10 @@ class Window(unittest.TestCase):
             self.assertTrue(all(r["platform"] == "Aqua" for r in w.calendar.rows))
             aqua = sum(r["positive_count"] or 0 for r in w.calendar.rows)
             self.assertEqual(w.counts["detections_on_map"], aqua)
-            self.assertIn("|aqua", w.analyst_view.toPlainText())
-            self.assertNotIn("|snpp", w.analyst_view.toPlainText())
+            card = w.analyst_view.toPlainText()                    # row ids shown in words: "…, Восток, Aqua: 18"
+            self.assertIn("Восток, Aqua:", card)
+            self.assertNotIn("S-NPP:", card)
+            self.assertNotIn("|aqua", card)
         finally:
             w.checks["S-NPP"].setChecked(True)
 
@@ -297,6 +299,46 @@ class Window(unittest.TestCase):
         dlg.deleteLater()
         self.assertIn("Кликните по точке", w.inspector.toPlainText())
 
+    def test_plain_words_for_codes(self):
+        """First-time user: codes and English fragments are shown in Russian words; data keys stay as stored."""
+        w, m = self.win, self.app_mod
+        self.assertEqual(m.humanize("x semey_context_20230608_14|east|2023-06-10|D|aqua: 5"),
+                         "x 2023-06-10 день, Восток, Aqua: 5")
+        self.assertNotIn("rule_", w.analyst_view.toPlainText())             # rule ids -> titles
+        self.assertIn("Enter", w.analyst_view.toPlainText())                # empty analyst says what to do
+        self.assertIn("точек на карте: 3217", w.state_label.text())
+        w.tabs.setCurrentIndex(3)                                          # «Гари» open: a click shows «Объект»
+        w.select_day("2023-06-10")
+        self.assertEqual(w.tabs.currentIndex(), 0)
+        self.qapp.processEvents()
+        card = w.inspector.toPlainText()
+        self.assertTrue(card.startswith("2023-06-10 UTC · день · Восток · Aqua"), card)
+        self.assertIn("архив NASA", card)
+        w.window_box.setCurrentIndex(1)                                    # delivery stop row: said in the card
+        try:
+            stop = next(i for i, r in enumerate(w.calendar.rows) if r["availability_event_ids"])
+            w.calendar.selectRow(stop)
+            self.assertIn("доставка данных остановлена 2026-11-02 15:40 UTC", w.inspector.toPlainText())
+        finally:
+            w.window_box.setCurrentIndex(0)
+        det = next(p.data(0) for p in w.map.points if p.data(1) == "S-NPP")
+        w.show_detection(det)
+        text = w.inspector.toPlainText()
+        self.assertNotIn("confidence", "\n".join(text.splitlines()[:4]))   # the raw NASA line below keeps its names
+        self.assertIn("достоверность", text)
+        self.assertNotIn("source_sensitive", text)
+        cal = w.calendar                                                   # selection frame never cuts the date
+        fm = cal.fontMetrics()
+        self.assertGreater(cal.columnWidth(0), fm.horizontalAdvance("2023-06-10"))
+        html = m.recovery_html({"rows": [{
+            "name": "Тест", "fire_date": "2023-06-08", "sensor": "MOD13Q1.061", "index": "EVI",
+            "status": "cover_change", "flags": {}, "recovery_forecast": None,
+            "forecast_reason": "cover changed: no recovery term", "d_first": 0.03, "d_last": 0.0, "tau": 0.003,
+            "sigma": 0.0, "seasons_post": [2024], "control_points": 24, "method_version": "recovery_rules_v1"}]})
+        self.assertNotIn("cover changed", html)
+        self.assertNotIn("recovery_rules_v1", html)
+        self.assertIn("покров сменился", html)
+
     def test_bundled_mono_font(self):
         from PySide6.QtGui import QFontDatabase, QFontInfo, QFont
         from harmony import fonts
@@ -341,7 +383,9 @@ class Window(unittest.TestCase):
     def test_satellite_curtain(self):
         w, m = self.win, self.win.map
         try:
+            w.select_day("2023-06-10")                                     # a row highlight dims the points...
             w.curtain_box.setChecked(True)
+            self.assertTrue(all(p.opacity() == 1.0 for p in m.points))     # ...the curtain shows them all again
             self.qapp.processEvents()
             img = m.viewport().grab().toImage()
             self.assertEqual(set(m._cache), {"aqua", "viirs"})
@@ -357,7 +401,9 @@ class Window(unittest.TestCase):
                 del m._render_pixmap
             self.assertEqual(renders, [])
             dpr = img.devicePixelRatio()
-            cx = round(m.viewport().width() * 0.5)
+            xs = sorted(m.mapFromScene(p.pos()).x() for p in m.points)    # divider starts through the points
+            self.assertTrue(xs[0] <= m.viewport().width() * m.curtain <= xs[-1])
+            cx = round(m.viewport().width() * m.curtain)
             self.assertEqual(img.pixelColor(int(cx * dpr), int(200 * dpr)).name().upper(), self.app_mod.TEXT.upper())
             aqua = next(it for it in m.points if it.data(1) == "Aqua")
             self.assertTrue(m._shown_here(aqua, cx - 50) and not m._shown_here(aqua, cx + 50))
@@ -394,7 +440,7 @@ class Window(unittest.TestCase):
     def test_oblast_borders_layer(self):
         labels = [it.text() for it in self.win.map.frame if hasattr(it, "text")]
         self.assertIn("Абайская", labels)                  # 2022 reform: Semey is in Abai oblast
-        self.assertEqual(sum(1 for t in labels if t not in ("EAST", "NORTH")), 20)
+        self.assertEqual(sum(1 for t in labels if t not in ("ВОСТОК", "СЕВЕР")), 20)
 
     def test_presentation_mode(self):
         w, m = self.win, self.app_mod
@@ -436,6 +482,17 @@ class Window(unittest.TestCase):
         w.timeline_dock.show()
         self.qapp.processEvents()
         self.assertTrue(w.calendar.isVisible())
+        # F5 widens the inspector to 470 px; after F5 it opens at its working width, not squeezed or still wide
+        for opened_inside in (False, True):
+            w.inspector_dock.hide()
+            w.presentation()
+            if opened_inside:
+                w.inspector_dock.show()
+                self.qapp.processEvents()
+            w.presentation()
+            w.inspector_dock.show()
+            self.qapp.processEvents()
+            self.assertTrue(250 <= w.inspector_dock.width() <= 350, (opened_inside, w.inspector_dock.width()))
 
     def test_export_follows_window_filter(self):
         import tempfile
@@ -550,6 +607,7 @@ class LiveAnalyst(unittest.TestCase):
         from PySide6.QtCore import QUrl
         href = re.search(r'href="(row:[^"]+)"', self.win.analyst_view.toHtml()).group(1)   # the real link
         self.win.analyst_view.anchorClicked.emit(QUrl(href))
+        self.assertEqual(self.win.tabs.currentIndex(), 1)           # the answer stays in view
         sel = self.win.calendar.selectionModel().selectedRows()
         self.assertEqual(self.win.calendar.rows[sel[0].row()]["row_id"],
                          "semey_context_20230608_14|east|2023-06-08|D|aqua")

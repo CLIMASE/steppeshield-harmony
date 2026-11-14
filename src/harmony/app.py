@@ -54,6 +54,29 @@ WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
            "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
 FILTER_RU = {"east": "Восток", "north": "Север", "Aqua": "Aqua (MODIS)", "S-NPP": "S-NPP (VIIRS)",
              "NOAA-20": "NOAA-20 (VIIRS)", "D": "День", "N": "Ночь"}
+# Labels for stored codes; the stored values themselves never change.
+PRODUCT_RU = {"standard": "архив NASA", "nrt": "оперативные данные NRT"}
+CONF_RU = {"l": "низкая", "n": "номинальная", "h": "высокая", "low": "низкая", "nominal": "номинальная",
+           "high": "высокая"}
+TYPE_RU = {"0": "предположительно пожар растительности", "1": "вулкан", "2": "другой постоянный источник тепла",
+           "3": "в море (шельф, платформы)"}    # FIRMS "type" codes
+ROW_ID = re.compile(r"[\w.-]+\|(east|north)\|(\d{4}-\d{2}-\d{2})\|([DN])\|(aqua|snpp|noaa20)")
+
+
+def humanize(text):
+    """Calendar row ids inside a text -> "2023-06-10 день, Восток, Aqua" (display only; links keep the id)."""
+    return ROW_ID.sub(lambda m: f"{m[2]} {FILTER_RU[m[3]].lower()}, {FILTER_RU[m[1]]}, {db.PLATFORM_NAME[m[4]]}", text)
+
+
+@functools.lru_cache(maxsize=1)
+def _rules():
+    return {r["id"]: r for r in json.loads(tools.knowledge_path().read_text(encoding="utf-8"))["rules"]}
+
+
+def rule_title(rule_id):
+    """Knowledge-base rule id -> its Russian title (the id itself if the rule is unknown)."""
+    r = _rules().get(rule_id)
+    return r["title"] if r else rule_id
 R_KM, C50 = 6371.0088, math.cos(math.radians(50))   # same sphere CEA as the 10 km grid
 def qss(pt=9):
     return f"""
@@ -162,7 +185,7 @@ class MapView(QGraphicsView):
         for name, (w, s, e, n) in contract["geography"]["areas"].items():
             poly = QPolygonF([QPointF(*project(lon, lat)) for lon, lat in ((w, s), (e, s), (e, n), (w, n))])
             item = self.scene().addPolygon(poly, QPen(QColor(TEXT2), 0, Qt.DashLine))
-            label = QGraphicsSimpleTextItem(name.upper(), item)
+            label = QGraphicsSimpleTextItem(FILTER_RU.get(name, name).upper(), item)
             label.setBrush(QColor(TEXT2))
             label.setFlag(QGraphicsItem.ItemIgnoresTransformations)
             label.setPos(*project(w, n))
@@ -195,7 +218,8 @@ class MapView(QGraphicsView):
             item.setData(0, r["det_id"])
             item.setData(1, r["platform"])
             frp = "—" if r["frp"] is None else f"{r['frp']} МВт"
-            item.setToolTip(f"{r['platform']} · {r['acq_date']} UTC {r['daynight']} · FRP {frp}")
+            item.setToolTip(f"{r['platform']} · {r['acq_date']} UTC, {FILTER_RU[r['daynight']].lower()} · "
+                            f"мощность (FRP) {frp} · клик — подробно")
             self.scene().addItem(item)
             self.points.append(item)
         return len(rows)
@@ -224,8 +248,8 @@ class MapView(QGraphicsView):
             item = QGraphicsPolygonItem(poly)
             item.setPen(pen)
             item.setZValue(-1)
-            item.setToolTip("Эксперимент ML, ячейка i {} j {}\n".format(i, j) + "\n".join(
-                f"{r['iso_week']} {r['platform']} {r['daynight']}: наблюдено {r['observed']}, "
+            item.setToolTip("Эксперимент ML, ячейка 10 км i {} j {}\n".format(i, j) + "\n".join(
+                f"неделя {r['iso_week']} · {r['platform']} · {FILTER_RU[r['daynight']].lower()}: наблюдено {r['observed']}, "
                 f"ожидаемо {r['expected']:g} (5–95%: {r['p_lower']:g}–{r['p_upper']:g})"
                 + (" · выше нормы" if r["above_norm"] else "") for r in rs))
             self.scene().addItem(item)
@@ -245,9 +269,12 @@ class MapView(QGraphicsView):
         f = 1.25 if e.angleDelta().y() > 0 else 0.8
         self.scale(f, f)
         if self.mouse is not None:           # keep the 1:N readout in the status bar current after zooming
-            lat, lon, i, j = self.readout(self.mouse)
-            self.cursor_moved.emit(f"{lat:.4f} N {lon:.4f} E · i {i} j {j} · "
-                                   f"1:{self.scale_denominator():,}".replace(",", " "))
+            self.cursor_moved.emit(self.readout_text(self.mouse))
+
+    def readout_text(self, pos):
+        lat, lon, i, j = self.readout(pos)
+        return (f"курсор {lat:.4f} N {lon:.4f} E · ячейка сетки 10 км: i {i} j {j} · "
+                f"масштаб 1:{self.scale_denominator():,}".replace(",", " "))
 
     def readout(self, pos):
         p = self.mapToScene(pos)
@@ -258,7 +285,11 @@ class MapView(QGraphicsView):
 
     def set_curtain(self, on):
         """Satellite curtain: Aqua (MODIS) left of the divider, VIIRS (S-NPP, NOAA-20) right, same scale and centre."""
-        self.curtain = 0.5 if on else None
+        self.curtain = None
+        if on:                                   # the divider starts through the middle of the points (the fire),
+            xs = sorted(self.mapFromScene(p.pos()).x() for p in self.points)   # not an empty half of the map
+            mid = xs[len(xs) // 2] / max(1, self.viewport().width()) if xs else 0.5
+            self.curtain = max(0.1, min(0.9, mid))
         self._cache = None
         if self._split_cursor:
             self.viewport().setCursor(Qt.OpenHandCursor)
@@ -345,8 +376,7 @@ class MapView(QGraphicsView):
 
     def mouseMoveEvent(self, e):
         self.mouse = e.position().toPoint()
-        lat, lon, i, j = self.readout(self.mouse)
-        self.cursor_moved.emit(f"{lat:.4f} N {lon:.4f} E · i {i} j {j} · 1:{self.scale_denominator():,}".replace(",", " "))
+        self.cursor_moved.emit(self.readout_text(self.mouse))
         if self._dragging_curtain and not (e.buttons() & Qt.LeftButton):
             self._dragging_curtain = False       # the release was lost (focus change): stop following the mouse
         if self._dragging_curtain:
@@ -421,8 +451,11 @@ class MapView(QGraphicsView):
             tw = painter.fontMetrics().horizontalAdvance(label)
             painter.drawText(QRectF(x + 12, ly - 8, tw + 4, 16), Qt.AlignLeft | Qt.AlignVCenter, label)
             x += tw + 28
-        painter.drawText(QRectF(x, ly - 8, 320, 16), Qt.AlignLeft | Qt.AlignVCenter,
-                         "точка = срабатывание спутника · размер = мощность")
+        note = "точка = срабатывание спутника · размер = мощность"
+        if self.cells:                           # the ML layer is on: say what its frames mean
+            note += " · ML: жёлтая рамка — выше нормы, пунктир — вывод зависит от спутника"
+        painter.drawText(QRectF(x, ly - 8, painter.fontMetrics().horizontalAdvance(note) + 8, 16),
+                         Qt.AlignLeft | Qt.AlignVCenter, note)
         painter.setFont(mono)
         painter.setPen(QColor(TEXT2))                # ODbL attribution for the oblast borders
         painter.drawText(QRectF(vw - 230, vh - 18, 222, 14), Qt.AlignRight | Qt.AlignVCenter,
@@ -444,7 +477,7 @@ class MapView(QGraphicsView):
         painter.drawLine(QPointF(0, my), QPointF(vw, my))
         painter.drawLine(QPointF(mx, 0), QPointF(mx, vh))
         lat, lon, i, j = self.readout(self.mouse)
-        text = f"{lat:.4f} N  {lon:.4f} E\ni {i}  j {j}"
+        text = f"{lat:.4f} N  {lon:.4f} E\nячейка i {i}  j {j}"
         box = QRectF(mx + 12, my + 12, 150, 30)
         if box.right() > vw:
             box.moveRight(mx - 12)
@@ -493,7 +526,7 @@ class Calendar(QTableWidget):
         self.setHorizontalHeaderLabels(self.COLUMNS)
         self.verticalHeader().setVisible(False)
         self.verticalHeader().setDefaultSectionSize(24)
-        self.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeToContents)
+        self.horizontalHeader().setSectionResizeMode(QHeaderView.Interactive)   # sized in _fit_columns
         self.horizontalHeader().setStretchLastSection(True)
         self.setSelectionBehavior(QTableWidget.SelectRows)
         self.setEditTriggers(QTableWidget.NoEditTriggers)
@@ -506,7 +539,7 @@ class Calendar(QTableWidget):
         self.blockSignals(False)
         out = tools.get_coverage(self.conn, fs) if fs.bbox is None else {"rows": [], "truncated": False}
         self.rows, self.truncated = out["rows"], out["truncated"]
-        events = {e["event_id"]: e for e in self.conn.execute("SELECT * FROM source_event")}
+        self.events = {e["event_id"]: e for e in self.conn.execute("SELECT * FROM source_event")}
         if not self.rows:   # explicit placeholder, never a silent empty table
             self.setRowCount(1)
             msg = ("в фильтре нет строк календаря: платформа или комбинация не входит в окно пилота — "
@@ -516,6 +549,7 @@ class Calendar(QTableWidget):
                 it.setBackground(QBrush(QColor(LINE), Qt.BDiagPattern))
                 it.setForeground(QColor(TEXT2))
                 self.setItem(0, c, it)
+            self._fit_columns()
             return 0
         self.setRowCount(len(self.rows))
         for n, r in enumerate(self.rows):
@@ -525,12 +559,10 @@ class Calendar(QTableWidget):
                 state = "нет записей — наблюдаемость неизвестна"
             else:
                 state = "есть записи"
-            for ev_id in r["availability_event_ids"]:
-                ev = events.get(ev_id)
-                when = ev["starts_utc"].replace("T", " ").replace(":00Z", " UTC") if ev else ev_id
+            for when in self.stop_times(r):
                 state += f" · доставка остановлена {when}"
             if r["partial_snapshot_source_refs"]:
-                state += " · частичная дата снимка"
+                state += " · день в снимке неполный"
             values = [r["date_utc"], FILTER_RU[r["daynight"]].lower(), FILTER_RU.get(r["region_id"], r["region_id"]),
                       r["platform"],
                       "нет записей" if empty else str(r["positive_count"]),
@@ -545,7 +577,22 @@ class Calendar(QTableWidget):
                     it.setForeground(QColor(TEXT2))
                     it.setToolTip("Пустая строка: в снимке нет записей. Это не ноль и не «пожаров не было».")
                 self.setItem(n, c, it)
+        self._fit_columns()
         return len(self.rows)
+
+    def stop_times(self, row):
+        """Delivery-stop start times of a row's availability events, as shown to people."""
+        out = []
+        for ev_id in row["availability_event_ids"]:
+            ev = self.events.get(ev_id)
+            out.append(ev["starts_utc"].replace("T", " ").replace(":00Z", " UTC") if ev else ev_id)
+        return out
+
+    def _fit_columns(self):
+        """Content width plus room for the selection frame: a selected date is never cut to "2023-06-…"."""
+        self.resizeColumnsToContents()
+        for c in range(self.columnCount() - 1):
+            self.setColumnWidth(c, self.columnWidth(c) + 10)
 
     def _selected(self):
         sel = self.selectionModel().selectedRows()
@@ -560,7 +607,7 @@ class Calendar(QTableWidget):
             return
         rid = self.rows[n]["row_id"]
         menu = QMenu(self)
-        menu.addAction("Копировать row_id", lambda: QGuiApplication.clipboard().setText(rid))
+        menu.addAction("Копировать id строки", lambda: QGuiApplication.clipboard().setText(rid))
         menu.addAction("Спросить аналитика об этой строке", lambda: self.ask_row.emit(rid))
         menu.exec(e.globalPos())
 
@@ -734,7 +781,8 @@ class MainWindow(QMainWindow):
         self.analyst_view.setOpenLinks(False)
         self.analyst_view.anchorClicked.connect(self._evidence_clicked)
         self.question = QLineEdit()
-        self.question.setPlaceholderText("Например: почему у VIIRS больше обнаружений, чем у Aqua?")
+        self.question.setPlaceholderText("Ваш вопрос о данных на экране")
+        self.question.setToolTip("Например: почему у VIIRS больше обнаружений, чем у Aqua? Enter — отправить")
         self.question.returnPressed.connect(self.ask)
         self.ask_btn = QPushButton("Спросить")
         self.ask_btn.clicked.connect(self.ask)
@@ -768,7 +816,7 @@ class MainWindow(QMainWindow):
         # map keeps >= 75 % of the window area at 1920x1080 with the inspector closed (smoke test measures it)
         bottom.setTitleBarWidget(QWidget())     # the day strip is the timeline's own header; dock is pinned (no drag)
         self.resizeDocks([bottom], [130], Qt.Vertical)
-        self.resizeDocks([left, right], [140, 300], Qt.Horizontal)
+        self.resizeDocks([left, right], [165, 300], Qt.Horizontal)     # 165: the period name fits uncut
         self.inspector_dock, self.filters_dock, self.timeline_dock = right, left, bottom
         self.setMenuWidget(self._header())
         right.hide()                     # opens on first selection (strategy: inspector after selection)
@@ -831,6 +879,8 @@ class MainWindow(QMainWindow):
             self.source_labels[plat] = lab
         snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
         self.snap_label = QLabel(f"снимок {snap}")
+        self.snap_label.setToolTip("Версия данных пилота: начало хеша файла-контракта. По ней справку и экспорт "
+                                   "можно сверить с исходными файлами NASA")
         self.clock = QLabel()
         lay.addWidget(self.snap_label)
         lay.addWidget(self.clock)
@@ -859,18 +909,23 @@ class MainWindow(QMainWindow):
         if not getattr(self, "_present_on", False):
             # isHidden, not isVisible: a calendar inside a hidden timeline (Ctrl+J, F11) is not "hidden" itself
             self._present_saved = (not self.inspector_dock.isHidden(), not self.calendar.isHidden(),
-                                   self.filters_dock.width(), self.timeline_dock.height())
+                                   self.filters_dock.width(), self.timeline_dock.height(),
+                                   self.inspector_dock.width() if not self.inspector_dock.isHidden() else 300)
             self.inspector_dock.hide()
             self.calendar.hide()                 # the day strip stays: it is the time axis of the story
             set_theme("light")
             app.setStyleSheet(qss(13))
             self.resizeDocks([self.timeline_dock], [self.strip.height()], Qt.Vertical)    # no empty band
             self.resizeDocks([self.filters_dock], [220], Qt.Horizontal)                   # 13 pt labels fit
+            self.inspector_dock.setMinimumWidth(470)     # 13 pt: all four tabs and the question box stay readable
             self._present_on = True
         else:
             set_theme("dark")
             app.setStyleSheet(qss())
-            inspector, calendar, filters_w, timeline_h = self._present_saved
+            inspector, calendar, filters_w, timeline_h, inspector_w = self._present_saved
+            self.inspector_dock.setMinimumWidth(0)
+            if self.inspector_dock.isVisible():  # opened during F5: shrink it now, a hidden dock cannot be resized
+                self.resizeDocks([self.inspector_dock], [inspector_w], Qt.Horizontal)
             self.calendar.setVisible(calendar)
             if getattr(self, "_focus_on", False):
                 self._focus_saved[2] = inspector     # F11 still on: the inspector comes back when F11 ends
@@ -878,6 +933,8 @@ class MainWindow(QMainWindow):
                 self.inspector_dock.setVisible(inspector)
             self.resizeDocks([self.timeline_dock], [timeline_h], Qt.Vertical)
             self.resizeDocks([self.filters_dock], [filters_w], Qt.Horizontal)
+            if self.inspector_dock.isVisible():
+                self.resizeDocks([self.inspector_dock], [inspector_w], Qt.Horizontal)
             self._present_on = False
         self._repaint_theme()
 
@@ -938,7 +995,7 @@ class MainWindow(QMainWindow):
         """F1: what is on the screen, what can be done, what data is inside. Returns the dialog."""
         dlg = QDialog(self)
         dlg.setWindowTitle("HARMONY: что здесь есть")
-        dlg.resize(760, 640)
+        dlg.resize(780, 760)
         lay = QVBoxLayout(dlg)
         view = QTextBrowser()
         view.setHtml(help_html())
@@ -1066,6 +1123,7 @@ class MainWindow(QMainWindow):
     def _filters(self):
         w = QWidget()
         lay = QVBoxLayout(w)
+        lay.setContentsMargins(6, 6, 6, 6)       # with the 165 px dock the full period name fits in the box
         self.window_box = QComboBox()
         self.window_box.addItems(list(WINDOWS))
         lay.addWidget(QLabel("ПЕРИОД"))
@@ -1091,7 +1149,7 @@ class MainWindow(QMainWindow):
         self.curtain_box = QCheckBox("Шторка")
         self.curtain_box.setToolTip("Слева от линии — только Aqua (MODIS), справа — только VIIRS (S-NPP, NOAA-20); "
                                     "общий масштаб и центр. Линию можно тянуть мышью.")
-        self.curtain_box.toggled.connect(self.map.set_curtain)
+        self.curtain_box.toggled.connect(self._curtain)
         lay.addWidget(self.curtain_box)
         lay.addStretch(1)
         self.export_btn = QPushButton("Экспорт…")
@@ -1102,8 +1160,16 @@ class MainWindow(QMainWindow):
         self.report_btn.setToolTip("Справка по событию: карта, календарь, ограничения, штамп (Ctrl+P)")
         self.report_btn.clicked.connect(self.report_dialog)
         lay.addWidget(self.report_btn)
-        w.setMinimumWidth(140)
+        w.setMinimumWidth(165)
         return w
+
+    def _curtain(self, on):
+        """A calendar row highlight dims every other point; the satellite comparison needs all of them bright."""
+        if on and self.map.highlight is not None:
+            self.calendar.clearSelection()
+            self.map.show_detections(self.bus.fs)
+            self.inspector.setHtml(EMPTY_CARD)   # the row card would describe a selection that is gone
+        self.map.set_curtain(on)
 
     def _toggled(self, cb, keys, on):
         """The last box of a group cannot be unchecked: the views must always show what the boxes show."""
@@ -1164,11 +1230,10 @@ class MainWindow(QMainWindow):
                                   f"{', '.join(sorted(fs.platforms))} · {dn}")
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
         self._last_render = None                 # plain text card: styled by the stylesheet, nothing to re-render
-        self.analyst_view.setPlainText(card.answer["text"] + "\n\nОграничения: " +
-                                       ", ".join(card.answer["limitations"]))
-        snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
+        self.analyst_view.setPlainText(ANALYST_HINT + "\n\n" + humanize(card.answer["text"]) + "\n\nОграничения: " +
+                                       "; ".join(rule_title(x) for x in card.answer["limitations"]))
         more = " (показаны первые 200)" if self.calendar.truncated else ""
-        self.state_label.setText(f"{n_points} тчк · {n_rows} строк{more} · снимок {snap}")
+        self.state_label.setText(f"точек на карте: {n_points} · строк календаря: {n_rows}{more}")
         self.counts = {"detections_on_map": n_points, "calendar_rows": n_rows, "ml_cells": n_ml,
                        "empty_rows_labelled": sum(self.calendar.item(i, 4).text() == "нет записей"
                                                   for i in range(n_rows))}
@@ -1213,8 +1278,7 @@ class MainWindow(QMainWindow):
             ids = tools.filter_limits(self.conn, fs)
         except tools.ToolError:
             ids = []
-        kb = json.loads(tools.knowledge_path().read_text(encoding="utf-8"))
-        rules = {r["id"]: r for r in kb["rules"]}
+        rules = _rules()
         items = [f"<b>{esc(rules[i]['title'])}</b><br><span style='color:{TEXT2}'>{esc(rules[i]['body'])}</span>"
                  if i in rules else esc(i) for i in ids]
         self.limits_view.setHtml("<br><br>".join(items) or "Для этого фильтра особых ограничений нет.")
@@ -1284,13 +1348,15 @@ class MainWindow(QMainWindow):
             head = "<p style='color:%s'>Аналитик · GPT-6.1 Sol · ответ прошёл проверку</p>" % TEXT2
         else:
             head = "<p style='color:%s'>Карточка по правилам%s</p>" % (TEXT2, f": {esc(res.reason)}" if res.reason else "")
-        body = f"<p style='color:{TEXT2 if stale else TEXT}'>{esc(a['text'])}</p>"
-        ev = "".join(f"<li><a href='row:{esc(e)}' style='color:{TEXT}'>{esc(e)}</a></li>" if "|" in e and not stale
-                     else f"<li>{esc(e)}</li>" for e in a["evidence"])   # stale: no links into the new filter
-        lim = ", ".join(esc(x) for x in a["limitations"])
-        html = (f"<p style='color:{TEXT2}'>Вопрос: {esc(question)}</p>"
+        body = f"<p style='color:{TEXT2 if stale else TEXT}'>{esc(humanize(a['text']))}</p>"
+        ev = "".join(f"<li><a href='row:{esc(e)}' style='color:{TEXT}'>{esc(humanize(e))}</a></li>"
+                     if "|" in e and not stale else f"<li>{esc(humanize(e))}</li>"
+                     for e in a["evidence"])   # stale: no links into the new filter
+        lim = "; ".join(esc(rule_title(x)) for x in a["limitations"])
+        html = (f"<p style='color:{TEXT2}'>Вопрос: {esc(humanize(question))}</p>"
                 + (f"<p style='color:{TEXT2}'>{esc(note)}</p>" if note else "") + head + body
-                + (f"<p style='color:{TEXT2}'>Основание:</p><ul>{ev}</ul>" if ev else "")
+                + (f"<p style='color:{TEXT2}'>Основание{'' if stale else ' (клик — строка в календаре)'}:</p>"
+                   f"<ul>{ev}</ul>" if ev else "")
                 + (f"<p style='color:{TEXT2}'>Ограничения: {lim}</p>" if lim else ""))
         self.analyst_view.setHtml(html)
 
@@ -1307,19 +1373,28 @@ class MainWindow(QMainWindow):
 
     def select_row(self, row):
         self.inspector_dock.show()
+        if self.tabs.currentIndex() != 1:        # the card is on «Объект»; the analyst answer stays in view when
+            self.tabs.setCurrentIndex(0)         # its evidence link selects the row
         key = (row["date_utc"], row["daynight"], row["region_id"], row["platform"])
         self.map.show_detections(self.bus.fs, highlight=key)
-        lines = [f"<b>{esc(row['row_id'])}</b>", f"дата UTC {row['date_utc']} · {row['daynight']}",
-                 f"источник: {esc(', '.join(row['source_refs']))}",
-                 f"версия: {esc(', '.join(row['record_versions']))} ({row['product']})"]
+        lines = [f"<b>{row['date_utc']} UTC · {FILTER_RU[row['daynight']].lower()} · "
+                 f"{esc(FILTER_RU.get(row['region_id'], row['region_id']))} · {esc(row['platform'])}</b>"]
         if row["positive_count"] is None:
             lines.append("Нет записей в снимке. Наблюдаемость неизвестна — это не ноль.")
         else:
             lines.append(f"обнаружений: {row['positive_count']}, ячеек 10 км: {row['positive_cells']}")
+        lines += [f"доставка данных остановлена {esc(t)}" for t in self.calendar.stop_times(row)]
+        if row["partial_snapshot_source_refs"]:
+            lines.append("день в снимке неполный")
+        lines += [f"файл NASA: {esc(', '.join(row['source_refs']))}",
+                  f"версия: {esc(', '.join(row['record_versions']))} "
+                  f"({esc(PRODUCT_RU.get(row['product'], row['product']))})",
+                  f"id строки: {esc(row['row_id'])}"]     # no inline colour: the card is not repainted on F5
         self.inspector.setHtml("<br>".join(lines))
 
     def show_detection(self, det_id):
         self.inspector_dock.show()
+        self.tabs.setCurrentIndex(0)
         self.calendar.blockSignals(True)          # the inspector now shows a point, not the old row
         self.calendar.clearSelection()
         self.calendar.blockSignals(False)
@@ -1341,15 +1416,20 @@ class MainWindow(QMainWindow):
                             break
             except OSError:
                 pass
-            raw.append(f"{esc(s['source'])} : строка {s['line']}<br>" +
+            raw.append(f"файл NASA {esc(s['source'])}, строка {s['line']}:<br>" +
                        (f"<code>{found}</code>" if found else "строка не найдена в файле"))
         frp = "—" if d["frp"] is None else f"{d['frp']} МВт"
         when = d["acq_utc"].replace("T", " ").replace(":00Z", " UTC")
+        conf = str(d["confidence"])
+        conf += f" ({CONF_RU[conf]})" if conf in CONF_RU else ""
+        kind = "—" if d["type"] is None else str(d["type"])
+        kind += f" ({TYPE_RU[kind]})" if kind in TYPE_RU else ""
         self.inspector.setHtml(
-            f"<b>{d['platform']}</b> · {when} · {d['daynight']}<br>"
-            f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка i {d['cell_i']} j {d['cell_j']}<br>"
-            f"FRP {frp} · confidence {esc(str(d['confidence']))} (класс продукта, не вероятность) · "
-            f"type {esc(str(d['type']))}<br>id {det_id[:16]}…<br><br>" + "<br>".join(raw)
+            f"<b>{d['platform']}</b> · {when} · {FILTER_RU[d['daynight']].lower()}<br>"
+            f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка 10 км i {d['cell_i']} j {d['cell_j']}<br>"
+            f"мощность (FRP) {frp} · достоверность {esc(conf)} — класс продукта, не вероятность<br>"
+            f"тип {esc(kind)}<br>id точки {det_id[:16]}…<br><br>"
+            + "<br>".join(raw)
             + "<br><br>" + self._ml_note(d))
 
     def _ml_note(self, d):
@@ -1357,7 +1437,8 @@ class MainWindow(QMainWindow):
         week = f"{y}-W{w:02d}"
         rows = [r for r in tools.anomaly_rows(self.conn, self.bus.fs, cell=(d["cell_i"], d["cell_j"]), iso_week=week)
                 if r["platform"] == d["platform"] and r["daynight"] == d["daynight"]]
-        head = f"<b>Эксперимент ML</b> · {week} · {d['platform']} {d['daynight']} — не замена данных, не аномалия<br>"
+        head = (f"<b>Эксперимент ML</b> · неделя {week} · {d['platform']}, {FILTER_RU[d['daynight']].lower()} — "
+                f"не замена данных, не аномалия<br>")
         if not rows:
             return head + "Оценки нет (мало истории ячейки или платформа вне модели). Неизвестно — не ноль."
         r = rows[0]
@@ -1366,7 +1447,7 @@ class MainWindow(QMainWindow):
             f"наблюдено в ячейке за неделю: {r['observed']}; ожидаемо по норме: {r['expected']:g} "
             f"(5–95%: {r['p_lower']:g}–{r['p_upper']:g}), если записи есть<br>"
             f"{'выше нормы, покрытие неизвестно' if r['above_norm'] else 'в пределах нормы'} · "
-            f"source_sensitive: {sens}<br>модель {esc(r['model_version'])}"
+            f"вывод зависит от спутника: {sens}<br>модель {esc(r['model_version'])}"
             + (" · этот год входил в обучение: описание подгонки, не проверка" if r["in_training"] else ""))
 
 
@@ -1420,6 +1501,24 @@ def _deficit_chart(items, tau, w, h, theme):
 
 EMPTY_CARD = ("<b>Ничего не выбрано</b><br>Кликните по точке на карте: откроются спутник, время и строка файла NASA. "
               "Кликните по строке календаря: её точки подсветятся на карте.")
+ANALYST_HINT = ("Напишите вопрос в поле внизу и нажмите Enter. Например: «Почему у VIIRS больше обнаружений, чем "
+                "у Aqua?» ИИ отвечает только по данным на экране; без сети — по правилам из базы.\n\n"
+                "Пока вопроса нет, вот сводка по правилам для текущего фильтра:")
+REASON_RU = {   # recovery forecast_reason (stored in English by the rules) -> label for people
+    "cover changed: no recovery term": "покров сменился, срок восстановления не считается",
+    "already recovered": "уже восстановилась",
+    "deficit does not decrease": "дефицит не уменьшается",
+    "deficit does not decrease (k <= 0)": "дефицит не уменьшается",
+    "deficit reached zero": "дефицит дошёл до нуля",
+    "fewer than 2 post-fire seasons or no positive first-season deficit":
+        "меньше двух сезонов после пожара или в первый сезон дефицита нет",
+    "decrease of the deficit is not distinguishable from zero (slope within its error)":
+        "снижение дефицита в пределах погрешности"}
+
+
+def rules_version_ru(v):
+    m = re.fullmatch(r"recovery_rules_v(\d+)", v or "")
+    return f"правила восстановления, версия {m[1]}" if m else v
 
 
 def help_html():
@@ -1451,6 +1550,8 @@ def help_html():
         "Заштрихованная строка — записей нет. Это не ноль и не «пожаров не было»: что там было, неизвестно.</p>"
         "<p><b>Справа — инспектор.</b> Открывается по клику или по F4. Вкладки: «Объект», «Аналитик», "
         "«Ограничения», «Гари».</p>"
+        "<p><b>Самая нижняя строка.</b> Слева — координаты под курсором, ячейка сетки 10 км (номера i и j) и "
+        "масштаб. Справа — сколько точек на карте и строк в календаре и в каком режиме работает ИИ.</p>"
         f"<h3>Что можно сделать</h3><table>{table}</table>"
         "<h3>Какие данные внутри</h3>"
         f"<p>Пилот: две области (Восток и Север) и два периода: {esc(periods)}. Источник — NASA FIRMS, файлы "
@@ -1462,8 +1563,10 @@ def recovery_html(out, conn=None):
     """Inspector tab "Восстановление": rule statuses and recovery_forecast only, fixed Russian labels.
     With a DB connection each burn also gets its stored season-by-season deficit as a small bar chart."""
     if not out["rows"]:
-        return ("<b>После пожара</b><br>Восстановление не рассчитано: для гарей в этом фильтре нет данных "
-                "(нужна выгрузка индексов растительности по токену Earthdata). Срок не оценён.")
+        return ("<b>После пожара</b><br>Восстановление не рассчитано: снимки растительности для гарей в этом "
+                "фильтре ещё не загружены в программу. Срок не оценён.<br><br>"
+                f"<span style='color:{TEXT2}'>Когда данные будут загружены, здесь появится каждая гарь: статус "
+                "по правилам, дефицит зелени по сезонам и ожидаемый срок восстановления.</span>")
     parts = []
     for r in out["rows"]:
         flags = [FLAG_RU[k] for k, v in r["flags"].items() if v]
@@ -1474,8 +1577,10 @@ def recovery_html(out, conn=None):
             term = (f"восстановление ожидается через {rng} сезона после пожара (P10–P90), "
                     f"{'грубая оценка по 2 сезонам' if fc['rough'] else 'кривая по ' + str(len(r['seasons_post'])) + ' сезонам'}")
         else:
-            term = f"срок не оценён ({esc(r['forecast_reason'] or 'нет данных')})"
-        d = "—" if r["d_last"] is None else f"{r['d_first']:g} → {r['d_last']:g} (порог τ {r['tau']:g}, σ {r['sigma']:g})"
+            reason = r["forecast_reason"]
+            term = f"срок не оценён ({esc(REASON_RU.get(reason, reason) or 'нет данных')})"
+        d = "—" if r["d_last"] is None else (f"{r['d_first']:g} → {r['d_last']:g} (порог τ {r['tau']:g}, "
+                                             f"разброс до пожара σ {r['sigma']:g})")
         chart = ""
         if conn is not None and r["d_last"] is not None:
             burn_id, product, vi = r["recovery_id"].rsplit("|", 2)      # a burn id may itself contain "|"
@@ -1491,7 +1596,7 @@ def recovery_html(out, conn=None):
             + f" · {r['sensor']}, {r['index']}<br>"
             f"Статус: <b>{STATUS_RU[r['status']]}</b>" + (f" · {', '.join(flags)}" if flags else "") + "<br>"
             f"Дефицит зелени к соседям: {d}<br>{chart}{term}<br>"
-            f"контрольных точек: {r['control_points']} · правила {esc(r['method_version'])}<br>"
+            f"контрольных точек: {r['control_points']} · {esc(rules_version_ru(r['method_version']))}<br>"
             f"<span style='color:{TEXT2}'>Причину не называем: «зелень ниже соседей», а не выпас или эрозия.</span>")
     return "<br><br>".join(parts)
 
