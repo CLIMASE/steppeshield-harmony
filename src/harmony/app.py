@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import analyst, db, export, fonts, ingest, passes, report, static_mask, tools
+from . import analyst, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -1777,8 +1777,31 @@ class MainWindow(QMainWindow):
             + (f"маска повторяемости: {esc(static_mask.LABEL)}<br>" if static_mask.is_static(d["lat"], d["lon"]) else "")
             + f"id точки {det_id[:16]}…<br><br>"
             + self._pixel_passport(d, record) + "<br><br>"
+            + self._fire_note(det_id) + "<br><br>"
             + "<br>".join(raw)
             + "<br><br>" + self._ml_note(d))
+
+    def _fire_note(self, det_id):
+        """The point's fire object (harmony.fire_objects): first and last detection, which satellites saw it, each
+        with its own count. No number of fires anywhere: objects are a grouping, not fires."""
+        fs = self.bus.fs
+        # ponytail: grouped on the UI thread, ~0.2 s per pilot filter; move to a worker for a year of data (O(n²) per
+        # dense bucket in fire_objects.group)
+        if getattr(self, "_objects", (None,))[0] != fs:
+            self._objects = (fs, {k: o for o in fire_objects.fire_objects(self.conn, fs) for k in o.det_ids})
+        o = self._objects[1].get(det_id)
+        if o is None:
+            d = self.conn.execute("SELECT lat, lon FROM detection WHERE det_id=?", (det_id,)).fetchone()
+            return ("<b>Очаг</b>: " + ("точка на постоянном источнике тепла, в очаги не входит"
+                                       if d and static_mask.is_static(d["lat"], d["lon"]) else
+                                       "точка вне очагов текущего фильтра"))
+        seen = ", ".join(f"{p} (детекций {o.n_by_platform[p]})" for p in o.platforms)
+        hours = fire_objects.LINK_TIME.total_seconds() / 3600
+        return (f"<b>Очаг</b> — детекции рядом по месту (до {fire_objects.LINK_KM:g} км) и времени (до {hours:g} ч), "
+                f"все показанные спутники вместе; это группировка, а не число пожаров<br>первая детекция "
+                f"{o.first_utc:%Y-%m-%d %H:%M} UTC, последняя {o.last_utc:%Y-%m-%d %H:%M} UTC · видели: {seen} "
+                f"(пиксели разные — числа детекций приборов не сравнимы)"
+                + ("<br>очаг может продолжаться за датами фильтра" if o.may_be_cut else ""))
 
     def _pixel_passport(self, d, record):
         """Draw the point's ground footprint on the map and say in the card why one fire gives different counts.

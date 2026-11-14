@@ -800,6 +800,34 @@ class Window(unittest.TestCase):
         self.assertNotIn("маска повторяемости", w.inspector.toPlainText())
         w.refresh(w.bus.fs)
 
+    def test_fire_object_in_card(self):
+        """Point card: its fire object (first/last detection, satellites with their own counts), no fire count."""
+        from harmony import fire_objects, static_mask
+        w = self.win
+        objs = fire_objects.fire_objects(w.conn, w.bus.fs)
+        big = max(objs, key=lambda o: len(o.det_ids))
+        w.show_detection(big.det_ids[0])
+        card = w.inspector.toPlainText()
+        self.assertIn(f"первая детекция {big.first_utc:%Y-%m-%d %H:%M} UTC", card)
+        self.assertIn(f"последняя {big.last_utc:%Y-%m-%d %H:%M} UTC", card)
+        for p in big.platforms:
+            self.assertIn(f"{p} (детекций {big.n_by_platform[p]})", card)
+        self.assertNotIn(f"детекций {sum(big.n_by_platform.values())}", card)  # never added across satellites
+        self.assertIn("а не число пожаров", card)
+        cached = w._objects
+        w.checks["S-NPP"].setChecked(False)                                  # a new filter regroups
+        try:
+            w.show_detection(next(p.data(0) for p in w.map.points))
+            self.assertIsNot(w._objects, cached)
+            self.assertNotIn("S-NPP (детекций", w.inspector.toPlainText())
+        finally:
+            w.checks["S-NPP"].setChecked(True)
+        pos = {r[0]: (r[1], r[2]) for r in w.conn.execute("SELECT det_id, lat, lon FROM detection")}
+        static = next(p.data(0) for p in w.map.points if static_mask.is_static(*pos[p.data(0)]))
+        w.show_detection(static)
+        self.assertIn("в очаги не входит", w.inspector.toPlainText())
+        w.refresh(w.bus.fs)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
