@@ -63,6 +63,7 @@ CONF_RU = {"l": "низкая", "n": "номинальная", "h": "высок�
            "high": "высокая"}
 TYPE_RU = {"0": "предположительно пожар растительности", "1": "вулкан", "2": "другой постоянный источник тепла",
            "3": "в море (шельф, платформы)"}    # FIRMS "type" codes
+STATIC_TYPES, STATIC_NOTE = {"2", "3"}, "статичный источник, не растительный пожар"   # label only; counts unchanged
 ROW_ID = re.compile(r"[\w.-]+\|(east|north)\|(\d{4}-\d{2}-\d{2})\|([DN])\|(aqua|snpp|noaa20)")
 
 
@@ -234,7 +235,7 @@ class MapView(QGraphicsView):
         self.fs, self.highlight = fs, highlight  # kept so a theme or mode switch can repaint without losing the selection
         where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
         rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, acq_utc, daynight, region_id, "
-                                 f"cell_i, cell_j "
+                                 f"cell_i, cell_j, type "
                                  f"FROM detection WHERE {where} ORDER BY frp", params).fetchall()
         for r in rows:
             shape, color = PLATFORM_STYLE[r["platform"]]
@@ -257,7 +258,8 @@ class MapView(QGraphicsView):
             then = ", тогда было UTC+6" if r["acq_date"] < "2024-03-01" else ""   # Kazakhstan: UTC+5 since 01.03.2024
             item.setToolTip(f"{r['platform']} · {utc_text(r['acq_utc'])} ({kz_time(r['acq_utc'])} по UTC+5{then}), "
                             f"{FILTER_RU[r['daynight']].lower()} · "
-                            f"мощность (FRP) {frp} · клик — подробно")
+                            f"мощность (FRP) {frp}"
+                            + (f" · {STATIC_NOTE}" if r["type"] in STATIC_TYPES else "") + " · клик — подробно")
             self.scene().addItem(item)
             self.points.append(item)
         self._show_grid(rows)
@@ -1593,7 +1595,9 @@ class MainWindow(QMainWindow):
             f"<b>{d['platform']}</b> · {when} · {FILTER_RU[d['daynight']].lower()}<br>"
             f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка 10 км i {d['cell_i']} j {d['cell_j']}<br>"
             f"мощность (FRP) {frp} · достоверность {esc(conf)} — класс продукта, не вероятность<br>"
-            f"тип {esc(kind)}<br>id точки {det_id[:16]}…<br><br>"
+            f"тип {esc(kind)}<br>"
+            + (f"<b>{STATIC_NOTE}</b> (в подсчётах точка остаётся)<br>" if d["type"] in STATIC_TYPES else "")
+            + f"id точки {det_id[:16]}…<br><br>"
             + self._pixel_passport(d, record) + "<br><br>"
             + "<br>".join(raw)
             + "<br><br>" + self._ml_note(d))

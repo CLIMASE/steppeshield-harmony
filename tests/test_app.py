@@ -559,6 +559,23 @@ class Window(unittest.TestCase):
         self.assertNotIn("до 01.03.2024", w.inspector.toPlainText())
         w.refresh(w.bus.fs)
 
+    def test_static_sources(self):
+        """FIRMS type 2 (static land source) and 3 (offshore) are labelled, never dropped from the counts."""
+        w, a = self.win, self.app_mod
+        types = dict(w.conn.execute("SELECT det_id, type FROM detection").fetchall())
+        marked = {p.data(0) for p in w.map.points if a.STATIC_NOTE in p.toolTip()}
+        self.assertEqual(marked, {p.data(0) for p in w.map.points if types[p.data(0)] in ("2", "3")})
+        self.assertEqual(len(marked), 20)                                    # east, 08–14.06.2023: 19 + 1
+        self.assertEqual({types[d] for d in marked}, {"2", "3"})
+        self.assertEqual(w.counts["detections_on_map"], 3217)
+        static = next(iter(marked))
+        w.show_detection(static)
+        self.assertIn(a.STATIC_NOTE, w.inspector.toPlainText())
+        fire = next(p.data(0) for p in w.map.points if types[p.data(0)] == "0")
+        w.show_detection(fire)
+        self.assertNotIn(a.STATIC_NOTE, w.inspector.toPlainText())
+        w.refresh(w.bus.fs)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
