@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import analyst, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
+from . import about, analyst, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -1290,7 +1290,33 @@ class MainWindow(QMainWindow):
         view = QTextBrowser()
         view.setHtml(help_html())
         lay.addWidget(view)
+        row = QHBoxLayout()
+        about_btn = QPushButton("О программе")
+        about_btn.clicked.connect(lambda: self.show_about(parent=dlg))
         close = QPushButton("Понятно")
+        close.clicked.connect(dlg.accept)
+        row.addWidget(about_btn)
+        row.addWidget(close, 1)
+        lay.addLayout(row)
+        if modal:
+            dlg.exec()
+            dlg.deleteLater()
+        return dlg
+
+    def show_about(self, modal=True, parent=None):
+        """«О программе»: version, what it does and does not do, data and licences (harmony.about). Returns it.
+        The text is built once per window: about_html() may call git (up to 5 s) in a source checkout."""
+        if getattr(self, "_about_html", None) is None:
+            self._about_html = about.about_html()
+        dlg = QDialog(parent or self)
+        dlg.setWindowTitle("О программе SteppeShield HARMONY")
+        dlg.resize(780, 760)
+        lay = QVBoxLayout(dlg)
+        view = QTextBrowser()
+        view.setOpenExternalLinks(False)
+        view.setHtml(self._about_html)
+        lay.addWidget(view)
+        close = QPushButton("Закрыть")
         close.clicked.connect(dlg.accept)
         lay.addWidget(close)
         if modal:
@@ -1313,6 +1339,7 @@ class MainWindow(QMainWindow):
                  ("следующий пролёт (Alt+→)", lambda: self.step_pass(1)),
                  ("предыдущий пролёт (Alt+←)", lambda: self.step_pass(-1)),
                  ("инспектор (F4)", lambda: self._toggle(self.inspector_dock)),
+                 ("о программе: версия, данные, лицензии", self.show_about),
                  ("спросить аналитика", lambda: self._prefill(""))]
         return cmds
 
@@ -1932,6 +1959,8 @@ def help_html():
             ("Сохранить таблицу и метаданные", "кнопка «Экспорт…» или Ctrl+E"),
             ("Справка по событию в PDF", "кнопка «Справка PDF…» или Ctrl+P"),
             ("Найти любое действие", "Ctrl+K и начать печатать: «9 июня», «север», «экспорт»"),
+            ("О программе", "версия, источники данных и лицензии: кнопка «О программе» внизу этого окна или Ctrl+K "
+                            "«о программе»"),
             ("Показ на проекторе", "F5: светлая тема и крупный шрифт; F11: только карта"),
             ("Скрыть или показать панели", "F4 инспектор, Ctrl+B фильтры, Ctrl+J таблица")]
     table = "".join(f"<tr><td style='padding:3px 14px 3px 0'><b>{esc(a)}</b></td><td>{esc(b)}</td></tr>" for a, b in rows)

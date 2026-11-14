@@ -828,6 +828,32 @@ class Window(unittest.TestCase):
         self.assertIn("в очаги не входит", w.inspector.toPlainText())
         w.refresh(w.bus.fs)
 
+    def test_about_window(self):
+        """«О программе» from Ctrl+K and from the F1 help: harmony.about text; F1 lists it."""
+        from unittest import mock
+        from harmony import about
+        w = self.win
+        dlg = w.show_about(modal=False)
+        try:
+            self.assertIn("SteppeShield HARMONY", dlg.windowTitle())
+            text = dlg.findChild(self.app_mod.QTextBrowser).toPlainText()
+            self.assertIn("Чего не делает", text)
+            self.assertIn("Спутники не складываются", text)
+        finally:
+            dlg.deleteLater()
+        with mock.patch.object(w, "show_about") as shown:
+            w.palette("о программе")
+            shown.assert_called_once()
+        self.assertIn("О программе", self.app_mod.help_html())
+        help_dlg = w.show_help(modal=False)
+        try:
+            btn = next(b for b in help_dlg.findChildren(self.app_mod.QPushButton) if b.text() == "О программе")
+            with mock.patch.object(w, "show_about") as shown:
+                btn.click()
+                shown.assert_called_once()
+        finally:
+            help_dlg.deleteLater()
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
