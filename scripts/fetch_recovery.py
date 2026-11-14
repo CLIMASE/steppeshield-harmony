@@ -320,8 +320,13 @@ def main(work=None):
     from harmony import db, ingest, recovery
     from harmony.paths import user_db_path
     conn = db.connect(user_db_path())
-    out = ingest.ingest_recovery(conn, {**BURN, "area_ha": est}, work / "points.csv",
-                                 [p for p in vi_f.values() if is_sample(p)])
+    samples = [p for p in vi_f.values() if is_sample(p)]
+    skipped = [p.name for p in vi_f.values() if p not in samples]
+    if any("lookup" not in n.lower() for n in skipped):   # only lookup tables may be left out, never a sample
+        sys.exit(f"not a point sample and not a lookup table: {skipped}")
+    if skipped:
+        print(f"lookup tables left out: {skipped}", flush=True)
+    out = ingest.ingest_recovery(conn, {**BURN, "area_ha": est}, work / "points.csv", samples)
     recovery.run(conn, BURN["burn_id"])
     print(json.dumps(out, ensure_ascii=False))
 
