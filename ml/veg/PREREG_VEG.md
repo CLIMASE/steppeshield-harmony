@@ -111,3 +111,13 @@ the text above, this section holds.
 - **Interim run**: if all 500 points are not read in time, the model is trained and scored on the first part that
   gives at least 30 rows in each of train, validation and test. Such a result is labelled "interim, N of 500 points"
   and is replaced by the run on all 500 points when it is ready. Nothing else in the protocol changes.
+
+## Amendment 5 (2026-11-15, before any NDVI was read and before any result)
+
+- **Land cover**: Planetary Computer has no MCD12Q1. The land-cover class comes from ESA CCI / C3S Land Cover v2.1.1
+  (300 m, yearly, STAC collection `esa-cci-lc`, class of the 1/360° pixel that contains the point). Planetary
+  Computer has its years up to 2020, so the class of the year before the fire is taken from min(fire year − 1, 2020):
+  fires of 2022 and 2023 use the 2020 map. This is a limit and is written into the report.
+- **Cropland rule** in CCI classes: 10, 11, 12, 20, 30 (rainfed, herbaceous, tree-crop, irrigated cropland, and
+  mosaic with more than 50 % cropland). The feature `lc` is the CCI class code.
+- If the AppEEARS task with MCD12Q1 arrives, the run on AppEEARS data uses the original rule (IGBP 12 and 14).
