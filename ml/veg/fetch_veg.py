@@ -44,7 +44,7 @@ def weather(work):
         url = POWER + "?" + urllib.parse.urlencode({
             "parameters": PARAMS, "community": "AG", "latitude": lat, "longitude": lon,
             "start": START.strftime("%Y%m%d"), "end": END.strftime("%Y%m%d"), "format": "JSON"})
-        for attempt in range(8):
+        for attempt in range(240):               # about 2 hours of retries: the network here drops often
             try:
                 with urllib.request.urlopen(url, timeout=120) as r:
                     data = json.loads(r.read())
