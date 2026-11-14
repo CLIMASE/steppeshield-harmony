@@ -5,6 +5,7 @@ packages were read from the installed package metadata (see THIRD_PARTY_LICENSES
 """
 import html
 import subprocess
+from functools import lru_cache
 from pathlib import Path
 
 from . import __version__
@@ -61,7 +62,11 @@ SOFTWARE = [
     ("SQLite", "общественное достояние"),
 ]
 
+# Qt rich text ignores most CSS on tables; cellpadding/cellspacing keep the columns apart.
+TABLE = '<table cellpadding="4" cellspacing="0">'
 
+
+@lru_cache(maxsize=1)
 def commit():
     """Short git commit of a source checkout; None in the built exe or without git."""
     root = Path(__file__).resolve().parents[2]
@@ -92,8 +97,8 @@ def about_html(commit_id=None):
         "<h3>Что делает</h3>" + _ul(DOES) +
         "<h3>Чего не делает</h3>" + _ul(DOES_NOT) +
         "<h3>Оговорки</h3>" + _ul(CAVEATS) +
-        "<h3>Данные</h3><table><tr><th>Источник</th><th>Для чего</th><th>Условия</th></tr>" + rows + "</table>"
-        "<h3>Программы и шрифты</h3><table><tr><th>Компонент</th><th>Лицензия</th></tr>" + soft + "</table>"
+        "<h3>Данные</h3>" + TABLE + "<tr><th>Источник</th><th>Для чего</th><th>Условия</th></tr>" + rows + "</table>"
+        "<h3>Программы и шрифты</h3>" + TABLE + "<tr><th>Компонент</th><th>Лицензия</th></tr>" + soft + "</table>"
         "<p>Полный список — в файле THIRD_PARTY_LICENSES.md проекта. Лицензия кода HARMONY ещё не выбрана "
         "владельцем.</p>"
     )

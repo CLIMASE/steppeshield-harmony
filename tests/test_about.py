@@ -1,4 +1,5 @@
 """«О программе» text: version and commit, the honest limits, every bundled data source and licence."""
+import os
 import sys
 import unittest
 from pathlib import Path
@@ -34,6 +35,27 @@ class About(unittest.TestCase):
     def test_commit_of_this_checkout(self):
         c = about.commit()
         self.assertTrue(c is None or (4 <= len(c) <= 40 and c.isalnum()))
+
+    def test_commit_is_read_once(self):
+        about.commit.cache_clear()
+        about.commit()
+        about.commit()
+        self.assertEqual((about.commit.cache_info().misses, about.commit.cache_info().hits), (1, 1))
+
+    def test_tables_have_cell_padding_in_qt(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        try:
+            from PySide6.QtGui import QTextDocument
+            from PySide6.QtWidgets import QApplication
+        except ImportError:
+            self.skipTest("PySide6 not installed")
+        self.qapp = QApplication.instance() or QApplication([])   # same app type as tests/test_app.py
+        doc = QTextDocument()
+        doc.setHtml(about.about_html(commit_id="x"))
+        tables = [f.frameFormat().toTableFormat() for f in doc.rootFrame().childFrames()]
+        self.assertEqual(len(tables), 2)                          # «Данные» and «Программы и шрифты»
+        self.assertEqual({t.cellPadding() for t in tables}, {4.0})
+        self.assertEqual({t.cellSpacing() for t in tables}, {0.0})
 
 
 if __name__ == "__main__":
