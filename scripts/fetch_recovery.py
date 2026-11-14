@@ -218,14 +218,20 @@ def window(series, start, end):
     return {i: sorted((d, v) for d, v in vals if a <= d <= b) for i, vals in series.items()}
 
 
+def is_sample(path):
+    """AppEEARS bundles also hold lookup tables (Value, Label...): a point sample has ID and Date columns."""
+    with open(path, newline="", encoding="utf-8-sig") as f:
+        return {"ID", "Date"} <= set(next(csv.reader(f), []))
+
+
 def column(files, suffix):
     """{point id: [(date, value)]} merged over every CSV (all parts) that has a column ending with `suffix`."""
     out, cols = {}, set()
     for path in files.values():
         with open(path, newline="", encoding="utf-8-sig") as f:
             r = csv.DictReader(f)
-            col = next((c for c in r.fieldnames if c.endswith(suffix)), None)
-            if col:
+            col = next((c for c in r.fieldnames or [] if c.endswith(suffix)), None)
+            if col and {"ID", "Date"} <= set(r.fieldnames):
                 cols.add(col)                    # e.g. MCD64A1_061_Burn_Date: the product is in the name
                 if len(cols) > 1:
                     sys.exit(f"column(): several products for *{suffix}: {sorted(cols)}; one product per task")
@@ -303,7 +309,9 @@ def main(work=None):
                 w.writerow([i, role, pts[i][0], pts[i][1], IGBP.get(lc_first.get(i), "other"),
                             IGBP.get(lc_last.get(i), "other")])
     vi_f = task(work, "vegetation_index", token,
-                [("MOD13Q1.061", l) for l in ("_250m_16_days_NDVI", "_250m_16_days_EVI", "_250m_16_days_pixel_reliability")]
+                # NIR and MIR (band 7, 2.1 um) give NBR = (NIR - MIR) / (NIR + MIR) for burn severity (dNBR)
+                [("MOD13Q1.061", l) for l in ("_250m_16_days_NDVI", "_250m_16_days_EVI", "_250m_16_days_pixel_reliability",
+                                              "_250m_16_days_NIR_reflectance", "_250m_16_days_MIR_reflectance")]
                 + [("VNP13A1.002", l) for l in ("500_m_16_days_NDVI", "500_m_16_days_EVI", "500_m_16_days_pixel_reliability")],
                 [(i, r, pts[i][0], pts[i][1]) for r, ids in (("burn", burn_pts), ("control", ctrl)) for i in ids],
                 date(2018, 1, 1), date(2026, 10, 31))
@@ -312,7 +320,8 @@ def main(work=None):
     from harmony import db, ingest, recovery
     from harmony.paths import user_db_path
     conn = db.connect(user_db_path())
-    out = ingest.ingest_recovery(conn, {**BURN, "area_ha": est}, work / "points.csv", list(vi_f.values()))
+    out = ingest.ingest_recovery(conn, {**BURN, "area_ha": est}, work / "points.csv",
+                                 [p for p in vi_f.values() if is_sample(p)])
     recovery.run(conn, BURN["burn_id"])
     print(json.dumps(out, ensure_ascii=False))
 
