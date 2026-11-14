@@ -1,0 +1,164 @@
+{
+ "prereg": "ml/veg/PREREG_VEG.md",
+ "seed": 20261114,
+ "cells": {
+  "selected": 500,
+  "dropped": {
+   "pre-fire seasons": 1,
+   "cropland": 102,
+   "no clean composite after the fire": 14,
+   "second fire in the same year": 2
+  },
+  "used": 381
+ },
+ "rows": {
+  "train": 768,
+  "val": 114,
+  "test": 135
+ },
+ "target": "R_k = season median NDVI in year fire+k / pre-fire baseline",
+ "test_mean_R": {
+  "1": 0.9365,
+  "3": 0.8733
+ },
+ "test_mae": {
+  "pooled": {
+   "B0_R_equals_1": 0.2276,
+   "B1_train_mean": 0.2334,
+   "B2_ridge": 0.2435,
+   "LGBM_F": 0.2305,
+   "LGBM_W": 0.2306
+  },
+  "k1": {
+   "B0_R_equals_1": 0.2398,
+   "B1_train_mean": 0.2622,
+   "B2_ridge": 0.2658,
+   "LGBM_F": 0.2609,
+   "LGBM_W": 0.2699
+  },
+  "k2": null,
+  "k3": {
+   "B0_R_equals_1": 0.2155,
+   "B1_train_mean": 0.2049,
+   "B2_ridge": 0.2215,
+   "LGBM_F": 0.2006,
+   "LGBM_W": 0.1918
+  },
+  "semey_cells": {
+   "B0_R_equals_1": 0.3359,
+   "B1_train_mean": 0.2687,
+   "B2_ridge": 0.321,
+   "LGBM_F": 0.2694,
+   "LGBM_W": 0.3507
+  }
+ },
+ "best_baseline": "B0_R_equals_1",
+ "baseline_val_mae": {
+  "B0_R_equals_1": 0.1859,
+  "B1_train_mean": 0.2337,
+  "B2_ridge": 0.247
+ },
+ "test_clusters": 34,
+ "test_clusters_1deg": 31,
+ "F_minus_best_baseline": {
+  "mae_diff": 0.0029,
+  "ci90": [
+   -0.0245,
+   0.0601
+  ],
+  "ci90_1deg_clusters": [
+   -0.0258,
+   0.0584
+  ]
+ },
+ "success_rule_met": false,
+ "models": {
+  "F": {
+   "features": [
+    "k",
+    "baseline",
+    "pre_sd",
+    "drop",
+    "fire_month",
+    "n_det",
+    "frp_sum",
+    "frp_max",
+    "night_share",
+    "lat",
+    "lon",
+    "lc",
+    "p_season_prev",
+    "t_season_prev",
+    "rh_season_prev",
+    "p_winter_prev",
+    "p_winter_fire"
+   ],
+   "grid": {
+    "num_leaves": 15,
+    "min_data_in_leaf": 10
+   },
+   "trees": 30,
+   "val_mae": 0.2211,
+   "importance_gain": {
+    "p_winter_prev": 638.9,
+    "k": 539.8,
+    "lon": 537.1,
+    "p_season_prev": 428.2,
+    "baseline": 426.2,
+    "pre_sd": 364.4,
+    "lat": 246.1,
+    "t_season_prev": 234.1
+   }
+  },
+  "W": {
+   "features": [
+    "k",
+    "baseline",
+    "pre_sd",
+    "drop",
+    "fire_month",
+    "n_det",
+    "frp_sum",
+    "frp_max",
+    "night_share",
+    "lat",
+    "lon",
+    "lc",
+    "p_season_prev",
+    "t_season_prev",
+    "rh_season_prev",
+    "p_winter_prev",
+    "p_winter_fire",
+    "p_season_target",
+    "t_season_target",
+    "rh_season_target",
+    "p_winter_target"
+   ],
+   "grid": {
+    "num_leaves": 15,
+    "min_data_in_leaf": 10
+   },
+   "trees": 814,
+   "val_mae": 0.1586,
+   "importance_gain": {
+    "p_season_target": 6896.0,
+    "p_winter_target": 5797.4,
+    "rh_season_target": 5059.9,
+    "t_season_target": 4851.0,
+    "pre_sd": 3705.8,
+    "drop": 3493.5,
+    "baseline": 3251.9,
+    "frp_sum": 3063.9
+   }
+  }
+ },
+ "limits": [
+  "one sensor (MODIS 250 m) over fires seen by VIIRS at 375 m",
+  "500 cells selected",
+  "test horizons come from one fire year (2023)",
+  "only places that did not burn again through 2025",
+  "few 1-degree clusters make that interval unstable: read it together with test_clusters_1deg",
+  "training labels of 2020-2021 fires fall in 2023-2024, calendar years shared with test targets",
+  "variant W uses the weather of the target year: it explains, it does not forecast"
+ ]
+}
