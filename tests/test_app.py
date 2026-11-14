@@ -210,6 +210,47 @@ class Window(unittest.TestCase):
         w.question.clear()
         self.assertGreater(w.map.scale_denominator(), 0)
 
+    def test_presentation_mode(self):
+        w, m = self.win, self.app_mod
+        frame, items = len(w.map.frame), len(w.map.scene().items())
+        w.select_day("2023-06-10")
+        sel = w.calendar.selectionModel().selectedRows()
+        self.assertTrue(sel, "2023-06-10 must be in the default filter")
+        row = sel[0].row()
+        from harmony import analyst
+        w._render(analyst.rule_card(w.conn, w.bus.fs, ""), "вопрос")          # an answer with inline colours
+        card = w.inspector.toPlainText()
+        try:
+            w.presentation()
+            self.qapp.processEvents()
+            self.assertEqual(m.BG, "#F3F1EC")
+            self.assertIn("13pt", self.qapp.styleSheet())
+            self.assertFalse(w.inspector_dock.isVisible() or w.calendar.isVisible())
+            self.assertTrue(w.strip.isVisible() and w.filters_dock.isVisible())
+            self.assertIn(m.PANEL, w.plate.styleSheet())
+            self.assertEqual(len(w.map.frame), frame)           # redrawn, not duplicated
+            self.assertEqual(w.map.frame[0].pen().color().name().upper(), m.LINE.upper())
+            self.assertEqual(len(w.map.scene().items()), items)  # nothing duplicated
+            self.assertEqual(w.calendar.selectionModel().selectedRows()[0].row(), row)   # selection kept
+            self.assertEqual(w.inspector.toPlainText(), card)
+            self.assertIn(m.TEXT.lower(), w.analyst_view.toHtml().lower())     # answer re-rendered on paper
+        finally:
+            if getattr(w, "_present_on", False):
+                w.presentation()
+            m.set_theme("dark")
+            self.qapp.setStyleSheet(m.qss())
+        self.qapp.processEvents()
+        self.assertEqual(m.BG, "#121417")
+        self.assertIn("9pt", self.qapp.styleSheet())
+        self.assertTrue(w.inspector_dock.isVisible() and w.calendar.isVisible())
+        # timeline hidden at entry (Ctrl+J): the table must come back with it, not stay hidden for good
+        w.timeline_dock.hide()
+        w.presentation()
+        w.presentation()
+        w.timeline_dock.show()
+        self.qapp.processEvents()
+        self.assertTrue(w.calendar.isVisible())
+
     def test_export_follows_window_filter(self):
         import tempfile
         w = self.win

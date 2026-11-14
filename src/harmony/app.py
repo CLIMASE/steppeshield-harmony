@@ -33,13 +33,25 @@ from .filters import FilterState
 from .paths import data_dir, user_db_path
 
 # Design tokens (strategy, "Дизайн-язык").
-BG, PANEL, LINE, TEXT, TEXT2, FOCUS, STOP = "#121417", "#1A1D21", "#2B3036", "#E4E7EB", "#9AA3AD", "#F2C200", "#D93A2B"
+# Light = "paper" (#F3F1EC, text #1A1D21) for projector and print; signal yellow darkened to keep 3:1 on paper.
+THEMES = {"dark": {"BG": "#121417", "PANEL": "#1A1D21", "LINE": "#2B3036", "TEXT": "#E4E7EB", "TEXT2": "#9AA3AD",
+                   "FOCUS": "#F2C200"},
+          "light": {"BG": "#F3F1EC", "PANEL": "#E8E5DE", "LINE": "#C8C3B8", "TEXT": "#1A1D21", "TEXT2": "#5B636C",
+                    "FOCUS": "#9E7E00"}}
+BG, PANEL, LINE, TEXT, TEXT2, FOCUS = (THEMES["dark"][k] for k in ("BG", "PANEL", "LINE", "TEXT", "TEXT2", "FOCUS"))
+STOP = "#D93A2B"
+
+
+def set_theme(name):
+    """Swap the colour tokens. Painters read them at paint time; built widgets/items are rebuilt by the caller."""
+    globals().update(THEMES[name])
 PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
 WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
            "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
 R_KM, C50 = 6371.0088, math.cos(math.radians(50))   # same sphere CEA as the 10 km grid
-QSS = f"""
-QWidget {{ background: {PANEL}; color: {TEXT}; font-family: "Segoe UI Variable", "Segoe UI"; font-size: 9pt; }}
+def qss(pt=9):
+    return f"""
+QWidget {{ background: {PANEL}; color: {TEXT}; font-family: "Segoe UI Variable", "Segoe UI"; font-size: {pt}pt; }}
 QMainWindow, QGraphicsView {{ background: {BG}; border: none; }}
 QTableWidget {{ background: {BG}; gridline-color: {LINE}; border: none; font-family: Consolas; }}
 QHeaderView::section {{ background: {PANEL}; color: {TEXT2}; border: none; border-bottom: 1px solid {LINE};
@@ -99,16 +111,17 @@ class MapView(QGraphicsView):
         # ponytail: full repaint per mouse move for the crosshair; fine at pilot size (3.4k points). With 20k+ points
         # move the crosshair to an overlay or cache the item layer, and measure frames (strategy: >= 55 fps).
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
+        self.frame = []
         self._draw_frame()
 
     def _draw_frame(self):
+        """Graticule and pilot areas in the current theme colours; called again after a theme switch."""
+        for it in self.frame:
+            self.scene().removeItem(it)
         pen = QPen(QColor(LINE), 0)
-        for lon in range(60, 90, 2):                 # graticule, 2° steps
-            a, b = project(lon, 46), project(lon, 56)
-            self.scene().addLine(a[0], a[1], b[0], b[1], pen)
-        for lat in range(46, 57, 2):
-            a, b = project(60, lat), project(88, lat)
-            self.scene().addLine(a[0], a[1], b[0], b[1], pen)
+        lines = [(project(lon, 46), project(lon, 56)) for lon in range(60, 90, 2)]     # graticule, 2° steps
+        lines += [(project(60, lat), project(88, lat)) for lat in range(46, 57, 2)]
+        self.frame = [self.scene().addLine(a[0], a[1], b[0], b[1], pen) for a, b in lines]
         contract = json.loads((data_dir() / "pilot_v1/completion/pilot_contract.json").read_text(encoding="utf-8"))
         for name, (w, s, e, n) in contract["geography"]["areas"].items():
             poly = QPolygonF([QPointF(*project(lon, lat)) for lon, lat in ((w, s), (e, s), (e, n), (w, n))])
@@ -117,11 +130,13 @@ class MapView(QGraphicsView):
             label.setBrush(QColor(TEXT2))
             label.setFlag(QGraphicsItem.ItemIgnoresTransformations)
             label.setPos(*project(w, n))
+            self.frame.append(item)
 
     def show_detections(self, fs, highlight=None):
         for it in self.points:
             self.scene().removeItem(it)
         self.points = []
+        self.highlight = highlight               # kept so a theme switch can repaint without losing the selection
         where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
         rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, daynight, region_id "
                                  f"FROM detection WHERE {where} ORDER BY frp", params).fetchall()
@@ -540,7 +555,7 @@ class MainWindow(QMainWindow):
         for keys, slot in (("F4", lambda: self._toggle(self.inspector_dock)),
                            ("Ctrl+B", lambda: self._toggle(self.filters_dock)),
                            ("Ctrl+J", lambda: self._toggle(self.timeline_dock)),
-                           ("F11", self.focus_mode), ("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
+                           ("F11", self.focus_mode), ("F5", self.presentation),("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
             QShortcut(QKeySequence(keys), self, activated=slot)
         self.map.ask_cell.connect(lambda i, j: self._prefill(f"Объясни ячейку i {i} j {j} в текущем фильтре"))
         self.calendar.ask_row.connect(lambda rid: self._prefill(f"Объясни строку {rid}"))
@@ -555,36 +570,88 @@ class MainWindow(QMainWindow):
 
     def _header(self):
         """Instrument plate (28 px): product, the active filter in one line, source indicators, snapshot, UTC clock."""
-        bar = QWidget()
-        bar.setFixedHeight(28)
-        bar.setStyleSheet(f"background: {PANEL}; border-bottom: 1px solid {LINE};")
+        self.plate = bar = QWidget()
+        bar.setMinimumHeight(28)
         lay = QHBoxLayout(bar)
         lay.setContentsMargins(10, 0, 10, 0)
         lay.setSpacing(14)
-        name = QLabel("HARMONY")
-        name.setStyleSheet(f"color: {TEXT}; font-weight: 600; letter-spacing: 2px; border: none;")
+        self.plate_name = QLabel("HARMONY")
         self.filter_label = QLabel()
-        self.filter_label.setStyleSheet(f"color: {TEXT2}; border: none;")
-        lay.addWidget(name)
+        lay.addWidget(self.plate_name)
         lay.addWidget(self.filter_label, 1)
         self.source_labels = {}
         for plat in PLATFORM_STYLE:
             lab = QLabel()
-            lab.setStyleSheet(f"color: {TEXT2}; border: none;")
             lay.addWidget(lab)
             self.source_labels[plat] = lab
         snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
-        snap_label = QLabel(f"снимок {snap}")
-        snap_label.setStyleSheet(f"color: {TEXT2}; font-family: Consolas; border: none;")
+        self.snap_label = QLabel(f"снимок {snap}")
         self.clock = QLabel()
-        self.clock.setStyleSheet(f"color: {TEXT}; font-family: Consolas; border: none;")
-        lay.addWidget(snap_label)
+        lay.addWidget(self.snap_label)
         lay.addWidget(self.clock)
+        self._style_plate()
         self._tick()
         self.clock_timer = QTimer(self)
         self.clock_timer.timeout.connect(self._tick)
         self.clock_timer.start(1000)
         return bar
+
+    def _style_plate(self):
+        self.plate.setStyleSheet(f"background: {PANEL}; border-bottom: 1px solid {LINE};")
+        self.plate_name.setStyleSheet(f"color: {TEXT}; font-weight: 600; letter-spacing: 2px; border: none;")
+        for lab in (self.filter_label, *self.source_labels.values()):
+            lab.setStyleSheet(f"color: {TEXT2}; border: none;")
+        self.snap_label.setStyleSheet(f"color: {TEXT2}; font-family: Consolas; border: none;")
+        self.clock.setStyleSheet(f"color: {TEXT}; font-family: Consolas; border: none;")
+
+    def presentation(self):
+        """F5: paper theme, large font, table and inspector hidden; F5 again restores theme, font and panels."""
+        app = QApplication.instance()
+        if not getattr(self, "_present_on", False):
+            # isHidden, not isVisible: a calendar inside a hidden timeline (Ctrl+J, F11) is not "hidden" itself
+            self._present_saved = (not self.inspector_dock.isHidden(), not self.calendar.isHidden(),
+                                   self.filters_dock.width(), self.timeline_dock.height())
+            self.inspector_dock.hide()
+            self.calendar.hide()                 # the day strip stays: it is the time axis of the story
+            set_theme("light")
+            app.setStyleSheet(qss(13))
+            self.resizeDocks([self.timeline_dock], [self.strip.height()], Qt.Vertical)    # no empty band
+            self.resizeDocks([self.filters_dock], [220], Qt.Horizontal)                   # 13 pt labels fit
+            self._present_on = True
+        else:
+            set_theme("dark")
+            app.setStyleSheet(qss())
+            inspector, calendar, filters_w, timeline_h = self._present_saved
+            self.calendar.setVisible(calendar)
+            if getattr(self, "_focus_on", False):
+                self._focus_saved[2] = inspector     # F11 still on: the inspector comes back when F11 ends
+            else:
+                self.inspector_dock.setVisible(inspector)
+            self.resizeDocks([self.timeline_dock], [timeline_h], Qt.Vertical)
+            self.resizeDocks([self.filters_dock], [filters_w], Qt.Horizontal)
+            self._present_on = False
+        self._repaint_theme()
+
+    def _repaint_theme(self):
+        """Rebuild only what carries theme colours; the selection, inspector card and analyst answer stay."""
+        fs = self.bus.fs
+        self._style_plate()
+        self.map._draw_frame()
+        self.map.show_detections(fs, self.map.highlight)
+        self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
+        sel = [i.row() for i in self.calendar.selectionModel().selectedRows()]
+        self.calendar.show_rows(fs)              # unblocks its own signals: block for the re-selection only
+        self.calendar.blockSignals(True)
+        for r in sel:
+            self.calendar.selectRow(r)
+        self.calendar.blockSignals(False)
+        self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs)))
+        self._sources(fs)
+        self._limits(fs)
+        if self._last_render:
+            self._render(*self._last_render)
+        self.map.viewport().update()
+        self.strip.update()
 
     def _sources(self, fs):
         """Indicators follow the filter: ⊘ only when a delivery stop of that platform overlaps the filter dates."""
@@ -648,6 +715,8 @@ class MainWindow(QMainWindow):
             self.move(0, 0)
 
     def closeEvent(self, e):
+        if getattr(self, "_present_on", False):
+            self.presentation()                  # never save the presentation layout as the working one
         if self.persist:
             s = QSettings("SteppeShield", "HARMONY")
             s.setValue("geometry", self.saveGeometry())
@@ -730,6 +799,7 @@ class MainWindow(QMainWindow):
         self.filter_label.setText(f"{', '.join(sorted(fs.region_ids or ['все области']))} · {fs.date_from.isoformat()} … "
                                   f"{last} UTC · {' '.join(sorted(fs.platforms))} · {'+'.join(sorted(fs.daynight))}")
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
+        self._last_render = None                 # plain text card: styled by the stylesheet, nothing to re-render
         self.analyst_view.setPlainText(card.answer["text"] + "\n\nОграничения: " +
                                        ", ".join(card.answer["limitations"]))
         snap = (db.meta(self.conn, "pilot_contract_sha256") or "")[:12]
@@ -754,7 +824,14 @@ class MainWindow(QMainWindow):
                 QMessageBox.warning(self, "Экспорт", f"Не удалось сохранить: {e}")
 
     def report_to(self, path):
-        c = report.write_pdf(path, self.conn, self.bus.fs, self.map, self.ml_box.isChecked())
+        present = getattr(self, "_present_on", False)
+        if present:                              # the PDF map is always drawn in the working (dark) tokens
+            self.presentation()
+        try:
+            c = report.write_pdf(path, self.conn, self.bus.fs, self.map, self.ml_box.isChecked())
+        finally:
+            if present:
+                self.presentation()
         self.statusBar().showMessage(f"Справка сохранена: {path}", 8000)
         return c
 
@@ -834,6 +911,7 @@ class MainWindow(QMainWindow):
             self._render(res, question)
 
     def _render(self, res, question, note="", stale=False):
+        self._last_render = (res, question, note, stale)   # re-rendered on a theme switch (colours are inline)
         a = res.answer
         if stale:
             head = ("<p style='color:%s'><b>Ответ относится к прежнему фильтру</b> — фильтр изменился, пока "
@@ -1014,7 +1092,7 @@ def main(argv=None):
             print(text)
         return code
     app = QApplication.instance() or QApplication(sys.argv[:1])
-    app.setStyleSheet(QSS)
+    app.setStyleSheet(qss())
     app.setFont(QFont("Segoe UI Variable", 9))
     try:
         path = ":memory:" if smoke else user_db_path()
