@@ -66,6 +66,18 @@ TYPE_RU = {"0": "предположительно пожар раститель�
 ROW_ID = re.compile(r"[\w.-]+\|(east|north)\|(\d{4}-\d{2}-\d{2})\|([DN])\|(aqua|snpp|noaa20)")
 
 
+def utc_text(acq_utc):
+    """Stored "2023-06-09T08:15:00Z" -> "2023-06-09 08:15 UTC" (UTC stays the main time)."""
+    return acq_utc.replace("T", " ").replace(":00Z", " UTC")
+
+
+def kz_time(acq_utc):
+    """Kazakhstan local time, UTC+5: "13:15", with the date when it differs from the UTC date."""
+    t = datetime.fromisoformat(acq_utc.replace("Z", "+00:00"))
+    loc = t + timedelta(hours=5)
+    return loc.strftime("%H:%M" if loc.date() == t.date() else "%Y-%m-%d %H:%M")
+
+
 def humanize(text):
     """Calendar row ids inside a text -> "2023-06-10 день, Восток, Aqua" (display only; links keep the id)."""
     return ROW_ID.sub(lambda m: f"{m[2]} {FILTER_RU[m[3]].lower()}, {FILTER_RU[m[1]]}, {db.PLATFORM_NAME[m[4]]}", text)
@@ -221,7 +233,8 @@ class MapView(QGraphicsView):
             self._fp = None
         self.fs, self.highlight = fs, highlight  # kept so a theme or mode switch can repaint without losing the selection
         where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
-        rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, daynight, region_id, cell_i, cell_j "
+        rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, acq_utc, daynight, region_id, "
+                                 f"cell_i, cell_j "
                                  f"FROM detection WHERE {where} ORDER BY frp", params).fetchall()
         for r in rows:
             shape, color = PLATFORM_STYLE[r["platform"]]
@@ -241,7 +254,9 @@ class MapView(QGraphicsView):
             item.setData(0, r["det_id"])
             item.setData(1, r["platform"])
             frp = "—" if r["frp"] is None else f"{r['frp']} МВт"
-            item.setToolTip(f"{r['platform']} · {r['acq_date']} UTC, {FILTER_RU[r['daynight']].lower()} · "
+            then = ", тогда было UTC+6" if r["acq_date"] < "2024-03-01" else ""   # Kazakhstan: UTC+5 since 01.03.2024
+            item.setToolTip(f"{r['platform']} · {utc_text(r['acq_utc'])} ({kz_time(r['acq_utc'])} по UTC+5{then}), "
+                            f"{FILTER_RU[r['daynight']].lower()} · "
                             f"мощность (FRP) {frp} · клик — подробно")
             self.scene().addItem(item)
             self.points.append(item)
@@ -1567,7 +1582,9 @@ class MainWindow(QMainWindow):
             raw.append(f"файл NASA {esc(s['source'])}, строка {s['line']}:<br>" +
                        (f"<code>{found}</code>" if found else "строка не найдена в файле"))
         frp = "—" if d["frp"] is None else f"{d['frp']} МВт"
-        when = d["acq_utc"].replace("T", " ").replace(":00Z", " UTC")
+        when = (f"{utc_text(d['acq_utc'])} · {kz_time(d['acq_utc'])} по UTC+5 (время Казахстана"
+                + ("; до 01.03.2024 в районах пилота было UTC+6, на час больше)" if d["acq_date"] < "2024-03-01"
+                   else ")"))
         conf = str(d["confidence"])
         conf += f" ({CONF_RU[conf]})" if conf in CONF_RU else ""
         kind = "—" if d["type"] is None else str(d["type"])

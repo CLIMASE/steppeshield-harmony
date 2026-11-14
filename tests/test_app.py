@@ -536,6 +536,29 @@ class Window(unittest.TestCase):
         w.refresh(w.bus.fs)                                                  # a new point set clears it
         self.assertEqual((m.footprint, m._fp), ([], None))
 
+    def test_local_time(self):
+        """UTC stays the main time; Kazakhstan time UTC+5 next to it in the tooltip and the card."""
+        a, w = self.app_mod, self.win
+        self.assertEqual(a.kz_time("2023-06-09T08:15:00Z"), "13:15")
+        self.assertEqual(a.kz_time("2023-06-09T20:30:00Z"), "2023-06-10 01:30")      # next local day
+        self.assertEqual(a.utc_text("2023-06-09T08:15:00Z"), "2023-06-09 08:15 UTC")
+        d = w.conn.execute("SELECT * FROM detection WHERE platform='Aqua' AND acq_date='2023-06-09' "
+                           "ORDER BY det_id LIMIT 1").fetchone()
+        item = next(p for p in w.map.points if p.data(0) == d["det_id"])
+        tip = item.toolTip()
+        self.assertLess(tip.index("UTC"), tip.index("по UTC+5"))
+        self.assertIn(f"{a.utc_text(d['acq_utc'])} ({a.kz_time(d['acq_utc'])} по UTC+5, тогда было UTC+6)", tip)
+        w.show_detection(d["det_id"])
+        card = w.inspector.toPlainText()
+        self.assertIn(f"{a.utc_text(d['acq_utc'])} · {a.kz_time(d['acq_utc'])} по UTC+5", card)
+        self.assertIn("до 01.03.2024 в районах пилота было UTC+6", card)      # 2023: both pilot areas were UTC+6
+        new = w.conn.execute("SELECT det_id FROM detection WHERE acq_date >= '2026-01-01' AND region_id='north' "
+                             "LIMIT 1").fetchone()
+        w.show_detection(new["det_id"])                                      # 2026: no historical note
+        self.assertIn("по UTC+5 (время Казахстана)", w.inspector.toPlainText())
+        self.assertNotIn("до 01.03.2024", w.inspector.toPlainText())
+        w.refresh(w.bus.fs)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
