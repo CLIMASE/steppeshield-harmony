@@ -5,9 +5,9 @@ instead of hand-placed QGIS points). Resumable: every step keeps its task id and
 
 Needs the AppEEARS token from scripts\\appeears_login.py (keyring "harmony"/"appeears_token").
 Steps:
-  survey  1 km grid around the FIRMS cluster: MCD64A1 Burn_Date (fire months), MCD12Q1 LC_Type1, SRTM DEM
+  survey  1 km grid around the FIRMS cluster: MCD64A1 Burn_Date (fire months)
   pick    burn points (burned in the fire month, edge removed) and control candidates (ring 1–5 km)
-  history MCD64A1 2013–fire year at control candidates: drop anything burned in 10 years
+  site    one task at those points: MCD12Q1 LC_Type1, SRTM DEM, MCD64A1 2013–fire year (drop burned in 10 years)
   vi      MOD13Q1.061 + VNP13A1.002 NDVI / EVI / pixel reliability 2018-01-01 … 2026-10-31 at the chosen points
   import  ingest_recovery + recovery.run into the user DB; area check against the reference area (±20 %)
 Stops (exit 2) instead of guessing when the area check fails or a step returns too few points.
@@ -212,6 +212,12 @@ def _wait_download(work, name, token):
     return files
 
 
+def window(series, start, end):
+    """Values dated within [start, end] (inclusive), sorted by date; series is {id: [(iso date, value)]}."""
+    a, b = start.isoformat(), end.isoformat()
+    return {i: sorted((d, v) for d, v in vals if a <= d <= b) for i, vals in series.items()}
+
+
 def column(files, suffix):
     """{point id: [(date, value)]} merged over every CSV (all parts) that has a column ending with `suffix`."""
     out, cols = {}, set()
@@ -225,7 +231,9 @@ def column(files, suffix):
                     sys.exit(f"column(): several products for *{suffix}: {sorted(cols)}; one product per task")
                 for row in r:
                     v = row[col]
-                    out.setdefault(row["ID"], []).append((row["Date"][:10], None if v == "" else float(v)))
+                    if v == "":                  # empty cell (no value, or a row of another product): skip
+                        continue
+                    out.setdefault(row["ID"], []).append((row["Date"][:10], float(v)))
     if not cols:
         sys.exit(f"no column *{suffix} in {list(files)}")
     return out
@@ -245,10 +253,6 @@ def main(work=None):
 
     burn_f = task(work, "survey_burn", token, [("MCD64A1.061", "Burn_Date")], coords,
                   date(fire.year, fire.month, 1), date(fire.year, min(12, fire.month + 2), 28))
-    lc_f = task(work, "survey_landcover", token, [("MCD12Q1.061", "LC_Type1")], coords,
-                date(fire.year - 1, 1, 1), date(2025, 12, 31))
-    dem_f = task(work, "survey_dem", token, [("SRTMGL1_NC.003", "SRTMGL1_DEM")], coords,
-                 date(2000, 2, 11), date(2000, 2, 21))
     burn_doy = column(burn_f, "Burn_Date")
     lo, hi = (fire.timetuple().tm_yday - 15, fire.timetuple().tm_yday + 45)     # fire date + up to 6 weeks
     burned = {i for i, vals in burn_doy.items() if any(v is not None and lo <= v <= hi for _, v in vals)}
@@ -258,30 +262,32 @@ def main(work=None):
     if not (1 - AREA_TOL) * ref <= est <= (1 + AREA_TOL) * ref:
         print(f"STOP: area {est:.0f} ha outside ±{AREA_TOL:.0%} of {ref} ha — needs the owner's decision")
         sys.exit(2)
-    lc = column(lc_f, "LC_Type1")
-    lc_first = {i: int(v[0][1]) for i, v in lc.items() if v and v[0][1] is not None}
-    lc_last = {i: int(v[-1][1]) for i, v in lc.items() if v and v[-1][1] is not None}
-    elev = {i: v[0][1] for i, v in column(dem_f, "SRTMGL1_DEM").items()
-            if v and v[0][1] is not None and v[0][1] > -1000}         # SRTM void fill -32768 = unknown
     core = interior(burned, pts)
     rnd = random.Random(SEED)
     burn_pts = sorted(rnd.sample(sorted(core), min(MAX_BURN, len(core))))
+    candidates = ring(burned, pts)
+    # one AppEEARS task for land cover, elevation and fire history, only at the burn sample and the control ring
+    # (AppEEARS runs a user's tasks one at a time: 8 grid-wide parts per product would cost hours)
+    site = sorted(set(burn_pts) | candidates)
+    site_f = task(work, "survey_site", token, [("MCD12Q1.061", "LC_Type1"), ("SRTMGL1_NC.003", "SRTMGL1_DEM"),
+                                                ("MCD64A1.061", "Burn_Date")],
+                  [(i, "site", pts[i][0], pts[i][1]) for i in site], date(2000, 2, 11), date(2025, 12, 31))
+    lc = window(column(site_f, "LC_Type1"), date(fire.year - 1, 1, 1), date(2025, 12, 31))
+    lc_first = {i: int(v[0][1]) for i, v in lc.items() if v and v[0][1] is not None}
+    lc_last = {i: int(v[-1][1]) for i, v in lc.items() if v and v[-1][1] is not None}
+    dem = window(column(site_f, "SRTMGL1_DEM"), date(2000, 2, 11), date(2000, 2, 21))
+    elev = {i: v[0][1] for i, v in dem.items() if v and v[0][1] > -1000}   # SRTM void fill -32768 = unknown
     classes = [IGBP.get(lc_first.get(i)) for i in burn_pts]
     dominant = statistics.mode([c for c in classes if c]) if any(classes) else None
     known = [elev[i] for i in burn_pts if i in elev]
-    if not burn_pts or not known:
-        print("STOP: no interior burn points with elevation — needs the owner's decision")
+    if not burn_pts or not known or dominant is None:
+        print("STOP: no interior burn points with land cover and elevation — needs the owner's decision")
         sys.exit(2)
     burn_elev = statistics.median(known)
-    candidates = ring(burned, pts)
     print(f"interior burn points: {len(core)} (using {len(burn_pts)}), dominant class {dominant}, "
           f"ring candidates {len(candidates)}", flush=True)
-
-    hist_f = task(work, "control_history", token, [("MCD64A1.061", "Burn_Date")],
-                  [(i, "candidate", pts[i][0], pts[i][1]) for i in sorted(candidates)],
-                  date(fire.year - 10, 1, 1), date(fire.year, 12, 31))
-    hist = column(hist_f, "Burn_Date")
-    recent = {i for i, vals in hist.items() if any(v is not None and v > 0 for _, v in vals)}
+    hist = window(column(site_f, "Burn_Date"), date(fire.year - 10, 1, 1), date(fire.year, 12, 31))
+    recent = {i for i, vals in hist.items() if i in candidates and any(v > 0 for _, v in vals)}
     ctrl = pick_controls(candidates, {**lc_first, "_dominant": dominant}, elev, burn_elev, recent)
     ctrl = sorted(rnd.sample(ctrl, min(MAX_CONTROL, len(ctrl))))
     print(f"control points: {len(ctrl)} (burned in 10 years: {len(recent)})", flush=True)

@@ -51,6 +51,29 @@ class Pure(unittest.TestCase):
         self.assertEqual(sum((c for _, c in split), []), cs)
         self.assertEqual(fr.parts("x", cs[:1000]), [("x", cs[:1000])])
 
+    def test_window_keeps_dates_inclusive(self):
+        from datetime import date
+        s = {"a": [("2012-12-01", 200.0), ("2013-01-01", 0.0), ("2023-12-31", 5.0), ("2024-01-01", 9.0)]}
+        self.assertEqual(fr.window(s, date(2013, 1, 1), date(2023, 12, 31)),
+                         {"a": [("2013-01-01", 0.0), ("2023-12-31", 5.0)]})
+
+    def test_window_sorts_and_column_guards(self):
+        import tempfile
+        from datetime import date
+        s = {"a": [("2025-01-01", 10.0), ("2022-01-01", 7.0)]}
+        self.assertEqual(fr.window(s, date(2022, 1, 1), date(2025, 12, 31))["a"][0], ("2022-01-01", 7.0))
+        with tempfile.TemporaryDirectory() as d:
+            one = Path(d) / "a.csv"           # combined CSV: LC column empty on the DEM row
+            one.write_text("ID,Date,MCD12Q1_061_LC_Type1,SRTMGL1_NC_003_SRTMGL1_DEM\n"
+                           "g1,2022-01-01,10,\ng1,2000-02-11,,350\n", encoding="utf-8")
+            self.assertEqual(fr.column({"a": one}, "LC_Type1"), {"g1": [("2022-01-01", 10.0)]})
+            two = Path(d) / "b.csv"
+            two.write_text("ID,Date,VNP13A1_002_500_m_16_days_NDVI\ng1,2022-01-01,0.5\n", encoding="utf-8")
+            three = Path(d) / "c.csv"
+            three.write_text("ID,Date,MOD13Q1_061__250m_16_days_NDVI\ng1,2022-01-01,0.4\n", encoding="utf-8")
+            with self.assertRaises(SystemExit):        # two products for one suffix: refuse to mix
+                fr.column({"b": two, "c": three}, "NDVI")
+
 
 if __name__ == "__main__":
     unittest.main()
