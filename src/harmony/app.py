@@ -31,7 +31,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import analyst, db, export, ingest, report, tools
+from . import analyst, db, export, fonts, ingest, report, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -56,7 +56,7 @@ def qss(pt=9):
     return f"""
 QWidget {{ background: {PANEL}; color: {TEXT}; font-family: "Segoe UI Variable", "Segoe UI"; font-size: {pt}pt; }}
 QMainWindow, QGraphicsView {{ background: {BG}; border: none; }}
-QTableWidget {{ background: {BG}; gridline-color: {LINE}; border: none; font-family: Consolas; }}
+QTableWidget {{ background: {BG}; gridline-color: {LINE}; border: none; font-family: "IBM Plex Mono", Consolas; }}
 QHeaderView::section {{ background: {PANEL}; color: {TEXT2}; border: none; border-bottom: 1px solid {LINE};
   padding: 2px 6px; font-size: 8pt; text-transform: uppercase; }}
 QListWidget {{ background: {BG}; border: 1px solid {LINE}; }}
@@ -67,7 +67,7 @@ QDockWidget::title {{ background: {PANEL}; color: {TEXT2}; padding: 4px 8px; bor
 QComboBox, QTextBrowser {{ background: {BG}; border: 1px solid {LINE}; border-radius: 2px; padding: 2px 4px; }}
 QTabBar::tab {{ background: {PANEL}; color: {TEXT2}; padding: 4px 10px; border-bottom: 1px solid {LINE}; }}
 QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 1px solid {FOCUS}; }}
-QStatusBar {{ background: {PANEL}; color: {TEXT2}; border-top: 1px solid {LINE}; font-family: Consolas; }}
+QStatusBar {{ background: {PANEL}; color: {TEXT2}; border-top: 1px solid {LINE}; font-family: "IBM Plex Mono", Consolas; }}
 QCheckBox::indicator:checked {{ background: {TEXT2}; border: 1px solid {TEXT2}; }}
 QCheckBox::indicator:unchecked {{ background: {BG}; border: 1px solid {LINE}; }}
 """
@@ -378,7 +378,7 @@ class MapView(QGraphicsView):
         painter.save()
         painter.resetTransform()
         vw, vh = self.viewport().width(), self.viewport().height()
-        mono = QFont("Consolas", 8)
+        mono = QFont(fonts.load(), 8)
         painter.setFont(mono)
         painter.setPen(QColor(TEXT2))
         for lon in range(60, 90, 2):
@@ -412,7 +412,7 @@ class MapView(QGraphicsView):
         vw, vh = self.viewport().width(), self.viewport().height()
         painter.save()
         painter.resetTransform()
-        painter.setFont(QFont("Consolas", 8))
+        painter.setFont(QFont(fonts.load(), 8))
         mx, my = self.mouse.x(), self.mouse.y()
         pen = QPen(QColor(TEXT2), 0)
         pen.setStyle(Qt.DotLine)
@@ -580,7 +580,7 @@ class DayStrip(QWidget):
             return
         w = self.width() / len(self.days)
         top = max([n or 0 for _, n, _ in self.days] + [1])
-        mono = QFont("Consolas", 7)
+        mono = QFont(fonts.load(), 7)
         p.setFont(mono)
         for k, (day, n, stop) in enumerate(self.days):
             x = k * w
@@ -686,6 +686,7 @@ def ai_status():
 class MainWindow(QMainWindow):
     def __init__(self, conn, db_path=None, provider_factory=None, persist=False):
         super().__init__()
+        fonts.load()                     # IBM Plex Mono for numbers (falls back to Consolas)
         self.persist = persist           # remember the panel layout between runs (the real app; not tests)
         self.conn = conn
         self.db_path = db_path            # None / ":memory:" -> the analyst runs offline cards only
@@ -806,8 +807,8 @@ class MainWindow(QMainWindow):
         self.plate_name.setStyleSheet(f"color: {TEXT}; font-weight: 600; letter-spacing: 2px; border: none;")
         for lab in (self.filter_label, *self.source_labels.values()):
             lab.setStyleSheet(f"color: {TEXT2}; border: none;")
-        self.snap_label.setStyleSheet(f"color: {TEXT2}; font-family: Consolas; border: none;")
-        self.clock.setStyleSheet(f"color: {TEXT}; font-family: Consolas; border: none;")
+        self.snap_label.setStyleSheet(f"color: {TEXT2}; font-family: 'IBM Plex Mono', Consolas; border: none;")
+        self.clock.setStyleSheet(f"color: {TEXT}; font-family: 'IBM Plex Mono', Consolas; border: none;")
 
     def presentation(self):
         """F5: paper theme, large font, table and inspector hidden; F5 again restores theme, font and panels."""
@@ -900,7 +901,7 @@ class MainWindow(QMainWindow):
                  ("экспорт CSV/JSON (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
                  ("презентация (F5)", self.presentation), ("фокус: только карта (F11)", self.focus_mode),
                  ("слой «Эксперимент ML»", lambda: self.ml_box.setChecked(not self.ml_box.isChecked())),
-                 ("шторка Aqua | VIIRS", lambda: self.curtain_box.setChecked(not self.curtain_box.isChecked())),
+                 ("шторка спутников (Aqua | VIIRS)", lambda: self.curtain_box.setChecked(not self.curtain_box.isChecked())),
                  ("инспектор (F4)", lambda: self._toggle(self.inspector_dock)),
                  ("спросить аналитика", lambda: self._prefill(""))]
         return cmds
@@ -1027,7 +1028,7 @@ class MainWindow(QMainWindow):
                                "данных; пустые ячейки не заполняются.")
         self.ml_box.toggled.connect(lambda _: self.refresh(self.bus.fs))
         lay.addWidget(self.ml_box)
-        self.curtain_box = QCheckBox("Шторка Aqua | VIIRS")
+        self.curtain_box = QCheckBox("Шторка спутников")
         self.curtain_box.setToolTip("Слева от линии — только Aqua (MODIS), справа — только VIIRS (S-NPP, NOAA-20); "
                                     "общий масштаб и центр. Линию можно тянуть мышью.")
         self.curtain_box.toggled.connect(self.map.set_curtain)

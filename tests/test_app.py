@@ -264,6 +264,23 @@ class Window(unittest.TestCase):
             w.strip.range_selected.disconnect(got.append)
             w.set_day_range(None)
 
+    def test_bundled_mono_font(self):
+        from PySide6.QtGui import QFontDatabase, QFontInfo, QFont
+        from harmony import fonts
+        self.assertEqual(fonts.load(), "IBM Plex Mono")
+        self.assertIn("IBM Plex Mono", QFontDatabase.families())
+        self.assertEqual(QFontInfo(QFont(fonts.MONO, 8)).family(), "IBM Plex Mono")
+        self.assertIn('"IBM Plex Mono", Consolas', self.app_mod.qss())     # stylesheet source names both
+        import tempfile
+        from unittest import mock
+        saved = fonts._loaded
+        try:                                                             # no font files: Consolas, no crash
+            fonts._loaded = None
+            with tempfile.TemporaryDirectory() as d, mock.patch.object(fonts, "data_dir", lambda: Path(d)):
+                self.assertEqual(fonts.load(), "Consolas")
+        finally:
+            fonts._loaded = saved
+
     def test_map_cache(self):
         from PySide6.QtCore import QPoint
         m = self.win.map

@@ -7,7 +7,7 @@ python -m PyInstaller "$root\main.py" --name SteppeShield-HARMONY --noconfirm --
     --paths "$root\src" --collect-submodules harmony `
     --hidden-import keyring.backends.Windows --copy-metadata keyring --hidden-import openai `
     --add-data "$root\data\pilot_v1;data\pilot_v1" --add-data "$root\data\knowledge;data\knowledge" --add-data "$root\data\ml;data\ml" `
-    --add-data "$root\data\boundaries;data\boundaries" `
+    --add-data "$root\data\boundaries;data\boundaries" --add-data "$root\data\fonts;data\fonts" `
     --add-data "$root\src\harmony\prompts;harmony\prompts" `
     --distpath "$root\build\dist" --workpath "$root\build\work" --specpath "$root\build"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

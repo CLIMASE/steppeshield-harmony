@@ -10,7 +10,7 @@ from datetime import datetime, timedelta, timezone
 from PySide6.QtCore import QMarginsF, QPointF, QRectF, Qt
 from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPainter, QPdfWriter, QPen
 
-from . import analyst, db, tools
+from . import analyst, db, fonts, tools
 
 PAPER, INK, MUTED = "#F3F1EC", "#1A1D21", "#5B636C"
 TABLE_ROWS = 30
@@ -110,14 +110,14 @@ def write_pdf(path, conn, fs, map_view=None, ml_on=False):
                                     f"строк без записей: {c['n_empty']}", 9, True)
     ty = my + 22
     _text(p, QRectF(rx, ty, rw, 14), f"{'дата UTC':<11}{'D/N':<4}{'обл.':<6}{'платф.':<8}{'обнаруж.':>11}{'ячеек':>6}",
-          7, True, MUTED, family="Consolas")
+          7, True, MUTED, family=fonts.load())
     for r in c["rows"][:TABLE_ROWS]:
         ty += 12
         cnt = "нет записей" if r["positive_count"] is None else str(r["positive_count"])
         cells = "—" if r["positive_cells"] is None else str(r["positive_cells"])
         _text(p, QRectF(rx, ty, rw, 12), f"{r['date_utc']:<11}{r['daynight']:<4}{r['region_id']:<6}{r['platform']:<8}"
                                          f"{cnt:>11}{cells:>6}", 7, color=MUTED if r["positive_count"] is None else INK,
-              family="Consolas")
+              family=fonts.load())
     if c["n_rows"] > TABLE_ROWS:
         _text(p, QRectF(rx, ty + 14, rw, 12), f"показаны первые {TABLE_ROWS} из {c['n_rows']} строк", 7, color=MUTED)
 
