@@ -701,6 +701,42 @@ class Window(unittest.TestCase):
         self.assertEqual(w.counts["detections_on_map"], 3217)
         self.assertEqual(w.counts["calendar_rows"], 28)
 
+    def test_header_counts_per_satellite(self):
+        """Header: each satellite's own detection count in the filter, never a sum; no records = "—", never 0."""
+        w = self.win
+        cal = {}
+        for r in w.calendar.rows:
+            if r["positive_count"] is not None:
+                cal[r["platform"]] = cal.get(r["platform"], 0) + r["positive_count"]
+        self.assertEqual(cal, {"Aqua": 215, "S-NPP": 3002})
+        self.assertEqual(w.source_counts, {"Aqua": "215", "S-NPP": "3002", "NOAA-20": "—"})
+        self.assertIn("3002", w.source_labels["S-NPP"].text())
+        self.assertNotIn(str(215 + 3002), " ".join(l.text() for l in w.source_labels.values()))
+        self.assertIn("наблюдаемость неизвестна", w.source_labels["NOAA-20"].toolTip())
+        from collections import Counter
+        self.assertEqual(Counter(p.data(1) for p in w.map.points), {"Aqua": 215, "S-NPP": 3002})
+        w.presentation()                                                     # F5 (13 pt): the plate still fits
+        try:
+            self.assertLessEqual(w.plate.minimumSizeHint().width(), 1920)
+        finally:
+            w.presentation()
+            self.qapp.processEvents()
+        try:
+            w.window_box.setCurrentIndex(1)                                  # Nov 2026: S-NPP stopped, east empty
+            self.assertEqual(w.source_counts["S-NPP"], "—")
+            self.assertIn("доставка остановлена", w.source_labels["S-NPP"].toolTip())
+            self.assertIn("⊘", w.source_labels["S-NPP"].text())
+            w.window_box.setCurrentIndex(0)
+            w.checks["S-NPP"].setChecked(False)                              # not selected: no number at all
+            self.assertEqual(w.source_counts["S-NPP"], "")
+            self.assertIn("не выбрана", w.source_labels["S-NPP"].toolTip())
+            w.set_day_range(("2023-06-09", "2023-06-09"))                    # follows the filter
+            self.assertEqual(w.source_counts["Aqua"], "38")
+        finally:
+            w.checks["S-NPP"].setChecked(True)
+            w.set_day_range(None)
+        self.assertEqual(w.source_counts["S-NPP"], "3002")
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])

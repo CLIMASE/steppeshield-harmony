@@ -1085,6 +1085,7 @@ class MainWindow(QMainWindow):
         lay.setSpacing(14)
         self.plate_name = QLabel("HARMONY")
         self.filter_label = QLabel()
+        self.filter_label.setMinimumWidth(1)     # may be cut on a narrow plate; the full text is in its tooltip
         lay.addWidget(self.plate_name)
         lay.addWidget(self.filter_label, 1)
         self.plate_buttons = []
@@ -1123,8 +1124,9 @@ class MainWindow(QMainWindow):
     def _style_plate(self):
         self.plate.setStyleSheet(f"background: {PANEL}; border-bottom: 1px solid {LINE};")
         self.plate_name.setStyleSheet(f"color: {TEXT}; font-weight: 600; letter-spacing: 2px; border: none;")
-        for lab in (self.filter_label, *self.source_labels.values()):
-            lab.setStyleSheet(f"color: {TEXT2}; border: none;")
+        self.filter_label.setStyleSheet(f"color: {TEXT2}; border: none;")
+        for lab in self.source_labels.values():  # fixed size like the buttons: the plate fits 1920 px in F5 too
+            lab.setStyleSheet(f"color: {TEXT2}; border: none; font-size: 9pt;")
         for b in self.plate_buttons:
             b.setStyleSheet(f"QPushButton {{ color: {TEXT}; border: 1px solid {LINE}; padding: 1px 8px; "
                             f"font-size: 9pt; }}"            # fixed: the plate must not grow in presentation mode
@@ -1192,14 +1194,24 @@ class MainWindow(QMainWindow):
     def _sources(self, fs):
         """Indicators follow the filter: ⊘ only when a delivery stop of that platform overlaps the filter dates."""
         stops = {e["platform"]: e["starts_utc"] for e in tools.get_source_events(self.conn, fs)["rows"]}
+        where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")     # the map's own filter
+        n_by = dict(self.conn.execute(f"SELECT platform, count(*) FROM detection WHERE {where} GROUP BY platform",
+                                      params).fetchall())
+        self.source_counts = {}
         for plat, (_, color) in PLATFORM_STYLE.items():
             stop, on = stops.get(plat), plat in fs.platforms
             mark = "⊘" if stop else "■"
+            # each satellite's own count, never a sum; no records in the filter = "—" (unknown), never 0
+            count = (str(n_by[plat]) if plat in n_by else "—") if on else ""
+            self.source_counts[plat] = count
             self.source_labels[plat].setText(
-                f"<span style='color:{STOP if stop else (color if on else TEXT2)}'>{mark}</span> {plat}")
+                f"<span style='color:{STOP if stop else (color if on else TEXT2)}'>{mark}</span> {plat}"
+                + (f" <span style='color:{TEXT}'>{count}</span>" if count else ""))
+            what = (f"обнаружений в фильтре: {n_by[plat]}" if plat in n_by else
+                    "в фильтре нет записей — наблюдаемость неизвестна") if on else "не выбрана"
             self.source_labels[plat].setToolTip(
-                f"{plat}: доставка остановлена {stop.replace('T', ' ').replace(':00Z', ' UTC')}" if stop
-                else f"{plat}: {'в фильтре' if on else 'не выбрана'}; событий доставки в датах фильтра нет")
+                f"{plat}: {what}; " + (f"доставка остановлена {stop.replace('T', ' ').replace(':00Z', ' UTC')}"
+                                       if stop else "событий доставки в датах фильтра нет"))
 
     def _tick(self):
         self.clock.setText(datetime.now(timezone.utc).strftime("%H:%M:%S UTC"))
@@ -1497,6 +1509,7 @@ class MainWindow(QMainWindow):
         prod = "" if len(fs.products) > 1 else " · " + ", ".join(PRODUCT_RU[k] for k in sorted(fs.products))
         self.filter_label.setText(f"{regions} · {fs.date_from.isoformat()} … {last} UTC · "
                                   f"{', '.join(sorted(fs.platforms))} · {dn}{prod}")
+        self.filter_label.setToolTip("Активный фильтр: " + self.filter_label.text())
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
         self._last_render = None                 # plain text card: styled by the stylesheet, nothing to re-render
         self.analyst_view.setPlainText(ANALYST_HINT + "\n\n" + humanize(card.answer["text"]) + "\n\nОграничения: " +
