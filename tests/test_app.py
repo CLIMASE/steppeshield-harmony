@@ -552,18 +552,52 @@ class Window(unittest.TestCase):
         self.assertIn("Паспорт пикселя", card)
         self.assertIn("из файла NASA", card)
         self.assertIn("разное число точек", card)
-        lon, lat, scan, track, plat = m._fp
+        lon, lat, scan, track, plat, heading = m._fp
         self.assertEqual((lon, lat, plat), (d["lon"], d["lat"], "S-NPP"))
         self.assertTrue(0.3 <= scan <= 0.9 and 0.3 <= track <= 0.9)          # VIIRS I-band: about 375 m
-        r = m.footprint[0].rect()
+        self.assertEqual(d["daynight"], "D")
+        self.assertTrue(-18 < heading < -14)                                  # day pass: north-north-west
+        self.assertIn("повёрнута по витку: днём спутник идёт на север, к западу от меридиана на ≈ 1", card)
+        poly = m.footprint[0].polygon()
+        self.assertEqual(poly.size(), 4)
+        x0, y0 = a.project(lon, lat)
+        self.assertAlmostEqual(sum(p.x() for p in poly) / 4, x0, places=6)
+        self.assertAlmostEqual(sum(p.y() for p in poly) / 4, y0, places=6)
+
+        def ground(p, q):                                                     # side p->q in ground km via degrees
+            (lo0, la0), (lo1, la1) = a.unproject(p.x(), p.y()), a.unproject(q.x(), q.y())
+            return (a.R_KM * math.cos(math.radians(lat)) * math.radians(lo1 - lo0), a.R_KM * math.radians(la1 - la0))
+        along, across = ground(poly[2], poly[1]), ground(poly[1], poly[0])   # independent: degrees -> km
+        self.assertAlmostEqual(math.hypot(*along), track, places=3)
+        self.assertAlmostEqual(math.hypot(*across), scan, places=3)
+        self.assertAlmostEqual(math.degrees(math.atan2(*along)), heading, places=1)
+        self.assertAlmostEqual(along[0] * across[0] + along[1] * across[1], 0, places=5)   # a rectangle on the ground
+        self.assertAlmostEqual(a.track_heading("S-NPP", "D", 50), -16.1, places=1)
+        self.assertAlmostEqual(a.track_heading("Aqua", "N", 50), -164.7, places=1)          # south-south-west
+        self.assertIsNone(a.track_heading("Terra", "D", 50))
+        self.assertIsNone(a.track_heading("S-NPP", None, 50))
+        self.assertIsNone(a.track_heading("S-NPP", "D", 85))                # the orbit never gets that far north
+        self.assertIsNone(a.track_heading("S-NPP", "D", 90))
+        nodn = dict(d)                                                       # no D/N: unrotated, no turn sentence
+        nodn["daynight"] = None
+        self.assertNotIn("повёрнута", w._pixel_passport(nodn, None))
+        r = m.footprint[0].polygon().boundingRect()
         k = math.cos(math.radians(lat)) / a.C50
-        self.assertAlmostEqual(r.width() * k, scan, places=6)                 # back to ground km
-        self.assertAlmostEqual(r.height() / k, track, places=6)
-        self.assertAlmostEqual(r.center().x(), a.project(lon, lat)[0], places=6)
-        self.assertAlmostEqual(r.center().y(), a.project(lon, lat)[1], places=6)
-        (lon0, lat0), (lon1, lat1) = a.unproject(r.left(), r.bottom()), a.unproject(r.right(), r.top())
-        self.assertAlmostEqual(a.R_KM * math.cos(math.radians(lat)) * math.radians(lon1 - lon0), scan, places=3)
-        self.assertAlmostEqual(a.R_KM * math.radians(lat1 - lat0), track, places=3)    # independent: degrees -> km
+        self.assertAlmostEqual(r.width() * k, 0.375, places=6)              # scan east-west, track north-south
+        self.assertAlmostEqual(r.height() / k, 0.375, places=6)
+        w.show_detection(d["det_id"])
+        days = {}                                                          # the data agree: day passes go north
+        for r in w.conn.execute("SELECT platform, substr(acq_utc, 1, 13) h, acq_utc, lat FROM detection "
+                                "WHERE daynight = 'D'"):
+            days.setdefault((r[0], r[1]), []).append((r[2], r[3]))
+        moved = []
+        for pts in days.values():
+            first, last = min(t for t, _ in pts), max(t for t, _ in pts)
+            mean = lambda t: sum(la for tt, la in pts if tt == t) / sum(tt == t for tt, _ in pts)
+            if first != last and abs(mean(last) - mean(first)) >= 0.5:
+                moved.append(mean(last) > mean(first))
+        self.assertEqual(moved, [True] * 6)                                 # "6 of 6" in app.ORBIT's comment;
+        # night passes in the pilot never span 0.5° within an hour, so "night = south" rests on the orbit alone
         self.assertEqual(m.footprint[0].pen().color().name().upper(), a.FOCUS.upper())
         m.set_mode("cells")                                                  # a mode switch keeps it
         try:

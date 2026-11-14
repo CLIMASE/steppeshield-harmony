@@ -51,6 +51,27 @@ def set_theme(name):
     """Swap the colour tokens. Painters read them at paint time; built widgets/items are rebuilt by the caller."""
     globals().update(THEMES[name])
 PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
+# orbit: inclination (°) and period (min); all three are afternoon sun-synchronous satellites: a day pass
+# ascends (moves north), a night pass descends. Checked on the pilot: 6 of 6 day passes whose detections span
+# >= 0.5° of latitude move north. NASA's files carry no direction, so the footprint turns by this geometry.
+ORBIT = {"Aqua": (98.2, 98.8), "S-NPP": (98.7, 101.4), "NOAA-20": (98.7, 101.4)}
+
+
+def track_heading(platform, daynight, lat):
+    """Ground-track heading at lat, degrees clockwise from north, or None for an unknown satellite or D/N.
+    Clairaut: inertial sin(azimuth) = cos i / cos lat; the Earth's rotation (period / sidereal day · cos lat)
+    is taken off the eastward part. At 50°N: day ≈ −15° (north-north-west), night ≈ 195° (south-south-west)."""
+    if platform not in ORBIT or daynight not in ("D", "N"):
+        return None
+    inc, period = ORBIT[platform]
+    c, ci = math.cos(math.radians(lat)), math.cos(math.radians(inc))
+    if c < 1e-9 or abs(ci / c) > 1:          # beyond the orbit's highest latitude (~81°): no track there
+        return None
+    east = ci / c - period / 1436.07 * c
+    north = math.sqrt(max(0.0, 1 - (ci / c) ** 2)) * (1 if daynight == "D" else -1)
+    return math.degrees(math.atan2(east, north))
+
+
 PIXEL_KM = {"Aqua": 1.0, "S-NPP": 0.375, "NOAA-20": 0.375}    # nominal pixel at nadir: MODIS 1 km, VIIRS I-band
 MAP_MODES = [("auto", "Авто (по масштабу)"), ("points", "Точки"), ("cells", "Ячейки 10 км"),
              ("coarse", "Крупная сетка (50 км)")]
@@ -288,17 +309,22 @@ class MapView(QGraphicsView):
             self.show_footprint(*self._fp)
         return len(rows)
 
-    def show_footprint(self, lon, lat, scan_km, track_km, platform):
-        """Pixel footprint ("паспорт пикселя") of the selected point at ground size: scan km east-west, track km
-        north-south. Approximate: the swath is not turned to the orbit. Scene km per ground km at this latitude:
-        x × C50/cos(lat), y × cos(lat)/C50 (sphere CEA). Selection colour; cleared with the next point set."""
+    def show_footprint(self, lon, lat, scan_km, track_km, platform, heading=None):
+        """Pixel footprint ("паспорт пикселя") of the selected point at ground size: track km along the ground
+        track (heading, degrees clockwise from north), scan km across it; heading None = scan east-west. Scene km
+        per ground km at this latitude: x × C50/cos(lat), y × cos(lat)/C50 (sphere CEA, scene y points south).
+        Selection colour; cleared with the next point set."""
         for it in self.footprint:
             self.scene().removeItem(it)
-        self._fp = (lon, lat, scan_km, track_km, platform)
+        self._fp = (lon, lat, scan_km, track_km, platform, heading)
         x, y = project(lon, lat)
         k = math.cos(math.radians(lat)) / C50
-        w, h = scan_km / k, track_km * k
-        item = QGraphicsRectItem(x - w / 2, y - h / 2, w, h)
+        a = math.radians(heading or 0.0)
+        along, across = (math.sin(a), math.cos(a)), (math.cos(a), -math.sin(a))     # (east, north) unit vectors
+        corners = [(sa * track_km / 2 * along[0] + sc * scan_km / 2 * across[0],
+                    sa * track_km / 2 * along[1] + sc * scan_km / 2 * across[1])
+                   for sa, sc in ((1, 1), (1, -1), (-1, -1), (-1, 1))]
+        item = QGraphicsPolygonItem(QPolygonF([QPointF(x + e / k, y - n * k) for e, n in corners]))
         pen = QPen(QColor(FOCUS), 1.5)
         pen.setCosmetic(True)
         item.setPen(pen)
@@ -1889,8 +1915,14 @@ class MainWindow(QMainWindow):
         except (TypeError, KeyError, ValueError):
             scan = track = nominal
             size = f"≈ {nominal:g} × {nominal:g} км — номинальный размер"
-        self.map.show_footprint(d["lon"], d["lat"], scan, track, d["platform"])
-        return (f"<b>Паспорт пикселя</b>: след на земле {size}; на карте — рамка, приблизительно<br>"
+        heading = track_heading(d["platform"], d["daynight"], d["lat"])
+        self.map.show_footprint(d["lon"], d["lat"], scan, track, d["platform"], heading)
+        turn = ("" if heading is None else
+                f", повёрнута по витку: {'днём спутник идёт на север' if d['daynight'] == 'D' else 'ночью спутник идёт на юг'}, "
+                f"{'к западу' if heading < 0 else 'к востоку'} от меридиана на ≈ "
+                f"{round(min(abs(heading), 180 - abs(heading)))}° "
+                "(из наклонения орбиты; в файле NASA направления нет)")
+        return (f"<b>Паспорт пикселя</b>: след на земле {size}; на карте — рамка, приблизительно{turn}<br>"
                 "Почему один пожар даёт разное число точек: пиксель VIIRS около 375 м, MODIS (Aqua) около 1 км — "
                 "по площади в 7 раз больше. Один пожар VIIRS часто отмечает несколькими точками, MODIS — одной или "
                 "ни одной; "
