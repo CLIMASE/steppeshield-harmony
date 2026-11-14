@@ -2,7 +2,7 @@
 
   python -X utf8 ml/veg/train.py <work_dir> <out_dir>
 
-<work_dir>: points.csv, veg_train/*.csv (AppEEARS), weather/*.json (Open-Meteo). Writes <out_dir>/report_veg.json,
+<work_dir>: points.csv, veg_train/*.csv (AppEEARS), weather/*.json (NASA POWER daily, amendment 2). Writes <out_dir>/report_veg.json,
 model_F.txt, model_W.txt and rows.csv (one row per cell and horizon, with the split).
 """
 import csv

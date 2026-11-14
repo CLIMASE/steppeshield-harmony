@@ -1,4 +1,4 @@
-"""Read-only AI tools (spec T4 set + get_active_filter, DECISIONS.md).
+"""Read-only AI tools: the spec T4 set + get_active_filter + get_recovery (7 tools, DECISIONS.md).
 
 Tools never take SQL, file paths, commands or keys. Every tool is clamped to the
 active FilterState: arguments can only narrow it. Outputs carry row_id /

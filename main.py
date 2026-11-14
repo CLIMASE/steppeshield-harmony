@@ -1,4 +1,4 @@
-"""Entry point for pyside6-deploy (Nuitka standalone build)."""
+"""Entry point of the standalone build (PyInstaller via scripts/build.ps1; Nuitka was tried first, DECISIONS.md)."""
 import sys
 from pathlib import Path
 

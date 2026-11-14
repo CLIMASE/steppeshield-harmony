@@ -1985,7 +1985,7 @@ def help_html():
 
 
 def recovery_html(out, conn=None):
-    """Inspector tab "Восстановление": rule statuses and recovery_forecast only, fixed Russian labels.
+    """Inspector tab «Гари»: rule statuses and recovery_forecast only, fixed Russian labels.
     With a DB connection each burn also gets its stored season-by-season deficit as a small bar chart."""
     if not out["rows"]:
         return ("<b>После пожара</b><br>Восстановление не рассчитано: снимки растительности для гарей в этом "

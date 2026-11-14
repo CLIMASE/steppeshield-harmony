@@ -14,7 +14,7 @@ An empty calendar row means "no records in the snapshot, observability unknown" 
 | `src/harmony/db.py` | SQLite schema (T2 + `DECISIONS.md`), R*Tree probe with fallback, WAL. |
 | `src/harmony/ingest.py` | `ingest_pilot(conn, dir)`: validates manifest hashes, headers and every record before writing, then one transaction. |
 | `src/harmony/filters.py` | `FilterState` (T3) and `digest()` for `filter_snapshot`. |
-| `src/harmony/tools.py` | Read-only AI tools with strict JSON schemas: `get_active_filter`, `query_detections`, `get_coverage`, `get_source_events`, `get_anomaly`, `search_knowledge`. Arguments can only narrow the active filter; max 200 rows. |
+| `src/harmony/tools.py` | Read-only AI tools with strict JSON schemas: `get_active_filter`, `query_detections`, `get_coverage`, `get_source_events`, `get_anomaly`, `get_recovery`, `search_knowledge` (7). Arguments can only narrow the active filter; max 200 rows. |
 | `src/harmony/prompts/analyst_v1.md` | Strict analyst instruction v1 + 12 examples in `analyst_v1_examples.json` (generated from train splits only). |
 | `src/harmony/validator.py` | Code check of every AI answer: JSON shape, `filter_snapshot`, evidence returned by tools, numbers present in tool output, forbidden statements, required limitations, ≤6 tool calls. |
 | `src/harmony/analyst.py` | `ExplainService`: tool loop, one retry, rule-based card offline or on rejection, `ai_log`. |
