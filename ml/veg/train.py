@@ -137,6 +137,7 @@ def build_rows(points, ndvi, lc, weather):
                 continue
             rows.append({"point_id": pid, "fire_year": year, "semey": int(p.get("semey", 0)), "k": k,
                          "cluster": "%s_%s" % era_cell(float(p["lat"]), float(p["lon"])),
+                         "cluster_1deg": "%d_%d" % (round(float(p["lat"])), round(float(p["lon"]))),
                          "y": target / base, **feat, **{f"{w}_target": fut[w] for w in WX}})
     return rows, dropped
 
@@ -150,12 +151,12 @@ def mae(y, pred):
     return sum(abs(a - b) for a, b in zip(y, pred)) / len(y)
 
 
-def bootstrap_diff(rows, err_model, err_base, n=2000, seed=SEED):
+def bootstrap_diff(rows, err_model, err_base, n=2000, seed=SEED, key="cluster"):
     """90 % interval of MAE(model) - MAE(baseline), resampling clusters of test cells (0.25-degree ERA5 cell: fires
     of one event stay together, all horizons of a cell too)."""
     by = {}
     for r, a, b in zip(rows, err_model, err_base):
-        by.setdefault(r.get("cluster", r["point_id"]), []).append((a, b))
+        by.setdefault(r.get(key, r["point_id"]), []).append((a, b))
     ids, rnd, diffs = sorted(by), random.Random(seed), []
     for _ in range(n):
         pick = [x for i in (rnd.choice(ids) for _ in ids) for x in by[i]]
@@ -230,6 +231,7 @@ def main(work, out):
     best_base = min(val_base, key=val_base.get)
     err = {n: [abs(a - b) for a, b in zip(y_test, p)] for n, p in preds.items()}
     lo, hi = bootstrap_diff(test, err["LGBM_F"], err[best_base])
+    lo1, hi1 = bootstrap_diff(test, err["LGBM_F"], err[best_base], key="cluster_1deg")   # one big fire = few clusters
     report = {
         "prereg": "ml/veg/PREREG_VEG.md", "seed": SEED,
         "cells": {"selected": len(points), "dropped": dropped, "used": len({r["point_id"] for r in rows})},
@@ -241,9 +243,11 @@ def main(work, out):
                      "semey_cells": table(lambda r: r["semey"] == 1)},
         "best_baseline": best_base, "baseline_val_mae": {k: round(v, 4) for k, v in val_base.items()},
         "test_clusters": len({r["cluster"] for r in test}),
+        "test_clusters_1deg": len({r["cluster_1deg"] for r in test}),
         "F_minus_best_baseline": {"mae_diff": round(pooled["LGBM_F"] - pooled[best_base], 4),
-                                  "ci90": [round(lo, 4), round(hi, 4)]},
-        "success_rule_met": bool(pooled["LGBM_F"] < pooled[best_base] and hi < 0),
+                                  "ci90": [round(lo, 4), round(hi, 4)],
+                                  "ci90_1deg_clusters": [round(lo1, 4), round(hi1, 4)]},
+        "success_rule_met": bool(pooled["LGBM_F"] < pooled[best_base] and hi < 0 and hi1 < 0),
         "models": models,
         "limits": ["one sensor (MODIS 250 m) over fires seen by VIIRS at 375 m", f"{len(points)} cells selected",
                    "test horizons come from one fire year (2023)",

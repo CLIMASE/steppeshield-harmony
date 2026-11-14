@@ -132,6 +132,8 @@ class EndToEnd(unittest.TestCase):
                              {"B0_R_equals_1", "B1_train_mean", "B2_ridge", "LGBM_F", "LGBM_W"})
             self.assertIn(rep["best_baseline"], ("B0_R_equals_1", "B1_train_mean", "B2_ridge"))
             self.assertEqual(len(rep["F_minus_best_baseline"]["ci90"]), 2)
+            self.assertEqual(len(rep["F_minus_best_baseline"]["ci90_1deg_clusters"]), 2)
+            self.assertLessEqual(rep["test_clusters_1deg"], rep["test_clusters"])
             self.assertIsInstance(rep["success_rule_met"], bool)
             self.assertTrue((out / "model_F.txt").exists() and (out / "rows.csv").exists())
             self.assertTrue(rep["test_mae"]["semey_cells"])

@@ -67,13 +67,15 @@ the text above, this section holds.
 - **Immediate drop**: lowest clean NDVI among composites that start after the fire and end (start + 15 days) no later
   than fire + 64 days.
 - **Fire information** (number of detections, FRP sum and maximum, night share): only detections from the first
-  detection to + 64 days. Cells with a detection later in the same year are dropped (a second fire). The sample of
+  detection to + 64 days. A cell with a detection more than 64 days after its first detection in the same year is
+  dropped (a second fire); detections inside the 64 days belong to the same fire. The sample of
   500 cells is unchanged.
 - **Best baseline** is chosen on validation (2022), not on the test year.
 - **LightGBM settings not stated above**: objective L1, at most 2000 trees, early stopping after 50 rounds without
   improvement on validation.
 - **Interval**: bootstrap over clusters of test cells (cluster = 0.25° ERA5 cell), so the 40 Semey cells do not count
-  as 40 independent fires. The success rule uses this interval.
+  as 40 independent fires. Because one large fire can span many such cells, the same bootstrap is repeated with
+  1° clusters. The success rule needs both intervals to exclude zero.
 - **Duplicate rows** (same point and date) in the downloaded files are read once.
 - **Limits added to the report**: the cells are places that did not burn again through 2025; training labels of
   2020–2021 fires fall in 2023–2024, the same calendar years as part of the test targets (shared weather years);
