@@ -97,3 +97,17 @@ the text above, this section holds.
 - Consequence: a fire after about mid-September has no composite inside its 64-day window in the data, so such
   cells are dropped ("no clean composite after the fire"). The report counts them. Targets and baselines use
   May–September only and are not affected.
+
+## Amendment 4 (2026-11-15, before any NDVI was read and before any result)
+
+- **NDVI server**: the same product, MOD13Q1 v061 (NDVI and pixel reliability) and MCD12Q1 v061 (LC_Type1), is read
+  from Microsoft Planetary Computer (STAC collections `modis-13Q1-061`, `modis-12Q1-061`) instead of AppEEARS.
+  Reason: after 7 hours the AppEEARS task was still in its queue on the day of the talk. Same dates as amendment 3.
+  The value of the 250 m pixel that contains the point is used (AppEEARS point samples use the same nearest pixel).
+  The AppEEARS task is not cancelled; if it arrives, the two sources are compared value by value and the comparison
+  is reported.
+- **Order of reading**: points are read in a fixed order (seed 20261114, shuffled within each fire year, then taken
+  one year after another in turn), so that any first part of the sample keeps the fire years balanced.
+- **Interim run**: if all 500 points are not read in time, the model is trained and scored on the first part that
+  gives at least 30 rows in each of train, validation and test. Such a result is labelled "interim, N of 500 points"
+  and is replaced by the run on all 500 points when it is ready. Nothing else in the protocol changes.
