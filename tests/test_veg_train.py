@@ -70,6 +70,16 @@ class Pure(unittest.TestCase):
                                       {vt.era_cell(50.0, 70.0): monthly})
         self.assertEqual((rows, dropped), ([], {"second fire in the same year": 1}))
 
+    def test_weather_file_fill_values_drop_the_month(self):
+        with tempfile.TemporaryDirectory() as d:
+            keys = [f"2020{m:02d}{day:02d}" for m, n in ((6, 30), (7, 31)) for day in range(1, n + 1)]
+            par = {"T2M": {k: 20.0 for k in keys}, "PRECTOTCORR": {k: 1.0 for k in keys}, "RH2M": {k: 40.0 for k in keys}}
+            par["PRECTOTCORR"]["20200715"] = -999.0                       # one missing day: July is not counted
+            (Path(d) / "50.5_80.5.json").write_text(json.dumps({"properties": {"parameter": par}}), encoding="utf-8")
+            w = vt.load_weather(d)
+        self.assertEqual(w, {(50.5, 80.5): {(2020, 6): (30.0, 20.0, 40.0)}})
+        self.assertEqual(vt.era_cell(50.4, 80.7), (50.5, 80.5))
+
     def test_bootstrap_interval_sign(self):
         rows = [{"point_id": f"p{i}"} for i in range(40)]
         lo, hi = vt.bootstrap_diff(rows, [0.1] * 40, [0.3] * 40, n=200)
@@ -118,10 +128,10 @@ class EndToEnd(unittest.TestCase):
                         w.writerow([p["point_id"], f"{y}-01-01", 12 if p["point_id"] == "v0" else 10])
             days = [date(2014, 1, 1) + timedelta(days=k) for k in range((date(2026, 10, 31) - date(2014, 1, 1)).days + 1)]
             for cell in {vt.era_cell(p["lat"], p["lon"]) for p in pts}:
-                (work / "weather" / f"{cell[0]}_{cell[1]}.json").write_text(json.dumps({"daily": {
-                    "time": [x.isoformat() for x in days], "temperature_2m_mean": [10.0 + rnd.random() for _ in days],
-                    "precipitation_sum": [rnd.random() for _ in days],
-                    "relative_humidity_2m_mean": [50.0 + rnd.random() for _ in days]}}), encoding="utf-8")
+                keys = [x.strftime("%Y%m%d") for x in days]              # NASA POWER layout
+                (work / "weather" / f"{cell[0]}_{cell[1]}.json").write_text(json.dumps({"properties": {"parameter": {
+                    "T2M": {k: 10.0 + rnd.random() for k in keys}, "PRECTOTCORR": {k: rnd.random() for k in keys},
+                    "RH2M": {k: 50.0 + rnd.random() for k in keys}}}}), encoding="utf-8")
             import contextlib
             import io
             with contextlib.redirect_stdout(io.StringIO()):

@@ -80,3 +80,11 @@ the text above, this section holds.
 - **Limits added to the report**: the cells are places that did not burn again through 2025; training labels of
   2020–2021 fires fall in 2023–2024, the same calendar years as part of the test targets (shared weather years);
   one test fire year.
+
+## Amendment 2 (2026-11-14, before any NDVI was downloaded and before any result)
+
+- **Weather source**: NASA POWER daily point data (MERRA-2: T2M, PRECTOTCORR, RH2M), one series per 0.5° cell,
+  instead of ERA5 via Open-Meteo. Reason: the free Open-Meteo limit allowed about a quarter of the cells per day.
+  The 44 files already downloaded from Open-Meteo are not used.
+- A month of weather counts only when every day has data.
+- Bootstrap clusters follow the weather grid: 0.5° cells, and 1° cells for the second interval.

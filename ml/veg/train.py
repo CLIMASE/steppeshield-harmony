@@ -56,26 +56,31 @@ def load_appeears(folder):
 
 
 def era_cell(lat, lon):
-    return round(round(lat * 4) / 4, 2), round(round(lon * 4) / 4, 2)
+    """0.5-degree weather cell, the same rounding as ml/veg/fetch_veg.py."""
+    return round(round(lat * 2) / 2, 2), round(round(lon * 2) / 2, 2)
 
 
 def load_weather(folder):
     """{(lat, lon): {(year, month): (precip sum, mean temp, mean rh)}}."""
     out = {}
     for path in Path(folder).glob("*.json"):
-        d = json.loads(path.read_text(encoding="utf-8"))["daily"]
-        acc = {}
-        for t, temp, pr, rh in zip(d["time"], d["temperature_2m_mean"], d["precipitation_sum"],
-                                   d["relative_humidity_2m_mean"]):
-            if temp is None or pr is None or rh is None:
+        d = json.loads(path.read_text(encoding="utf-8"))["properties"]["parameter"]     # NASA POWER daily
+        acc, days = {}, {}
+        for t in sorted(d["T2M"]):
+            temp, pr, rh = d["T2M"][t], d["PRECTOTCORR"][t], d["RH2M"][t]
+            key = (int(t[:4]), int(t[4:6]))
+            days[key] = days.get(key, 0) + 1
+            if min(temp, pr, rh) <= -900:                 # fill value -999
                 continue
-            a = acc.setdefault((int(t[:4]), int(t[5:7])), [0.0, 0.0, 0.0, 0])
+            a = acc.setdefault(key, [0.0, 0.0, 0.0, 0])
             a[0] += pr
             a[1] += temp
             a[2] += rh
             a[3] += 1
         lat, lon = path.stem.split("_")
-        out[(float(lat), float(lon))] = {k: (a[0], a[1] / a[3], a[2] / a[3]) for k, a in acc.items()}
+        # a month counts only when every day has data (a partial month would understate precipitation)
+        out[(float(lat), float(lon))] = {k: (a[0], a[1] / a[3], a[2] / a[3]) for k, a in acc.items()
+                                         if a[3] == days[k] and a[3] >= 28}
     return out
 
 
@@ -138,7 +143,7 @@ def build_rows(points, ndvi, lc, weather):
                 continue
             rows.append({"point_id": pid, "fire_year": year, "semey": int(p.get("semey", 0)), "k": k,
                          "cluster": "%s_%s" % era_cell(float(p["lat"]), float(p["lon"])),
-                         "cluster_1deg": "%d_%d" % tuple(     # from the ERA5 cell: nested in the 0.25-degree clusters
+                         "cluster_1deg": "%d_%d" % tuple(     # from the weather cell: nested in the 0.5-degree clusters
                              math.floor(x) for x in era_cell(float(p["lat"]), float(p["lon"]))),
                          "y": target / base, **feat, **{f"{w}_target": fut[w] for w in WX}})
     return rows, dropped
@@ -154,7 +159,7 @@ def mae(y, pred):
 
 
 def bootstrap_diff(rows, err_model, err_base, n=2000, seed=SEED, key="cluster"):
-    """90 % interval of MAE(model) - MAE(baseline), resampling clusters of test cells (0.25-degree ERA5 cell: fires
+    """90 % interval of MAE(model) - MAE(baseline), resampling clusters of test cells (0.5-degree weather cell: fires
     of one event stay together, all horizons of a cell too)."""
     by = {}
     for r, a, b in zip(rows, err_model, err_base):

@@ -1,6 +1,6 @@
 """Download the data of ml/veg/PREREG_VEG.md for the selected points. Resumable.
 
-  python -X utf8 ml/veg/fetch_veg.py <work_dir> weather    # ERA5 daily via Open-Meteo, one file per 0.25-degree cell
+  python -X utf8 ml/veg/fetch_veg.py <work_dir> weather    # NASA POWER daily (MERRA-2), one file per 0.5-degree cell
   python -X utf8 ml/veg/fetch_veg.py <work_dir> ndvi       # one AppEEARS point task: MOD13Q1 NDVI + reliability, MCD12Q1
 
 <work_dir>/points.csv comes from select_fires.py. The AppEEARS token is the one of scripts/appeears_login.py.
@@ -18,8 +18,8 @@ from pathlib import Path
 
 REPO = Path(__file__).resolve().parents[2]
 START, END = date(2015, 1, 1), date(2026, 10, 31)
-METEO = "https://archive-api.open-meteo.com/v1/archive"
-DAILY = "temperature_2m_mean,precipitation_sum,relative_humidity_2m_mean"
+POWER = "https://power.larc.nasa.gov/api/temporal/daily/point"
+PARAMS = "T2M,PRECTOTCORR,RH2M"            # mean temperature, precipitation (mm/day), relative humidity at 2 m
 
 
 def points(work):
@@ -28,8 +28,8 @@ def points(work):
 
 
 def era_cell(lat, lon):
-    """Centre of the 0.25-degree ERA5 cell: many fire points share one weather series."""
-    return round(round(lat * 4) / 4, 2), round(round(lon * 4) / 4, 2)
+    """Centre of the 0.5-degree weather cell: many fire points share one weather series."""
+    return round(round(lat * 2) / 2, 2), round(round(lon * 2) / 2, 2)
 
 
 def weather(work):
@@ -41,23 +41,22 @@ def weather(work):
         path = out / f"{lat}_{lon}.json"
         if path.exists():
             continue
-        url = METEO + "?" + urllib.parse.urlencode({
-            "latitude": lat, "longitude": lon, "start_date": START.isoformat(), "end_date": END.isoformat(),
-            "daily": DAILY, "timezone": "UTC"})
+        url = POWER + "?" + urllib.parse.urlencode({
+            "parameters": PARAMS, "community": "AG", "latitude": lat, "longitude": lon,
+            "start": START.strftime("%Y%m%d"), "end": END.strftime("%Y%m%d"), "format": "JSON"})
         for attempt in range(8):
             try:
                 with urllib.request.urlopen(url, timeout=120) as r:
                     data = json.loads(r.read())
-                if "daily" not in data:
+                if set(PARAMS.split(",")) - set(data.get("properties", {}).get("parameter", {})):
                     raise ValueError(str(data)[:200])
                 tmp = path.with_suffix(".part")
                 tmp.write_text(json.dumps(data), encoding="utf-8")
                 tmp.replace(path)
                 break
             except urllib.error.HTTPError as e:
-                wait = 3700 if e.code == 429 and b"ourly" in e.read() else 65      # minute or hour limit
-                print(f"{lat},{lon}: HTTP {e.code}; wait {wait}s", flush=True)
-                time.sleep(wait)
+                print(f"{lat},{lon}: HTTP {e.code}; wait 65s", flush=True)
+                time.sleep(65)
             except (OSError, ValueError) as e:
                 print(f"{lat},{lon}: {e}; retry", flush=True)
                 time.sleep(30)
