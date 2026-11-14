@@ -218,7 +218,7 @@ def main(work=None, db_path=None):
     dnbr = nbr_by_point(vi_csvs, fire.year)
     if not dnbr:
         sys.exit("no dNBR for any point: MOD13Q1 NIR/MIR/pixel reliability columns missing or no clean composites")
-    base = point_results(conn)
+    base = point_results(conn, burn_id=BURN_ID)
     counts = {s: sum(r["status"] == s for r in base.values()) for s in recovery.STATUSES}
     # the stored per-point results (recovery.run) must be the same rules on the same series
     stored = {r["unit"]: r["status"] for r in conn.execute(
@@ -237,7 +237,7 @@ def main(work=None, db_path=None):
                                        "why": "sigma (sample st. dev.) needs two pre-fire seasons; one season cannot "
                                               "be judged, so this arm cannot change a status"}
                 continue
-            alt = point_results(conn, {name: v})
+            alt = point_results(conn, {name: v}, burn_id=BURN_ID)
             changed = [p for p in base if alt[p]["status"] != base[p]["status"]]
             share = len(changed) / len(non_crop) if non_crop else 0.0
             sens[f"{name}={v}"] = {"evaluable": True, "changed_points": len(changed),
@@ -248,8 +248,11 @@ def main(work=None, db_path=None):
     for p in base:
         c = recovery.severity_class(dnbr.get(p))
         sev[c or "no_data"] = sev.get(c or "no_data", 0) + 1
-    area = conn.execute("SELECT status, reason, product, vi FROM recovery_result WHERE burn_id=? AND unit='area'",
-                        (BURN_ID,)).fetchall()
+    keep = ("deficit", "d_first", "d_last", "tau", "sigma", "seasons_pre", "seasons_post", "seasons_dropped",
+            "recovery_forecast", "forecast_reason", "flags", "by_sensor")
+    area = [{"status": r["status"], "reason": r["reason"], "product": r["product"], "vi": r["vi"],
+             **{k: v for k, v in json.loads(r["result_json"]).items() if k in keep}}      # R5: stored forecast
+            for r in conn.execute("SELECT * FROM recovery_result WHERE burn_id=? AND unit='area'", (BURN_ID,))]
     summary = {
         "burn_id": BURN_ID, "fire_date": burn["fire_date"], "area_ha_mcd64a1_grid": burn["area_ha"],
         "reference_area_ha": burn["reference_area_ha"], "method_version": recovery.METHOD_VERSION,
@@ -263,10 +266,11 @@ def main(work=None, db_path=None):
         "severity_classes": sev,
         "severity_note": "dNBR from MODIS MOD13Q1 NIR/MIR (250 m, not 30 m HLS) on max-NDVI composites, which pick "
                          "the greenest day and so understate burn severity: classes are approximate",
-        "hypotheses": hypotheses(base, dnbr, ndvi_deficit_2026(conn)),
+        "hypotheses": hypotheses(base, dnbr, ndvi_deficit_2026(conn, burn_id=BURN_ID)),
     }
     (work / "semey_summary.json").write_text(json.dumps(summary, ensure_ascii=False, indent=1, default=str) + "\n",
                                              encoding="utf-8")
+    conn.close()
     print(json.dumps(summary, ensure_ascii=False, indent=1, default=str))
 
 

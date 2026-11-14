@@ -83,6 +83,34 @@ class OnSyntheticBurn(unittest.TestCase):
         self.assertEqual(recovery.MIN_COMPOSITES, before[0])
         self.assertTrue(ar.ndvi_deficit_2026(conn, burn_id="synthetic_stuck"))
 
+    def test_main_writes_summary(self):
+        import io
+        import json
+        from contextlib import redirect_stdout
+        from unittest import mock
+        with tempfile.TemporaryDirectory() as d:
+            dbp = str(Path(d) / "h.sqlite")
+            conn = db.connect(dbp)
+            synthetic_burns.build(conn)
+            recovery.run(conn, "synthetic_stuck")                       # per-point results, as fetch_recovery does
+            conn.close()
+            vi = Path(d) / "vegetation_index"
+            vi.mkdir()
+            rows = ["ID,Date,MOD13Q1_061__250m_16_days_NIR_reflectance,MOD13Q1_061__250m_16_days_MIR_reflectance,"
+                    "MOD13Q1_061__250m_16_days_pixel_reliability"]
+            rows += [f"b{i},2022-06-26,0.30,0.10,0" for i in range(6)] + [f"b{i},2023-06-26,0.20,0.15,0" for i in range(6)]
+            (vi / "x-MOD13Q1-061-results.csv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+            with mock.patch.object(ar, "BURN_ID", "synthetic_stuck"), redirect_stdout(io.StringIO()):
+                ar.main(d, dbp)
+            s = json.loads((Path(d) / "semey_summary.json").read_text(encoding="utf-8"))
+        self.assertEqual(s["burn_points"], 6)
+        self.assertEqual(s["rules_vs_stored"]["mismatch"], [])
+        self.assertEqual(s["rules_vs_stored"]["compared_points"], 6)
+        self.assertFalse(s["sensitivity"]["MIN_PRE=1"]["evaluable"])
+        self.assertTrue(s["sensitivity"]["MIN_CONTROL=30"]["review_threshold"])   # 24 controls: every status flips
+        self.assertTrue(all("deficit" in a for a in s["area_results"]))
+        self.assertEqual(set(s["hypotheses"]), {"H1", "H2", "H3", "H4"})
+
 
 if __name__ == "__main__":
     unittest.main()
