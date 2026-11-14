@@ -417,6 +417,76 @@ class Window(unittest.TestCase):
         m.viewport().grab()
         self.assertEqual(set(m._cache), {"all"})
 
+    def test_cell_modes(self):
+        """Demo step 3: on 9 June 2023 (east) the cell mode shows 2 cells seen only by S-NPP. Cell counts per
+        satellite match the calendar rows (get_coverage) of the same filter; points stay, hidden."""
+        w, m = self.win, self.win.map
+        n_points = w.counts["detections_on_map"]
+        w.set_day_range(("2023-06-09", "2023-06-09"))
+        try:
+            m.mode_box.setCurrentIndex(1)
+            self.assertEqual(m.mode, "cells")
+            rows = [r for r in w.calendar.rows if r["positive_count"] is not None]
+            want = {}
+            for r in rows:
+                self.assertEqual(r["positive_cells"], len(r["cells"]))     # not truncated
+                want.setdefault(r["platform"], set()).update(map(tuple, r["cells"]))
+            self.assertEqual(m.grid_counts["cells"], {p: len(c) for p, c in want.items()})
+            self.assertEqual(m.grid_counts["cells"], {"Aqua": 7, "S-NPP": 9})
+            self.assertEqual(m.grid_counts["only"], {"Aqua": 0, "S-NPP": 2})
+            self.assertEqual(len(want["S-NPP"] - want["Aqua"]), 2)
+            self.assertTrue(m.points and not any(p.isVisible() for p in m.points))
+            bold = [it for it in m.grid if it.data(2) == "only"]
+            self.assertEqual(len(bold), 2)
+            self.assertTrue(all("только у S-NPP" in it.toolTip() and it.pen().widthF() == 2 for it in bold))
+            for it in bold:                                                # drawn on its own grid cell
+                i, j = m.readout(m.mapFromScene(it.rect().center()))[2:]
+                self.assertIn((i, j), want["S-NPP"] - want["Aqua"])
+            try:
+                w.curtain_box.setChecked(True)                             # halves hide strips, never show points
+                self.qapp.processEvents()
+                m.viewport().grab()
+                self.assertFalse(any(p.isVisible() for p in m.points))
+                self.assertTrue(all(it.isVisible() for it in m.grid))
+            finally:
+                w.curtain_box.setChecked(False)
+            w.presentation()                                               # theme switch keeps the mode
+            try:
+                self.assertEqual(m.mode, "cells")
+                self.assertEqual(bold[0].scene(), None)                    # rebuilt in the paper colours
+                frame = next(it for it in m.grid if it.data(2) == "only")
+                self.assertEqual(frame.pen().color().name().upper(), self.app_mod.THEMES["light"]["TEXT"].upper())
+            finally:
+                w.presentation()
+            w.select_day("2023-06-09")                                     # a calendar row: its cells in yellow
+            focus = [it for it in m.grid if it.pen().color().name().upper() == self.app_mod.FOCUS.upper()]
+            row = w.calendar.rows[w.calendar.selectionModel().selectedRows()[0].row()]
+            self.assertEqual(len(focus), row["positive_cells"])
+            w.set_day_range(None)                                          # whole week: Aqua nights are empty,
+            self.assertEqual(m.mode, "cells")                              # so "only S-NPP" there is unknown
+            unk = [it for it in m.grid if "наблюдаемость неизвестна" in it.toolTip()]
+            self.assertTrue(unk)
+            self.assertFalse(any(it.data(2) == "only" for it in unk))
+            self.assertEqual(sum(m.grid_counts["only"].values()),
+                             sum(it.data(2) == "only" for it in m.grid))
+            m.set_mode("coarse")
+            self.assertEqual(m.mode_box.currentData(), "coarse")
+            w.set_day_range(("2023-06-09", "2023-06-09"))
+            coarse = {p: len({(i // 5, j // 5) for i, j in c}) for p, c in want.items()}
+            self.assertEqual(m.grid_counts["cells"], coarse)
+            with self.assertRaises(ValueError):
+                m.set_mode("tiles")
+            self.assertEqual(m.grid_counts["size_km"], 50)
+            self.assertIn("карта: точки", w.palette("карта точки"))
+            self.assertEqual(m.mode, "points")
+        finally:
+            m.set_mode("points")
+            w.set_day_range(None)
+        self.assertIsNone(m.grid_counts)
+        self.assertEqual(m.grid, [])
+        self.assertTrue(all(p.isVisible() for p in m.points))
+        self.assertEqual(w.counts["detections_on_map"], n_points)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])

@@ -50,6 +50,7 @@ def set_theme(name):
     """Swap the colour tokens. Painters read them at paint time; built widgets/items are rebuilt by the caller."""
     globals().update(THEMES[name])
 PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
+MAP_MODES = [("points", "Точки"), ("cells", "Ячейки 10 км"), ("coarse", "Крупная сетка (50 км)")]
 WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
            "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
 FILTER_RU = {"east": "Восток", "north": "Север", "Aqua": "Aqua (MODIS)", "S-NPP": "S-NPP (VIIRS)",
@@ -122,6 +123,12 @@ class FilterBus(QObject):
             self.changed.emit(fs)
 
 
+class _NoWheelCombo(QComboBox):
+    """The wheel over the mode switch zooms the map (the parent) instead of changing the mode."""
+    def wheelEvent(self, e):
+        e.ignore()
+
+
 class MapView(QGraphicsView):
     detection_clicked = Signal(str)
     cursor_moved = Signal(str)
@@ -151,6 +158,17 @@ class MapView(QGraphicsView):
         self.curtain = None                      # divider position as a share of the width, None = off
         self._dragging_curtain = self._split_cursor = False
         self.frame = []
+        self.mode, self.grid, self.grid_counts = "points", [], None
+        # display mode, top-left corner of the map (strategy, "Углы карты"); styled by the app stylesheet
+        # ponytail: chosen by hand; switch automatically by scale if people ask for it
+        self.mode_box = _NoWheelCombo(self)
+        for key, label in MAP_MODES:
+            self.mode_box.addItem(label, key)
+        self.mode_box.setToolTip("Режим карты: каждая точка, ячейки сетки 10 км или крупные клетки 50 км (5 × 5 "
+                                 "ячеек). В ячейке — полоса на каждый спутник; жирная рамка — ячейку видел только один")
+        self.mode_box.setFocusPolicy(Qt.NoFocus)
+        self.mode_box.move(48, 22)
+        self.mode_box.currentIndexChanged.connect(lambda _: self.set_mode(self.mode_box.currentData()))
         self._draw_frame()
 
     def _draw_frame(self):
@@ -196,9 +214,9 @@ class MapView(QGraphicsView):
         for it in self.points:
             self.scene().removeItem(it)
         self.points = []
-        self.highlight = highlight               # kept so a theme switch can repaint without losing the selection
+        self.fs, self.highlight = fs, highlight  # kept so a theme or mode switch can repaint without losing the selection
         where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
-        rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, daynight, region_id "
+        rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, daynight, region_id, cell_i, cell_j "
                                  f"FROM detection WHERE {where} ORDER BY frp", params).fetchall()
         for r in rows:
             shape, color = PLATFORM_STYLE[r["platform"]]
@@ -222,7 +240,85 @@ class MapView(QGraphicsView):
                             f"мощность (FRP) {frp} · клик — подробно")
             self.scene().addItem(item)
             self.points.append(item)
+        self._show_grid(rows)
         return len(rows)
+
+    def set_mode(self, mode):
+        """Points, 10 km cells or 50 km cells; the points, the filter and the counts stay the same."""
+        if mode not in dict(MAP_MODES):
+            raise ValueError(mode)
+        if self.mode_box.currentData() != mode:
+            self.mode_box.setCurrentIndex(self.mode_box.findData(mode))     # its signal calls back with the mode
+            return
+        self.mode = mode
+        if hasattr(self, "fs"):
+            self.show_detections(self.fs, self.highlight)
+        self.viewport().update()
+
+    def _show_grid(self, rows):
+        """Cell modes: every cell with detections, one strip per satellite with detections in the filter (legend
+        colours, order Aqua | S-NPP | NOAA-20); a bold frame marks a cell seen by only one satellite. Uses the
+        stored cell_i / cell_j; scene km of cell (i, j): x 10·i … 10·(i+1), y −10·(j+1) … −10·j. Points stay
+        in the scene, hidden. Satellites are never added together: each strip is one satellite's own cells."""
+        for it in self.grid:
+            self.scene().removeItem(it)
+        self.grid, self.grid_counts = [], None
+        for it in self.points:
+            it.setVisible(self.mode == "points")
+        if self.mode == "points":
+            return
+        n = 5 if self.mode == "coarse" else 1
+        seen, keys, picked = {}, {}, set()
+        for r in rows:
+            c = (r["cell_i"] // n, r["cell_j"] // n)
+            by = seen.setdefault(c, {})
+            by[r["platform"]] = by.get(r["platform"], 0) + 1
+            keys.setdefault(c, set()).add((r["acq_date"], r["daynight"], r["region_id"]))
+            if self.highlight == (r["acq_date"], r["daynight"], r["region_id"], r["platform"]):
+                picked.add(c)                    # cells of the selected calendar row
+        # "not seen by the other satellite" only where its calendar row has records: an empty row is unknown
+        where, params = tools._where(self.fs, *tools._clamp(self.fs), "obs_date", "region_id")
+        has_records = {tuple(r) for r in self.conn.execute(
+            f"SELECT obs_date, daynight, region_id, platform FROM observation_row "
+            f"WHERE {where} AND n_detections IS NOT NULL", params)}
+        plats = [p for p in PLATFORM_STYLE if any(p in by for by in seen.values())]
+
+        def unknown(c, by):                      # satellites with no records at some date / time of this cell
+            return [q for q in plats if q not in by and any((*k, q) not in has_records for k in keys[c])]
+        size = 10 * n
+        w = size / max(1, len(plats))
+        only_n = dict.fromkeys(plats, 0)
+        for (i, j), by in seen.items():
+            x, y = i * size, -(j + 1) * size
+            for k, p in enumerate(plats):
+                if p in by:
+                    strip = QGraphicsRectItem(x + k * w, y, w, size)
+                    strip.setPen(Qt.NoPen)
+                    strip.setBrush(QColor(PLATFORM_STYLE[p][1]))
+                    strip.setData(1, p)              # the curtain hides it on the other satellite's side
+                    strip.setZValue(-0.6)
+                    self.scene().addItem(strip)
+                    self.grid.append(strip)
+            unk = unknown((i, j), by)
+            only = len(by) == 1 and len(plats) > 1 and not unk
+            if only:
+                only_n[next(iter(by))] += 1
+            frame = QGraphicsRectItem(x, y, size, size)
+            sel = (i, j) in picked                   # selection: signal yellow
+            pen = QPen(QColor(FOCUS if sel else TEXT if only else TEXT2), 2 if sel or only else 1)
+            pen.setCosmetic(True)
+            frame.setPen(pen)
+            frame.setZValue(-0.4 if sel else -0.5)
+            frame.setData(2, "only" if only else None)
+            where = (f"ячейка 10 км i {i} j {j}" if n == 1 else
+                     f"клетка 50 км: ячейки i {i * n}–{i * n + n - 1}, j {j * n}–{j * n + n - 1}")
+            frame.setToolTip(where + "".join(f"\n{p}: обнаружений {by[p]}" for p in plats if p in by)
+                             + "".join(f"\n{q}: в эти даты записей нет — наблюдаемость неизвестна" for q in unk)
+                             + (f"\nтолько у {next(iter(by))}" if only else ""))
+            self.scene().addItem(frame)
+            self.grid.append(frame)
+        self.grid_counts = {"size_km": size, "cells": {p: sum(p in by for by in seen.values()) for p in plats},
+                            "only": only_n}
 
     def show_ml(self, rows):
         """Experimental ML layer: 10 km cells with a model estimate. Yellow = above the norm (coverage unknown),
@@ -247,7 +343,7 @@ class MapView(QGraphicsView):
                 pen.setStyle(Qt.DashLine)
             item = QGraphicsPolygonItem(poly)
             item.setPen(pen)
-            item.setZValue(-1)
+            item.setZValue(-0.45)                # no fill: under the points, over the cell-mode strips and frames
             item.setToolTip("Эксперимент ML, ячейка 10 км i {} j {}\n".format(i, j) + "\n".join(
                 f"неделя {r['iso_week']} · {r['platform']} · {FILTER_RU[r['daynight']].lower()}: наблюдено {r['observed']}, "
                 f"ожидаемо {r['expected']:g} (5–95%: {r['p_lower']:g}–{r['p_upper']:g})"
@@ -300,7 +396,7 @@ class MapView(QGraphicsView):
         """With the curtain on, a tooltip describes only a point drawn on the hovered side."""
         if e.type() == QEvent.ToolTip and self.curtain is not None:
             x = e.pos().x()
-            item = next((i for i in self.items(e.pos()) if i.data(0) and self._shown_here(i, x)), None)
+            item = next((i for i in self.items(e.pos()) if i.toolTip() and self._shown_here(i, x)), None)
             if item is not None:
                 QToolTip.showText(e.globalPos(), item.toolTip(), self.viewport())
             else:
@@ -314,7 +410,8 @@ class MapView(QGraphicsView):
         pm = QPixmap(round(vp.width() * dpr), round(vp.height() * dpr))
         pm.setDevicePixelRatio(dpr)
         pm.fill(QColor(BG))
-        hidden = [it for it in self.points if it.data(1) in hide]
+        # only items shown now: points hidden by a cell mode must stay hidden after this render
+        hidden = [it for it in self.points + self.grid if it.data(1) in hide and it.isVisible()]
         for it in hidden:
             it.setVisible(False)
         p = QPainter(pm)
@@ -426,6 +523,23 @@ class MapView(QGraphicsView):
         steps = (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1)
         km = next((k for k in steps if k / kpp <= 140), steps[-1])
         bar = km / kpp
+        note = "точка = срабатывание спутника · размер = мощность"
+        g = self.grid_counts
+        if g and not g["cells"]:
+            note = "обнаружений в фильтре нет"
+        elif g:                                  # cell mode: each satellite's own cell count, never a sum
+            only = [f"{p} {k}" for p, k in g["only"].items() if k]
+            note = (f"ячеек {g['size_km']} км с обнаружениями: " + ", ".join(f"{p} {k}" for p, k in g["cells"].items())
+                    + (" · только у одного спутника (жирная рамка): " + ", ".join(only) if only else ""))
+        if self.cells:                           # the ML layer is on: say what its frames mean
+            note += " · ML: жёлтая рамка — выше нормы, пунктир — вывод зависит от спутника"
+        painter.setFont(QFont("Segoe UI Variable", 8))
+        fm = painter.fontMetrics()
+        legend_w = sum(fm.horizontalAdvance(FILTER_RU[p]) + 28 for p in PLATFORM_STYLE) + fm.horizontalAdvance(note)
+        backdrop = QColor(BG)                    # legend and scale stay readable over filled cells
+        backdrop.setAlpha(224)
+        painter.fillRect(QRectF(6, vh - 50, max(legend_w, bar + 80) + 20, 44), backdrop)
+        painter.setFont(mono)
         y = vh - 18
         painter.setPen(QPen(QColor(TEXT), 2))
         painter.drawLine(QPointF(12, y), QPointF(12 + bar, y))
@@ -437,6 +551,8 @@ class MapView(QGraphicsView):
         painter.setFont(QFont("Segoe UI Variable", 8))
         for plat, (shape, color) in PLATFORM_STYLE.items():
             mark = QRectF(x, ly - 4, 8, 8)
+            if g:
+                shape = "square"                 # cell mode: the strips are filled squares
             if shape == "ring":
                 painter.setPen(QPen(QColor(color), 1.6))
                 painter.setBrush(Qt.NoBrush)
@@ -451,9 +567,6 @@ class MapView(QGraphicsView):
             tw = painter.fontMetrics().horizontalAdvance(label)
             painter.drawText(QRectF(x + 12, ly - 8, tw + 4, 16), Qt.AlignLeft | Qt.AlignVCenter, label)
             x += tw + 28
-        note = "точка = срабатывание спутника · размер = мощность"
-        if self.cells:                           # the ML layer is on: say what its frames mean
-            note += " · ML: жёлтая рамка — выше нормы, пунктир — вывод зависит от спутника"
         painter.drawText(QRectF(x, ly - 8, painter.fontMetrics().horizontalAdvance(note) + 8, 16),
                          Qt.AlignLeft | Qt.AlignVCenter, note)
         painter.setFont(mono)
@@ -510,7 +623,7 @@ class MapView(QGraphicsView):
 
     def _shown_here(self, item, x):
         """With the curtain on, a point is clickable only on the side where its satellite is drawn."""
-        if self.curtain is None:
+        if self.curtain is None or item.data(1) is None:     # cell frames and ML cells: both sides
             return True
         left = x < self.viewport().width() * self.curtain
         return (item.data(1) == "Aqua") == left
@@ -942,6 +1055,7 @@ class MainWindow(QMainWindow):
         """Rebuild only what carries theme colours; the selection, inspector card and analyst answer stay."""
         fs = self.bus.fs
         self._style_plate()
+        self.map.mode_box.adjustSize()           # the new font size (13 pt in F5) must fit the longest mode name
         self.map._draw_frame()
         self.map.show_detections(fs, self.map.highlight)
         self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
@@ -1019,6 +1133,7 @@ class MainWindow(QMainWindow):
                  ("презентация (F5)", self.presentation), ("фокус: только карта (F11)", self.focus_mode),
                  ("слой «Эксперимент ML»", lambda: self.ml_box.setChecked(not self.ml_box.isChecked())),
                  ("шторка спутников (Aqua | VIIRS)", lambda: self.curtain_box.setChecked(not self.curtain_box.isChecked())),
+                 *((f"карта: {label.lower()}", lambda key=key: self.map.set_mode(key)) for key, label in MAP_MODES),
                  ("инспектор (F4)", lambda: self._toggle(self.inspector_dock)),
                  ("спросить аналитика", lambda: self._prefill(""))]
         return cmds
@@ -1527,6 +1642,9 @@ def help_html():
             ("Посмотреть один день", "клик по дню на ленте над таблицей"),
             ("Оставить несколько дней", "протянуть мышью по ленте дней; двойной клик возвращает весь период"),
             ("Сравнить спутники", "галочка «Шторка»: слева Aqua, справа VIIRS; линию можно тянуть"),
+            ("Сравнить ячейки спутников", "переключатель вверху слева на карте: «Ячейки 10 км» или «Крупная сетка»; "
+                                          "жирная рамка — ячейку видел только один спутник, а у другого в те же "
+                                          "даты записи есть"),
             ("Спросить ИИ-аналитика", "кнопка «Спросить ИИ» вверху: напишите вопрос и нажмите Enter; нужен интернет, "
                                       "без него ответ по правилам"),
             ("Спросить ИИ про строку таблицы", "выделить строку календаря и нажать Ctrl+I"),
