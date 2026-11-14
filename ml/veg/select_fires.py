@@ -3,8 +3,8 @@
   python -X utf8 ml/veg/select_fires.py <firms_dir> <out_csv>
 
 Output columns: point_id, lat, lon, fire_year, fire_date (first detection), fire_month, n_det, frp_sum, frp_max,
-night_share (these four over the first detection ... + 64 days only: the forecast time), late_det (detections later in
-the same year: a second fire, such cells are dropped in training), semey (1 for the Semey ormany box, June 8-14 2023).
+night_share (these four over the first detection ... + 64 days only: the forecast time), late_det (detections more
+than 64 days after the first one in the same year: a second fire, such cells are dropped in training), semey (1 for the Semey ormany box, June 8-14 2023).
 """
 import csv
 import random

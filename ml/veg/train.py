@@ -7,6 +7,7 @@ model_F.txt, model_W.txt and rows.csv (one row per cell and horizon, with the sp
 """
 import csv
 import json
+import math
 import random
 import statistics
 import sys
@@ -137,7 +138,8 @@ def build_rows(points, ndvi, lc, weather):
                 continue
             rows.append({"point_id": pid, "fire_year": year, "semey": int(p.get("semey", 0)), "k": k,
                          "cluster": "%s_%s" % era_cell(float(p["lat"]), float(p["lon"])),
-                         "cluster_1deg": "%d_%d" % (round(float(p["lat"])), round(float(p["lon"]))),
+                         "cluster_1deg": "%d_%d" % tuple(     # from the ERA5 cell: nested in the 0.25-degree clusters
+                             math.floor(x) for x in era_cell(float(p["lat"]), float(p["lon"]))),
                          "y": target / base, **feat, **{f"{w}_target": fut[w] for w in WX}})
     return rows, dropped
 
@@ -252,6 +254,7 @@ def main(work, out):
         "limits": ["one sensor (MODIS 250 m) over fires seen by VIIRS at 375 m", f"{len(points)} cells selected",
                    "test horizons come from one fire year (2023)",
                    "only places that did not burn again through 2025",
+                   "few 1-degree clusters make that interval unstable: read it together with test_clusters_1deg",
                    "training labels of 2020-2021 fires fall in 2023-2024, calendar years shared with test targets",
                    "variant W uses the weather of the target year: it explains, it does not forecast"],
     }
