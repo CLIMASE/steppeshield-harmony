@@ -23,7 +23,7 @@ from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen,
-                           QPolygonF, QShortcut)
+                           QPixmap, QPolygonF, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QGraphicsEllipseItem,
                                QListWidget,
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
@@ -114,14 +114,19 @@ class MapView(QGraphicsView):
         self.points = []
         self.cells = []
         self.mouse = None                    # viewport position of the cursor for the crosshair readout
-        # ponytail: full repaint per mouse move for the crosshair; fine at pilot size (3.4k points). With 20k+ points
-        # move the crosshair to an overlay or cache the item layer, and measure frames (strategy: >= 55 fps).
+        # The rendered map is cached as a pixmap; a mouse move only blits it and draws the crosshair (20k points:
+        # 85 ms per full render, ~1 ms per crosshair frame). The cache is rebuilt on pan/zoom/resize or scene change.
+        # ponytail: pan and zoom still re-render everything (~85 ms at 20k); tile the cache if that must hit 55 fps.
+        # Memory: one viewport-sized pixmap (4 B per device pixel: ~33 MB at 4K, ~133 MB at 4K with 200 % scaling).
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
+        self._cache, self._cache_key, self._caching = None, None, False
+        self.scene().changed.connect(self._invalidate)
         self.frame = []
         self._draw_frame()
 
     def _draw_frame(self):
         """Graticule and pilot areas in the current theme colours; called again after a theme switch."""
+        self._cache = None
         for it in self.frame:
             self.scene().removeItem(it)
         pen = QPen(QColor(LINE), 0)
@@ -158,6 +163,7 @@ class MapView(QGraphicsView):
             self.frame.append(item)
 
     def show_detections(self, fs, highlight=None):
+        self._cache = None
         for it in self.points:
             self.scene().removeItem(it)
         self.points = []
@@ -190,6 +196,7 @@ class MapView(QGraphicsView):
     def show_ml(self, rows):
         """Experimental ML layer: 10 km cells with a model estimate. Yellow = above the norm (coverage unknown),
         dashed = source_sensitive. Drawn under the points; never a fill, so empty cells stay empty."""
+        self._cache = None
         for it in self.cells:
             self.scene().removeItem(it)
         self.cells = []
@@ -241,6 +248,35 @@ class MapView(QGraphicsView):
         i = math.floor(R_KM * C50 * math.radians(lon) / 10)
         j = math.floor(R_KM * math.sin(math.radians(lat)) / C50 / 10)
         return lat, lon, i, j
+
+    def _invalidate(self, *_):
+        self._cache = None
+
+    def paintEvent(self, e):
+        vp = self.viewport()
+        if vp.width() <= 0 or vp.height() <= 0:     # collapsed or minimised: nothing to draw
+            return
+        dpr = vp.devicePixelRatioF()
+        key = (self.transform(), self.mapToScene(0, 0), vp.size(), dpr, BG, PANEL, LINE, TEXT, TEXT2, FOCUS)
+        if self._cache is None or key != self._cache_key:
+            pm = QPixmap(round(vp.width() * dpr), round(vp.height() * dpr))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(QColor(BG))
+            p = QPainter(pm)
+            p.setRenderHints(self.renderHints())
+            self._caching = True                 # drawForeground leaves the crosshair out of the cache
+            try:
+                self.render(p, QRectF(vp.rect()), vp.rect())
+            finally:
+                self._caching = False
+                p.end()
+            self._cache, self._cache_key = pm, key
+        p = QPainter(vp)
+        p.setRenderHints(self.renderHints())
+        p.drawPixmap(0, 0, self._cache)
+        if self.mouse is not None:
+            self._draw_cross(p)
+        p.end()
 
     def mouseMoveEvent(self, e):
         self.mouse = e.position().toPoint()
@@ -295,25 +331,34 @@ class MapView(QGraphicsView):
         painter.setPen(QColor(TEXT2))                # ODbL attribution for the oblast borders
         painter.drawText(QRectF(vw - 230, vh - 18, 222, 14), Qt.AlignRight | Qt.AlignVCenter,
                          "границы: © OpenStreetMap")
-        if self.mouse is not None:
-            mx, my = self.mouse.x(), self.mouse.y()
-            pen = QPen(QColor(TEXT2), 0)
-            pen.setStyle(Qt.DotLine)
-            painter.setPen(pen)
-            painter.drawLine(QPointF(0, my), QPointF(vw, my))
-            painter.drawLine(QPointF(mx, 0), QPointF(mx, vh))
-            lat, lon, i, j = self.readout(self.mouse)
-            text = f"{lat:.4f} N  {lon:.4f} E\ni {i}  j {j}"
-            box = QRectF(mx + 12, my + 12, 150, 30)
-            if box.right() > vw:
-                box.moveRight(mx - 12)
-            if box.bottom() > vh:
-                box.moveBottom(my - 12)
-            fill = QColor(BG)
-            fill.setAlpha(224)
-            painter.fillRect(box, fill)
-            painter.setPen(QColor(TEXT))
-            painter.drawText(box.adjusted(4, 1, -2, 0), Qt.AlignLeft | Qt.AlignVCenter, text)
+        if self.mouse is not None and not self._caching:
+            self._draw_cross(painter)
+        painter.restore()
+
+    def _draw_cross(self, painter):
+        """Crosshair with lat/lon and grid cell, in viewport pixels (drawn over the cached map)."""
+        vw, vh = self.viewport().width(), self.viewport().height()
+        painter.save()
+        painter.resetTransform()
+        painter.setFont(QFont("Consolas", 8))
+        mx, my = self.mouse.x(), self.mouse.y()
+        pen = QPen(QColor(TEXT2), 0)
+        pen.setStyle(Qt.DotLine)
+        painter.setPen(pen)
+        painter.drawLine(QPointF(0, my), QPointF(vw, my))
+        painter.drawLine(QPointF(mx, 0), QPointF(mx, vh))
+        lat, lon, i, j = self.readout(self.mouse)
+        text = f"{lat:.4f} N  {lon:.4f} E\ni {i}  j {j}"
+        box = QRectF(mx + 12, my + 12, 150, 30)
+        if box.right() > vw:
+            box.moveRight(mx - 12)
+        if box.bottom() > vh:
+            box.moveBottom(my - 12)
+        fill = QColor(BG)
+        fill.setAlpha(224)
+        painter.fillRect(box, fill)
+        painter.setPen(QColor(TEXT))
+        painter.drawText(box.adjusted(4, 1, -2, 0), Qt.AlignLeft | Qt.AlignVCenter, text)
         painter.restore()
 
     def contextMenuEvent(self, e):

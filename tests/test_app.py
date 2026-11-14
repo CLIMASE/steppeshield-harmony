@@ -264,6 +264,30 @@ class Window(unittest.TestCase):
             w.strip.range_selected.disconnect(got.append)
             w.set_day_range(None)
 
+    def test_map_cache(self):
+        from PySide6.QtCore import QPoint
+        m = self.win.map
+        img = m.viewport().grab().toImage()
+        cache = m._cache
+        self.assertIsNotNone(cache)
+        # the cache carries the screen overlays: scale bar (TEXT, 2 px at y = h - 18) starts at x = 12
+        dpr = img.devicePixelRatio()
+        px = img.pixelColor(int(14 * dpr), int((m.viewport().height() - 18) * dpr)).name().upper()
+        self.assertEqual(px, self.app_mod.TEXT.upper())
+        m.mouse = QPoint(300, 300)
+        m.viewport().grab()
+        self.assertIs(m._cache, cache)                  # crosshair move: blit, no re-render
+        m.mouse = None
+        self.win.select_day("2023-06-10")               # highlight changes items: the cache must go
+        self.qapp.processEvents()
+        m.viewport().grab()
+        self.assertIsNot(m._cache, cache)
+        cache = m._cache
+        m.scale(1.25, 1.25)
+        m.viewport().grab()
+        self.assertIsNot(m._cache, cache)               # zoom: re-render
+        m.scale(0.8, 0.8)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
