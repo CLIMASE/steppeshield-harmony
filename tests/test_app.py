@@ -210,6 +210,60 @@ class Window(unittest.TestCase):
         w.question.clear()
         self.assertGreater(w.map.scale_denominator(), 0)
 
+    def test_day_strip_range_is_a_filter(self):
+        from datetime import date
+        w = self.win
+        full = w.counts["calendar_rows"]
+        try:
+            w.strip.range_selected.emit(("2023-06-10", "2023-06-11"))
+            self.qapp.processEvents()
+            self.assertEqual((w.bus.fs.date_from, w.bus.fs.date_to), (date(2023, 6, 10), date(2023, 6, 12)))
+            self.assertEqual({r["date_utc"] for r in w.calendar.rows}, {"2023-06-10", "2023-06-11"})
+            self.assertEqual(len(w.strip.days), 7)                     # strip keeps the whole window
+            self.assertEqual(w.strip.selected, (2, 3))
+            self.assertIn("2023-06-10 … 2023-06-11", w.filter_label.text())
+            w.checks["N"].setChecked(False)                            # other filters keep the range
+            self.assertEqual(w.bus.fs.date_from, date(2023, 6, 10))
+            w.checks["N"].setChecked(True)
+        finally:
+            w.strip.range_selected.emit(None)                          # double click: whole window again
+        self.qapp.processEvents()
+        self.assertEqual(w.counts["calendar_rows"], full)
+        self.assertIsNone(w.strip.selected)
+        # the mouse path: press on day 1, drag to day 4, release = range 09.06–12.06
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QMouseEvent
+        got = []
+        w.strip.range_selected.connect(got.append)
+        cw = w.strip.width() / 7
+
+        def ev(kind, k):
+            pos = QPointF(cw * k + cw / 2, 10)
+            return QMouseEvent(kind, pos, w.strip.mapToGlobal(pos), Qt.LeftButton, Qt.LeftButton, Qt.NoModifier)
+        try:
+            w.strip.mousePressEvent(ev(QEvent.MouseButtonPress, 1))
+            w.strip.mouseMoveEvent(ev(QEvent.MouseMove, 4))
+            w.strip.mouseReleaseEvent(ev(QEvent.MouseButtonRelease, 4))
+            self.assertEqual(got, [("2023-06-09", "2023-06-12")])
+            clicked = []
+            w.strip.day_clicked.connect(clicked.append)
+            w.strip.mousePressEvent(ev(QEvent.MouseButtonPress, 2))
+            w.strip.mouseReleaseEvent(ev(QEvent.MouseButtonRelease, 2))
+            w.strip.mouseDoubleClickEvent(ev(QEvent.MouseButtonDblClick, 2))   # double click: no day selection
+            w.strip._click.setInterval(0)
+            self.qapp.processEvents()
+            self.assertEqual(clicked, [])
+            w.strip.mousePressEvent(ev(QEvent.MouseButtonPress, 2))
+            w.strip.mouseReleaseEvent(ev(QEvent.MouseButtonRelease, 2))
+            w.strip._click.start(0)
+            from PySide6.QtTest import QTest
+            QTest.qWait(20)
+            self.assertEqual(clicked, ["2023-06-10"])                         # single click: the day, once
+            w.strip.day_clicked.disconnect(clicked.append)
+        finally:
+            w.strip.range_selected.disconnect(got.append)
+            w.set_day_range(None)
+
     def test_oblast_borders_layer(self):
         labels = [it.text() for it in self.win.map.frame if hasattr(it, "text")]
         self.assertIn("Абайская", labels)                  # 2022 reform: Semey is in Abai oblast

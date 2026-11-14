@@ -14,6 +14,7 @@ import threading
 from html import escape as esc
 from urllib.parse import unquote
 import sys
+from dataclasses import replace
 from datetime import date
 from pathlib import Path
 
@@ -408,15 +409,24 @@ class Calendar(QTableWidget):
 
 class DayStrip(QWidget):
     """Recorder-style day strip over the calendar: detections per UTC day as bars, days whose rows are all empty
-    hatched grey (no records = unknown, never zero), red hatch on days with a delivery stop."""
+    hatched grey (no records = unknown, never zero), red hatch on days with a delivery stop.
+    Always shows the whole window; click = select that day's row, drag = date range filter, double click = reset."""
     day_clicked = Signal(str)
+    range_selected = Signal(object)          # (first, last) inclusive iso dates, or None = whole window
 
     def __init__(self):
         super().__init__()
         self.setFixedHeight(40)
         self.days = []                       # [(iso date, count or None, stopped)]
+        self.selected = None                 # (k0, k1) day indexes of the active range filter
+        self._press = None
+        self._click = QTimer(self)           # a single click waits out the double-click interval, so a double
+        self._click.setSingleShot(True)      # click (reset) never first selects a day and opens the inspector
+        self._click.timeout.connect(lambda: self.day_clicked.emit(self._click_day))
+        self.setToolTip("Клик — строка дня; протянуть мышью — фильтр по датам; двойной клик — весь период")
 
-    def show_days(self, fs, rows):
+    def show_days(self, fs, rows, selected=None):
+        self.selected = selected
         by = {}
         for r in rows:
             n, stop = by.get(r["date_utc"], (None, False))
@@ -453,11 +463,49 @@ class DayStrip(QWidget):
             p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
             p.setPen(QColor(TEXT2))
             p.drawText(QRectF(x, 27, w, 12), Qt.AlignCenter, day[8:10] + "." + day[5:7])
+        sel = self._drag_range() or self.selected
+        if sel:                              # days outside the range are veiled; the range gets a frame
+            a, b = sel
+            veil = QColor(BG)
+            veil.setAlpha(170)
+            p.fillRect(QRectF(0, 0, a * w, self.height()), veil)
+            p.fillRect(QRectF((b + 1) * w, 0, self.width() - (b + 1) * w, self.height()), veil)
+            p.setPen(QPen(QColor(TEXT), 1))
+            p.drawRect(QRectF(a * w + 0.5, 0.5, (b - a + 1) * w - 1, self.height() - 1))
+
+    def _index(self, e):
+        return max(0, min(int(e.position().x() / (self.width() / len(self.days))), len(self.days) - 1))
+
+    def _drag_range(self):
+        if self._press is None or self._press[1] == self._press[0]:
+            return None
+        return tuple(sorted(self._press))
 
     def mousePressEvent(self, e):
         if self.days:
-            k = int(e.position().x() / (self.width() / len(self.days)))
-            self.day_clicked.emit(self.days[max(0, min(k, len(self.days) - 1))][0])
+            k = self._index(e)
+            self._press = [k, k]
+
+    def mouseMoveEvent(self, e):
+        if self.days and self._press is not None:
+            self._press[1] = self._index(e)
+            self.update()
+
+    def mouseReleaseEvent(self, e):
+        if not self.days or self._press is None:
+            return
+        rng, self._press = self._drag_range(), None
+        if rng:
+            self.range_selected.emit((self.days[rng[0]][0], self.days[rng[1]][0]))
+        else:
+            self._click_day = self.days[self._index(e)][0]
+            self._click.start(QApplication.doubleClickInterval())
+        self.update()
+
+    def mouseDoubleClickEvent(self, e):
+        self._click.stop()
+        self._press = None
+        self.range_selected.emit(None)
 
 
 def run_ask(db_path, provider_factory, question, fs, results):
@@ -582,6 +630,8 @@ class MainWindow(QMainWindow):
         self.map.ask_cell.connect(lambda i, j: self._prefill(f"Объясни ячейку i {i} j {j} в текущем фильтре"))
         self.calendar.ask_row.connect(lambda rid: self._prefill(f"Объясни строку {rid}"))
         self.strip.day_clicked.connect(self.select_day)
+        self.strip.range_selected.connect(self.set_day_range)
+        self.day_range = None
         self.map.cursor_moved.connect(self.cursor_label.setText)
         self.map.detection_clicked.connect(self.show_detection)
         self.calendar.row_selected.connect(self.select_row)
@@ -770,7 +820,7 @@ class MainWindow(QMainWindow):
                 cb.toggled.connect(lambda on, cb=cb, keys=keys: self._toggled(cb, keys, on))
                 lay.addWidget(cb)
                 self.checks[k] = cb
-        self.window_box.currentTextChanged.connect(self._emit)
+        self.window_box.currentTextChanged.connect(self._window_changed)
         lay.addWidget(QLabel("СЛОИ"))
         self.ml_box = QCheckBox("Эксперимент ML")
         self.ml_box.setToolTip("Ожидаемое число обнаружений по замороженной норме (5–95%). Жёлтая рамка — выше нормы, "
@@ -800,12 +850,29 @@ class MainWindow(QMainWindow):
             return
         self._emit()
 
+    def _window_changed(self):
+        self.day_range = None                # a range belongs to one window
+        self._emit()
+
+    def set_day_range(self, rng):
+        """Day strip drag: (first, last) inclusive iso dates inside the window, or None for the whole window."""
+        self.day_range = rng
+        self._emit()
+
+    def _window_fs(self, fs):
+        return replace(fs, date_from=WINDOWS[self.window_box.currentText()][0],
+                       date_to=WINDOWS[self.window_box.currentText()][1])
+
     def _emit(self):
         regions = frozenset(k for k in ("east", "north") if self.checks[k].isChecked())
         plats = frozenset(k for k in PLATFORM_STYLE if self.checks[k].isChecked())
         dn = frozenset(k for k in ("D", "N") if self.checks[k].isChecked())
         if regions and plats and dn:
-            self.bus.set(FilterState(*WINDOWS[self.window_box.currentText()], platforms=plats, daynight=dn,
+            start, end = WINDOWS[self.window_box.currentText()]
+            if getattr(self, "day_range", None):
+                start = date.fromisoformat(self.day_range[0])
+                end = date.fromisoformat(self.day_range[1]) + timedelta(days=1)    # FilterState: date_to exclusive
+            self.bus.set(FilterState(start, end, platforms=plats, daynight=dn,
                                      region_ids=regions))
 
     def refresh(self, fs):
@@ -814,7 +881,15 @@ class MainWindow(QMainWindow):
         n_ml = self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         self.inspector.setHtml("Ничего не выбрано")       # never keep a card from the previous filter
         self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs)))
-        self.strip.show_days(fs, self.calendar.rows)
+        wfs = self._window_fs(fs)
+        if wfs == fs:
+            self.strip.show_days(fs, self.calendar.rows)
+        else:                                # the strip keeps the whole window; the range is shown as a frame
+            sel = ((fs.date_from - wfs.date_from).days, (fs.date_to - wfs.date_from).days - 1)
+            out = tools.get_coverage(self.conn, wfs) if wfs.bbox is None else {"rows": [], "truncated": False}
+            if out["truncated"]:             # cap of 200 rows: later days would look empty
+                self.statusBar().showMessage("Лента дней: показаны первые 200 строк окна", 8000)
+            self.strip.show_days(wfs, out["rows"], sel)
         self._sources(fs)
         self._limits(fs)
         last = (fs.date_to - timedelta(days=1)).isoformat()
