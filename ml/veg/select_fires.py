@@ -3,16 +3,19 @@
   python -X utf8 ml/veg/select_fires.py <firms_dir> <out_csv>
 
 Output columns: point_id, lat, lon, fire_year, fire_date (first detection), fire_month, n_det, frp_sum, frp_max,
-night_share, semey (1 for the Semey ormany box, June 8-14 2023).
+night_share (these four over the first detection ... + 64 days only: the forecast time), late_det (detections later in
+the same year: a second fire, such cells are dropped in training), semey (1 for the Semey ormany box, June 8-14 2023).
 """
 import csv
 import random
+from datetime import date, timedelta
 import sys
 from pathlib import Path
 
 SEED, PER_YEAR, TEST_N, SEMEY_N = 20261114, 80, 100, 40
 YEARS, TEST_YEAR, GUARD = range(2018, 2024), 2023, range(2015, 2026)
 SEMEY = (80.2, 50.15, 81.4, 50.95)
+WINDOW_DAYS = 64
 
 
 def cell(lat, lon):
@@ -58,12 +61,14 @@ def pick(fires, seen):
         else:
             semey, chosen = [], rnd.sample(cand, min(PER_YEAR, len(cand)))
         for c in sorted(chosen):
-            d = sorted(fires[y][c])
-            rows.append({"point_id": f"v{y}_{c[0]}_{c[1]}", "lat": round(sum(x[3] for x in d) / len(d), 5),
-                         "lon": round(sum(x[4] for x in d) / len(d), 5), "fire_year": y, "fire_date": d[0][0],
+            every = sorted(fires[y][c])
+            limit = (date.fromisoformat(every[0][0]) + timedelta(days=WINDOW_DAYS)).isoformat()
+            d = [x for x in every if x[0] <= limit]              # known at the forecast time
+            rows.append({"point_id": f"v{y}_{c[0]}_{c[1]}", "lat": round(sum(x[3] for x in every) / len(every), 5),
+                         "lon": round(sum(x[4] for x in every) / len(every), 5), "fire_year": y, "fire_date": d[0][0],
                          "fire_month": int(d[0][0][5:7]), "n_det": len(d), "frp_sum": round(sum(x[1] for x in d), 2),
                          "frp_max": max(x[1] for x in d), "night_share": round(sum(x[2] == "N" for x in d) / len(d), 3),
-                         "semey": int(c in semey)})
+                         "late_det": len(every) - len(d), "semey": int(c in semey)})
         print(y, "candidates", len(cand), "chosen", len(chosen), "semey", sum(c in semey for c in chosen))
     return rows
 
@@ -71,6 +76,8 @@ def pick(fires, seen):
 if __name__ == "__main__":
     fires, seen = load(sys.argv[1])
     rows = pick(fires, seen)
+    if not rows:
+        sys.exit("no cells selected")
     with open(sys.argv[2], "w", newline="", encoding="utf-8") as f:
         w = csv.DictWriter(f, list(rows[0]))
         w.writeheader()

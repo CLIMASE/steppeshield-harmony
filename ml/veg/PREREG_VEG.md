@@ -21,6 +21,7 @@ vegetation 1, 2 and 3 years after a fire. Written before the data are downloaded
 `R_k` = median NDVI of May–September (at least 5 clean composites) in year fire + k, divided by the baseline
 (mean of the season medians of the 3 years before the fire; at least 2 of them), k = 1, 2, 3. `R = 1` means the
 greenness of the years before the fire.
+Cells with a baseline of 0.05 or less (bare ground, water) are dropped: the ratio has no meaning there. (Clarification added before any NDVI was downloaded.)
 
 ## Features (all known at forecast time unless marked)
 
@@ -52,3 +53,28 @@ rule. Any outcome is reported. Limits stated with the result: one sensor, 250 m 
 
 Only after the report exists: the forecast is shown as experimental, with the test error next to it, never as a fact.
 The rules of the post-fire layer (statuses, "деградация" wording) do not change.
+
+## Amendment 1 (2026-11-14, after an independent review, before any NDVI was downloaded and before any result)
+
+The review found information from after the forecast time in variant F. Fixed here; where this section differs from
+the text above, this section holds.
+
+- **Forecast time** = fire date + 64 days. Variant F may use only what is known by then.
+- **Fire-year weather**: only the October–April precipitation before the fire season. The May–September weather of the
+  fire year is removed from F (part of it comes after the forecast time).
+- **Weather values are raw** (precipitation sums, mean temperature, mean humidity), not anomalies from a 2015–2025
+  mean: that mean contained future years.
+- **Immediate drop**: lowest clean NDVI among composites that start after the fire and end (start + 15 days) no later
+  than fire + 64 days.
+- **Fire information** (number of detections, FRP sum and maximum, night share): only detections from the first
+  detection to + 64 days. Cells with a detection later in the same year are dropped (a second fire). The sample of
+  500 cells is unchanged.
+- **Best baseline** is chosen on validation (2022), not on the test year.
+- **LightGBM settings not stated above**: objective L1, at most 2000 trees, early stopping after 50 rounds without
+  improvement on validation.
+- **Interval**: bootstrap over clusters of test cells (cluster = 0.25° ERA5 cell), so the 40 Semey cells do not count
+  as 40 independent fires. The success rule uses this interval.
+- **Duplicate rows** (same point and date) in the downloaded files are read once.
+- **Limits added to the report**: the cells are places that did not burn again through 2025; training labels of
+  2020–2021 fires fall in 2023–2024, the same calendar years as part of the test targets (shared weather years);
+  one test fire year.
