@@ -7,6 +7,7 @@ when there is no key or network.
   python -m harmony.app                 # run
   python -m harmony.app --smoke out.png # build the window offscreen, save a screenshot, print counts, exit
 """
+import csv
 import functools
 import json
 import math
@@ -50,6 +51,7 @@ def set_theme(name):
     """Swap the colour tokens. Painters read them at paint time; built widgets/items are rebuilt by the caller."""
     globals().update(THEMES[name])
 PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
+PIXEL_KM = {"Aqua": 1.0, "S-NPP": 0.375, "NOAA-20": 0.375}    # nominal pixel at nadir: MODIS 1 km, VIIRS I-band
 MAP_MODES = [("points", "Точки"), ("cells", "Ячейки 10 км"), ("coarse", "Крупная сетка (50 км)")]
 WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
            "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
@@ -146,6 +148,7 @@ class MapView(QGraphicsView):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.points = []
         self.cells = []
+        self.footprint, self._fp = [], None
         self.mouse = None                    # viewport position of the cursor for the crosshair readout
         # The rendered map is cached as a pixmap; a mouse move only blits it and draws the crosshair (20k points:
         # 85 ms per full render, ~1 ms per crosshair frame). The cache is rebuilt on pan/zoom/resize or scene change.
@@ -209,11 +212,13 @@ class MapView(QGraphicsView):
             label.setPos(*project(w, n))
             self.frame.append(item)
 
-    def show_detections(self, fs, highlight=None):
+    def show_detections(self, fs, highlight=None, keep_footprint=False):
         self._cache = None
-        for it in self.points:
+        for it in self.points + self.footprint:
             self.scene().removeItem(it)
-        self.points = []
+        self.points, self.footprint = [], []
+        if not keep_footprint:                   # a theme or mode switch keeps the selected point's footprint
+            self._fp = None
         self.fs, self.highlight = fs, highlight  # kept so a theme or mode switch can repaint without losing the selection
         where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
         rows = self.conn.execute(f"SELECT det_id, platform, lon, lat, frp, acq_date, daynight, region_id, cell_i, cell_j "
@@ -241,7 +246,30 @@ class MapView(QGraphicsView):
             self.scene().addItem(item)
             self.points.append(item)
         self._show_grid(rows)
+        if self._fp:
+            self.show_footprint(*self._fp)
         return len(rows)
+
+    def show_footprint(self, lon, lat, scan_km, track_km, platform):
+        """Pixel footprint ("паспорт пикселя") of the selected point at ground size: scan km east-west, track km
+        north-south. Approximate: the swath is not turned to the orbit. Scene km per ground km at this latitude:
+        x × C50/cos(lat), y × cos(lat)/C50 (sphere CEA). Selection colour; cleared with the next point set."""
+        for it in self.footprint:
+            self.scene().removeItem(it)
+        self._fp = (lon, lat, scan_km, track_km, platform)
+        x, y = project(lon, lat)
+        k = math.cos(math.radians(lat)) / C50
+        w, h = scan_km / k, track_km * k
+        item = QGraphicsRectItem(x - w / 2, y - h / 2, w, h)
+        pen = QPen(QColor(FOCUS), 1.5)
+        pen.setCosmetic(True)
+        item.setPen(pen)
+        item.setData(1, platform)                # the curtain shows it on its satellite's side only
+        item.setZValue(1)
+        self.scene().addItem(item)
+        self.footprint = [item]
+        self._cache = None
+        self.viewport().update()
 
     def set_mode(self, mode):
         """Points, 10 km cells or 50 km cells; the points, the filter and the counts stay the same."""
@@ -252,7 +280,7 @@ class MapView(QGraphicsView):
             return
         self.mode = mode
         if hasattr(self, "fs"):
-            self.show_detections(self.fs, self.highlight)
+            self.show_detections(self.fs, self.highlight, keep_footprint=True)
         self.viewport().update()
 
     def _show_grid(self, rows):
@@ -411,7 +439,7 @@ class MapView(QGraphicsView):
         pm.setDevicePixelRatio(dpr)
         pm.fill(QColor(BG))
         # only items shown now: points hidden by a cell mode must stay hidden after this render
-        hidden = [it for it in self.points + self.grid if it.data(1) in hide and it.isVisible()]
+        hidden = [it for it in self.points + self.grid + self.footprint if it.data(1) in hide and it.isVisible()]
         for it in hidden:
             it.setVisible(False)
         p = QPainter(pm)
@@ -1057,7 +1085,7 @@ class MainWindow(QMainWindow):
         self._style_plate()
         self.map.mode_box.adjustSize()           # the new font size (13 pt in F5) must fit the longest mode name
         self.map._draw_frame()
-        self.map.show_detections(fs, self.map.highlight)
+        self.map.show_detections(fs, self.map.highlight, keep_footprint=True)
         self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         sel = [i.row() for i in self.calendar.selectionModel().selectedRows()]
         self.calendar.show_rows(fs)              # unblocks its own signals: block for the re-selection only
@@ -1371,9 +1399,13 @@ class MainWindow(QMainWindow):
         present = getattr(self, "_present_on", False)
         if present:                              # the PDF map is always drawn in the working (dark) tokens
             self.presentation()
+        for it in self.map.footprint:            # the PDF map has no legend entry for the selected pixel
+            it.setVisible(False)
         try:
             c = report.write_pdf(path, self.conn, self.bus.fs, self.map, self.ml_box.isChecked())
         finally:
+            for it in self.map.footprint:
+                it.setVisible(True)
             if present:
                 self.presentation()
         self.statusBar().showMessage(f"Справка сохранена: {path}", 8000)
@@ -1517,7 +1549,7 @@ class MainWindow(QMainWindow):
         d = self.conn.execute("SELECT * FROM detection WHERE det_id=?", (det_id,)).fetchone()
         src = self.conn.execute("SELECT source, line FROM detection_source WHERE det_id=? ORDER BY 1, 2",
                                 (det_id,)).fetchall()
-        raw = []
+        raw, record = [], None
         for s in src:
             # ponytail: linear read of the CSV per click (13 MB, fine); index line offsets when data grows.
             path = data_dir() / "pilot_v1" / s["source"]
@@ -1528,6 +1560,7 @@ class MainWindow(QMainWindow):
                     for n, line in enumerate(f, start=2):
                         if n == s["line"]:
                             found = f"{esc(header)}<br>{esc(line.strip())}"
+                            record = record or dict(zip(next(csv.reader([header])), next(csv.reader([line]))))
                             break
             except OSError:
                 pass
@@ -1544,8 +1577,28 @@ class MainWindow(QMainWindow):
             f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка 10 км i {d['cell_i']} j {d['cell_j']}<br>"
             f"мощность (FRP) {frp} · достоверность {esc(conf)} — класс продукта, не вероятность<br>"
             f"тип {esc(kind)}<br>id точки {det_id[:16]}…<br><br>"
+            + self._pixel_passport(d, record) + "<br><br>"
             + "<br>".join(raw)
             + "<br><br>" + self._ml_note(d))
+
+    def _pixel_passport(self, d, record):
+        """Draw the point's ground footprint on the map and say in the card why one fire gives different counts.
+        Size from the NASA file's scan/track (km) when stored there, otherwise the nominal pixel."""
+        nominal = PIXEL_KM[d["platform"]]
+        try:
+            scan, track = float(record["scan"]), float(record["track"])
+            if not all(math.isfinite(v) and v > 0 for v in (scan, track)):
+                raise ValueError(record["scan"], record["track"])
+            size = f"≈ {scan:g} × {track:g} км (вдоль скана × вдоль орбиты, из файла NASA)"
+        except (TypeError, KeyError, ValueError):
+            scan = track = nominal
+            size = f"≈ {nominal:g} × {nominal:g} км — номинальный размер"
+        self.map.show_footprint(d["lon"], d["lat"], scan, track, d["platform"])
+        return (f"<b>Паспорт пикселя</b>: след на земле {size}; на карте — рамка, приблизительно<br>"
+                "Почему один пожар даёт разное число точек: пиксель VIIRS около 375 м, MODIS (Aqua) около 1 км — "
+                "по площади в 7 раз больше. Один пожар VIIRS часто отмечает несколькими точками, MODIS — одной или "
+                "ни одной; "
+                "к краю скана пиксель растягивается.")
 
     def _ml_note(self, d):
         y, w, _ = date.fromisoformat(d["acq_date"]).isocalendar()

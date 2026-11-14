@@ -458,6 +458,7 @@ class Window(unittest.TestCase):
                 self.assertEqual(frame.pen().color().name().upper(), self.app_mod.THEMES["light"]["TEXT"].upper())
             finally:
                 w.presentation()
+                self.qapp.processEvents()
             w.select_day("2023-06-09")                                     # a calendar row: its cells in yellow
             focus = [it for it in m.grid if it.pen().color().name().upper() == self.app_mod.FOCUS.upper()]
             row = w.calendar.rows[w.calendar.selectionModel().selectedRows()[0].row()]
@@ -486,6 +487,54 @@ class Window(unittest.TestCase):
         self.assertEqual(m.grid, [])
         self.assertTrue(all(p.isVisible() for p in m.points))
         self.assertEqual(w.counts["detections_on_map"], n_points)
+
+    def test_pixel_passport(self):
+        """Point click draws the ground footprint from the NASA file's scan/track; nominal size without them."""
+        import math
+        w, m, a = self.win, self.win.map, self.app_mod
+        d = w.conn.execute("SELECT * FROM detection WHERE platform='S-NPP' AND acq_date='2023-06-09' "
+                           "AND region_id='east' ORDER BY det_id LIMIT 1").fetchone()
+        w.show_detection(d["det_id"])
+        card = w.inspector.toPlainText()
+        self.assertIn("Паспорт пикселя", card)
+        self.assertIn("из файла NASA", card)
+        self.assertIn("разное число точек", card)
+        lon, lat, scan, track, plat = m._fp
+        self.assertEqual((lon, lat, plat), (d["lon"], d["lat"], "S-NPP"))
+        self.assertTrue(0.3 <= scan <= 0.9 and 0.3 <= track <= 0.9)          # VIIRS I-band: about 375 m
+        r = m.footprint[0].rect()
+        k = math.cos(math.radians(lat)) / a.C50
+        self.assertAlmostEqual(r.width() * k, scan, places=6)                 # back to ground km
+        self.assertAlmostEqual(r.height() / k, track, places=6)
+        self.assertAlmostEqual(r.center().x(), a.project(lon, lat)[0], places=6)
+        self.assertAlmostEqual(r.center().y(), a.project(lon, lat)[1], places=6)
+        (lon0, lat0), (lon1, lat1) = a.unproject(r.left(), r.bottom()), a.unproject(r.right(), r.top())
+        self.assertAlmostEqual(a.R_KM * math.cos(math.radians(lat)) * math.radians(lon1 - lon0), scan, places=3)
+        self.assertAlmostEqual(a.R_KM * math.radians(lat1 - lat0), track, places=3)    # independent: degrees -> km
+        self.assertEqual(m.footprint[0].pen().color().name().upper(), a.FOCUS.upper())
+        m.set_mode("cells")                                                  # a mode switch keeps it
+        try:
+            self.assertEqual(len(m.footprint), 1)
+        finally:
+            m.set_mode("points")
+        self.assertIn("номинальный размер", w._pixel_passport(d, {"scan": "nan", "track": "0.4"}))
+        w.presentation()                                                     # a theme switch keeps it
+        try:
+            self.assertEqual(len(m.footprint), 1)
+            self.assertEqual(m.footprint[0].pen().color().name().upper(), a.FOCUS.upper())
+        finally:
+            w.presentation()
+            self.qapp.processEvents()                                        # let the dock layout settle
+        self.assertIn("номинальный размер", w._pixel_passport(d, None))
+        self.assertEqual(m._fp[2:4], (0.375, 0.375))
+        aqua = w.conn.execute("SELECT * FROM detection WHERE platform='Aqua' LIMIT 1").fetchone()
+        w._pixel_passport(aqua, {"scan": ""})
+        self.assertEqual(m._fp[2:4], (1.0, 1.0))
+        w.select_day("2023-06-09")                                           # a calendar row clears it
+        self.assertEqual((m.footprint, m._fp), ([], None))
+        w._pixel_passport(aqua, None)
+        w.refresh(w.bus.fs)                                                  # a new point set clears it
+        self.assertEqual((m.footprint, m._fp), ([], None))
 
     def test_command_palette(self):
         w = self.win
