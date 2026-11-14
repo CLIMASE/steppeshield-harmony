@@ -7,6 +7,7 @@ when there is no key or network.
   python -m harmony.app                 # run
   python -m harmony.app --smoke out.png # build the window offscreen, save a screenshot, print counts, exit
 """
+import functools
 import json
 import math
 import queue
@@ -851,7 +852,7 @@ class MainWindow(QMainWindow):
         for r in sel:
             self.calendar.selectRow(r)
         self.calendar.blockSignals(False)
-        self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs)))
+        self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs), self.conn))
         self._sources(fs)
         self._limits(fs)
         if self._last_render:
@@ -1085,7 +1086,7 @@ class MainWindow(QMainWindow):
         n_rows = self.calendar.show_rows(fs)
         n_ml = self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         self.inspector.setHtml("Ничего не выбрано")       # never keep a card from the previous filter
-        self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs)))
+        self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs), self.conn))
         wfs = self._window_fs(fs)
         if wfs == fs:
             self.strip.show_days(fs, self.calendar.rows)
@@ -1314,8 +1315,51 @@ FLAG_RU = {"reburned": "повторный пожар", "possible_logging": "в�
            "source_sensitive": "вывод зависит от спутника"}
 
 
-def recovery_html(out):
-    """Inspector tab "Восстановление": rule statuses and recovery_forecast only, fixed Russian labels."""
+def deficit_chart(deficit, tau, w=250, h=96):
+    """PNG data URI: green deficit d per post-fire season as bars, the threshold tau dashed, zero line.
+    Shows stored rule values only; draws nothing it would have to compute. Cached per values and theme."""
+    items = tuple(sorted((int(y), v) for y, v in deficit.items()))
+    return _deficit_chart(items, tau, w, h, (BG, LINE, TEXT, TEXT2))
+
+
+@functools.lru_cache(maxsize=256)
+def _deficit_chart(items, tau, w, h, theme):
+    from PySide6.QtCore import QBuffer, QByteArray, QIODevice
+    from PySide6.QtGui import QImage
+    years, vals = [y for y, _ in items], [v for _, v in items]
+    top = max([abs(v) for v in vals] + [abs(tau or 0), 1e-6]) * 1.15
+    img = QImage(w, h, QImage.Format_ARGB32)
+    img.fill(QColor(BG))
+    p = QPainter(img)
+    p.setRenderHint(QPainter.Antialiasing)
+    p.setFont(QFont(fonts.load(), 7))
+    zero = (h - 16) / 2 + 2                             # deficits can be negative (greener than the neighbours)
+    scale = (h - 20) / 2 / top
+    bw = (w - 40) / max(1, len(years))
+    for k, (y, v) in enumerate(zip(years, vals)):
+        x = 36 + k * bw
+        p.fillRect(QRectF(x + bw * 0.2, min(zero, zero - v * scale), bw * 0.6, abs(v) * scale), QColor(TEXT2))
+        p.setPen(QColor(TEXT2))
+        p.drawText(QRectF(x, h - 14, bw, 12), Qt.AlignCenter, str(y))
+    p.setPen(QPen(QColor(LINE), 1))
+    p.drawLine(QPointF(34, zero), QPointF(w - 2, zero))
+    if tau is not None:
+        pen = QPen(QColor(TEXT), 1, Qt.DashLine)
+        p.setPen(pen)
+        p.drawLine(QPointF(34, zero - tau * scale), QPointF(w - 2, zero - tau * scale))
+        p.setFont(QFont("Segoe UI Variable", 8))       # Greek τ: the UI font has it, IBM Plex Mono does not
+        p.drawText(QRectF(0, zero - tau * scale - 7, 32, 14), Qt.AlignRight | Qt.AlignVCenter, "τ")
+    p.end()
+    ba = QByteArray()
+    buf = QBuffer(ba)
+    buf.open(QIODevice.WriteOnly)
+    img.save(buf, "PNG")
+    return "data:image/png;base64," + bytes(ba.toBase64()).decode()
+
+
+def recovery_html(out, conn=None):
+    """Inspector tab "Восстановление": rule statuses and recovery_forecast only, fixed Russian labels.
+    With a DB connection each burn also gets its stored season-by-season deficit as a small bar chart."""
     if not out["rows"]:
         return ("<b>После пожара</b><br>Восстановление не рассчитано: для гарей в этом фильтре нет данных "
                 "(нужна выгрузка индексов растительности по токену Earthdata). Срок не оценён.")
@@ -1331,12 +1375,21 @@ def recovery_html(out):
         else:
             term = f"срок не оценён ({esc(r['forecast_reason'] or 'нет данных')})"
         d = "—" if r["d_last"] is None else f"{r['d_first']:g} → {r['d_last']:g} (порог τ {r['tau']:g}, σ {r['sigma']:g})"
+        chart = ""
+        if conn is not None and r["d_last"] is not None:
+            burn_id, product, vi = r["recovery_id"].rsplit("|", 2)      # a burn id may itself contain "|"
+            row = conn.execute("SELECT result_json FROM recovery_result WHERE burn_id=? AND unit='area' AND product=? "
+                               "AND vi=?", (burn_id, product, vi)).fetchone()
+            res = json.loads(row["result_json"]) if row else {}
+            if res.get("deficit"):
+                chart = (f"<img src='{deficit_chart(res['deficit'], res.get('tau'))}'><br>"
+                         f"<span style='color:{TEXT2}'>дефицит по сезонам после пожара; пунктир — порог τ</span><br>")
         parts.append(
             f"<b>{esc(r['name'])}</b> · пожар {r.get('first_fire_date', r['fire_date'])}"
             + (f" · повторный пожар {r['fire_date']}, расчёт от него" if r["flags"].get("reburned") else "")
             + f" · {r['sensor']}, {r['index']}<br>"
             f"Статус: <b>{STATUS_RU[r['status']]}</b>" + (f" · {', '.join(flags)}" if flags else "") + "<br>"
-            f"Дефицит зелени к соседям: {d}<br>{term}<br>"
+            f"Дефицит зелени к соседям: {d}<br>{chart}{term}<br>"
             f"контрольных точек: {r['control_points']} · правила {esc(r['method_version'])}<br>"
             f"<span style='color:{TEXT2}'>Причину не называем: «зелень ниже соседей», а не выпас или эрозия.</span>")
     return "<br><br>".join(parts)

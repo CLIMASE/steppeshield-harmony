@@ -173,6 +173,25 @@ class Window(unittest.TestCase):
         self.assertIn("Восстанавливается", html)
         self.assertIn("6.1–8", html)
         self.assertIn("вывод зависит от спутника", html)
+        # with stored results (synthetic burns, not real data) each burn gets its season-by-season deficit chart
+        sys.path.insert(0, str(REPO / "evals"))
+        import synthetic_burns
+        from harmony import db, ingest, tools
+        conn = db.connect(":memory:")
+        ingest.ingest_pilot(conn, REPO / "data/pilot_v1")
+        synthetic_burns.build(conn)
+        out = tools.get_recovery(conn, w.bus.fs)
+        html = self.app_mod.recovery_html(out, conn)
+        computed = [r for r in out["rows"] if r["d_last"] is not None]
+        self.assertTrue(computed)
+        self.assertEqual(html.count("data:image/png;base64,"), len(computed))
+        import base64
+        from PySide6.QtGui import QImage
+        for deficit, tau in (({"2024": -0.05, "2025": 0.1}, None), ({"2024": 0.1}, 0.02)):   # negative, no tau, 1 season
+            uri = self.app_mod.deficit_chart(deficit, tau)
+            img = QImage.fromData(base64.b64decode(uri.split(",", 1)[1]), "PNG")
+            self.assertEqual((img.width(), img.height()), (250, 96))
+        self.assertIs(self.app_mod.deficit_chart({"2024": 0.1}, 0.02), self.app_mod.deficit_chart({2024: 0.1}, 0.02))
 
     def test_instrument_plate_strip_and_limits(self):
         w = self.win
