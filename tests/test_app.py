@@ -768,9 +768,33 @@ class Window(unittest.TestCase):
         img = s.grab().toImage()
         dpr = img.devicePixelRatio()
         w_day = s.width() / len(s.days)
+        top = max((n for c in days.values() for n in c.values() if n), default=1)
         for bar, plat, n in s._bars(1 * w_day, w_day, days["2023-06-09"]):
-            px = img.pixelColor(int(bar.center().x() * dpr), int(25 * dpr))   # bottom of every bar
-            self.assertEqual(px.name().upper(), a.PLATFORM_STYLE[plat][1].upper())
+            x = int(bar.center().x() * dpr)
+            for y in (25, 26 - s.bar_h(n, top) + 0.5):                    # bottom and top row of every bar
+                self.assertEqual(img.pixelColor(x, int(y * dpr)).name().upper(), a.PLATFORM_STYLE[plat][1].upper())
+            above = img.pixelColor(x, int((26 - s.bar_h(n, top) - 1.5) * dpr))   # and nothing above it
+            self.assertNotEqual(above.name().upper(), a.PLATFORM_STYLE[plat][1].upper())
+        self.assertGreaterEqual(s.bar_h(38, 1926), 11)                      # Aqua's tens visible next to S-NPP
+        self.assertLess(s.bar_h(38, top), s.bar_h(188, top))
+        self.assertEqual(s.bar_h(top, top), 22)
+        self.assertEqual(s.bar_h(top * 2, top), 22)                         # never over the lane
+        self.assertGreater(s.bar_h(1, top), 2)
+        self.assertEqual((s.bar_h(0, 0), s.bar_h(0, 1)), (2, 2))            # all-zero window: no division by zero
+        self.assertIn("логарифм", text)
+        r = s.scale_rect                                                    # the scale is named on the strip,
+        self.assertIsNotNone(r)                                             # in the date row, left of the date
+        self.assertGreaterEqual(r.top(), 39)
+        ink = {img.pixelColor(int(x * dpr), int(r.center().y() * dpr)).name() for x in range(int(r.left()), int(r.right()))}
+        self.assertGreater(len(ink), 1)                                     # text drawn there, not empty background
+        s.days[1] = ("2023-06-09", {"Aqua": 0, "S-NPP": 188}, False)        # observed zero: no bar at all
+        try:
+            img = s.grab().toImage()
+            bar = s._bars(w_day, w_day, s.days[1][1])[0][0]
+            px = img.pixelColor(int(bar.center().x() * dpr), int(25 * dpr))
+            self.assertNotEqual(px.name().upper(), a.PLATFORM_STYLE["Aqua"][1].upper())
+        finally:
+            w.refresh(w.bus.fs)
 
     def test_static_mask_mark(self):
         """harmony.static_mask cells are labelled once in the tooltip and the card; nothing hidden or uncounted."""

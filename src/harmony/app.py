@@ -814,7 +814,7 @@ def pass_text(ps, sep=" · "):
 
 class DayStrip(QWidget):
     """Recorder-style day strip over the calendar: detections per UTC day as one bar per satellite (its colour,
-    one common square-root scale; satellites are never added together), a satellite's empty row hatched in its
+    one common log scale, named on the strip; satellites are never added together), a satellite's empty row hatched in its
     slot, days whose rows are all empty hatched grey (no records = unknown, never zero), red hatch on days with a
     delivery stop.
     Always shows the whole window; click = select that day's row, drag = date range filter, double click = reset."""
@@ -822,6 +822,7 @@ class DayStrip(QWidget):
     range_selected = Signal(object)          # (first, last) inclusive iso dates, or None = whole window
 
     LANE = 27                                # pass ticks: one 3 px row per satellite under the bars
+    SCALE = "шкала: логарифм"
 
     def __init__(self):
         super().__init__()
@@ -830,7 +831,8 @@ class DayStrip(QWidget):
         self.partial = set()
         self.passes, self.pass_sel = [], None    # observed passes of the shown dates; the stepped-to pass
         self.regions = None
-        self.selected = None                 # (k0, k1) day indexes of the active range filter
+        self.scale_rect = None               # where the scale is named, set by paintEvent; None = not drawn
+        self.selected = None                # (k0, k1) day indexes of the active range filter
         self._press = None
         self._click = QTimer(self)           # a single click waits out the double-click interval, so a double
         self._click.setSingleShot(True)      # click (reset) never first selects a day and opens the inspector
@@ -872,8 +874,8 @@ class DayStrip(QWidget):
                 for bar, plat, n in self._bars(x, w, counts):
                     if n is None:                # this satellite's row is empty: unknown, hatched in its slot
                         p.fillRect(bar, QBrush(QColor(LINE), Qt.BDiagPattern))
-                    else:
-                        h = max(2.0, 22 * math.sqrt(n / top))   # sqrt: one big day does not flatten the rest
+                    elif n:                      # observed zero: no bar (an empty row is hatched instead)
+                        h = self.bar_h(n, top)
                         p.fillRect(QRectF(bar.left(), 26 - h, bar.width(), h), QColor(PLATFORM_STYLE[plat][1]))
             if stop:
                 p.fillRect(QRectF(x + 1, 2, w - 2, 5), QBrush(QColor(STOP), Qt.BDiagPattern))
@@ -881,6 +883,14 @@ class DayStrip(QWidget):
             p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
             p.setPen(QColor(TEXT2))
             p.drawText(QRectF(x, 39, w, 11), Qt.AlignCenter, day[8:10] + "." + day[5:7])
+        # the scale is named in the date row left of the first date, never over a bar; when the days are too
+        # narrow for it, only the tooltip names it
+        fm = p.fontMetrics()
+        lw = fm.horizontalAdvance(self.SCALE)
+        free = (w - fm.horizontalAdvance("00.00")) / 2 - 6
+        self.scale_rect = QRectF(3, 39, lw, 11) if lw <= free else None
+        if self.scale_rect:
+            p.drawText(self.scale_rect, Qt.AlignLeft | Qt.AlignVCenter, self.SCALE)
         for ps in self.passes:                   # observed passes: a tick in the satellite's colour, pale when it
             color = QColor(FOCUS if ps == self.pass_sel else PLATFORM_STYLE[ps.platform][1])   # recorded nothing in
             if not pass_in_regions(ps, self.regions):                                          # the chosen areas
@@ -897,6 +907,12 @@ class DayStrip(QWidget):
             p.drawRect(QRectF(a * w + 0.5, 0.5, (b - a + 1) * w - 1, self.height() - 1))
 
     @staticmethod
+    def bar_h(n, top):
+        """Bar height in px for n detections when the window's biggest day has top: log(1 + n), one scale for all
+        satellites, so Aqua's tens stay visible next to S-NPP's thousands (sqrt left 38 of 1926 at ~3 px)."""
+        return 2 + 20 * math.log1p(min(n, top)) / math.log1p(max(top, 1))
+
+    @staticmethod
     def _bars(x, w, counts):
         """Slots of one day: one per satellite with a calendar row that day, legend order, side by side."""
         plats = [pl for pl in PLATFORM_STYLE if pl in counts]
@@ -911,7 +927,8 @@ class DayStrip(QWidget):
                  for pl in PLATFORM_STYLE if pl in counts]
         return (f"{day[8:10]}.{day[5:7]}: " + (" · ".join(parts) if parts else "строк календаря нет")
                 + (" · доставка остановлена" if stop else "")
-                + "\nвысота столбика — √ числа обнаружений, шкала общая для всех спутников\n" + self.toolTip())
+                + "\nвысота столбика — логарифм: log(1+n) / log(1+наибольший день окна); шкала общая для всех спутников, "
+                + "разницу в разы она сжимает — точные числа выше\n" + self.toolTip())
 
     def _tick_rect(self, ps):
         """Pass start..end on the time axis (at least 3 px wide), in its satellite's row of the pass lane."""
