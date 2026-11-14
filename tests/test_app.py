@@ -83,6 +83,23 @@ class Window(unittest.TestCase):
         self.assertIn("latitude,longitude", text)
         self.assertIn("не вероятность", text)
 
+    def test_detection_selects_its_calendar_row_and_viirs_on_top(self):
+        w = self.win
+        det = w.map.points[0].data(0)
+        w.show_detection(det)
+        d = w.conn.execute("SELECT * FROM detection WHERE det_id=?", (det,)).fetchone()
+        sel = w.calendar.selectionModel().selectedRows()
+        self.assertEqual(len(sel), 1)
+        r = w.calendar.rows[sel[0].row()]
+        self.assertEqual((r["date_utc"], r["daynight"], r["region_id"], r["platform"]),
+                         (d["acq_date"], d["daynight"], d["region_id"], d["platform"]))
+        self.assertIsNone(w.map.highlight)        # the point card stays; the row was not re-run
+        self.assertIn("строка", w.inspector.toPlainText())
+        z = {p.data(1): p.zValue() for p in w.map.points}
+        self.assertLess(z["Aqua"], z["S-NPP"])
+        w._tick()
+        self.assertIn("UTC+5", w.clock.text())
+
     def test_last_box_in_group_stays_checked(self):
         w = self.win
         w.checks["D"].setChecked(False)

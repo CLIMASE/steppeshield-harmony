@@ -291,6 +291,7 @@ class MapView(QGraphicsView):
                 item.setPen(QPen(QColor(BG), 0.6))
                 item.setBrush(QColor(color))
             item.setOpacity(1.0 if on else 0.18)
+            item.setZValue(0 if r["platform"] == "Aqua" else 0.1)   # VIIRS over Aqua: big Aqua squares hid 375 m points
             item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
             item.setPos(*project(r["lon"], r["lat"]))
             item.setData(0, r["det_id"])
@@ -861,7 +862,9 @@ def pass_text(ps, sep=" · "):
     """One observed pass in words, stored values only."""
     return sep.join(filter(None, (
         "наблюдённый пролёт: спутник что-то зафиксировал",
-        f"{ps.platform} {ps.start:%Y-%m-%d %H:%M}–{ps.end:%H:%M} UTC, обнаружений {ps.n}"
+        f"{ps.platform} {ps.start:%Y-%m-%d %H:%M}–{ps.end:%H:%M} UTC "
+        f"({ps.start + timedelta(hours=5):%H:%M}–{ps.end + timedelta(hours=5):%H:%M} по UTC+5"
+        + (", тогда было UTC+6" if f"{ps.start:%Y-%m-%d}" < "2024-03-01" else "") + f"), обнаружений {ps.n}"
         + (" (прямоугольник вокруг Казахстана, с соседними районами)" if ps.geo == "kz_box" else "")
         + (f"; из них в области Восток {ps.n_east}, Север {ps.n_north}" if ps.n_east or ps.n_north else
            "; в областях пилота обнаружений нет — прошёл ли он над ними, неизвестно"),
@@ -1335,7 +1338,8 @@ class MainWindow(QMainWindow):
                                        if stop else "событий доставки в датах фильтра нет"))
 
     def _tick(self):
-        self.clock.setText(datetime.now(timezone.utc).strftime("%H:%M:%S UTC"))
+        now = datetime.now(timezone.utc)
+        self.clock.setText(f"{now:%H:%M:%S} UTC · {now + timedelta(hours=5):%H:%M} UTC+5")
 
     def _toggle(self, dock):
         dock.setVisible(not dock.isVisible())
@@ -1834,12 +1838,18 @@ class MainWindow(QMainWindow):
     def show_detection(self, det_id):
         self.inspector_dock.show()
         self.tabs.setCurrentIndex(0)
-        self.calendar.blockSignals(True)          # the inspector now shows a point, not the old row
-        self.calendar.clearSelection()
-        self.calendar.blockSignals(False)
         self._pass_select(None)
         self.map.show_detections(self.bus.fs)
         d = self.conn.execute("SELECT * FROM detection WHERE det_id=?", (det_id,)).fetchone()
+        key = (d["acq_date"], d["daynight"], d["region_id"], d["platform"])
+        self.calendar.blockSignals(True)          # select the point's own row without re-running select_row
+        self.calendar.clearSelection()
+        for i, r in enumerate(self.calendar.rows):
+            if (r["date_utc"], r["daynight"], r["region_id"], r["platform"]) == key:
+                self.calendar.selectRow(i)
+                self.calendar.scrollToItem(self.calendar.item(i, 0))
+                break
+        self.calendar.blockSignals(False)
         src = self.conn.execute("SELECT source, line FROM detection_source WHERE det_id=? ORDER BY 1, 2",
                                 (det_id,)).fetchall()
         raw, record = [], None
