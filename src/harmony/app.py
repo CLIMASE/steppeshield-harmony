@@ -798,8 +798,10 @@ def pass_text(ps, sep=" · "):
 
 
 class DayStrip(QWidget):
-    """Recorder-style day strip over the calendar: detections per UTC day as bars, days whose rows are all empty
-    hatched grey (no records = unknown, never zero), red hatch on days with a delivery stop.
+    """Recorder-style day strip over the calendar: detections per UTC day as one bar per satellite (its colour,
+    one common square-root scale; satellites are never added together), a satellite's empty row hatched in its
+    slot, days whose rows are all empty hatched grey (no records = unknown, never zero), red hatch on days with a
+    delivery stop.
     Always shows the whole window; click = select that day's row, drag = date range filter, double click = reset."""
     day_clicked = Signal(str)
     range_selected = Signal(object)          # (first, last) inclusive iso dates, or None = whole window
@@ -809,7 +811,8 @@ class DayStrip(QWidget):
     def __init__(self):
         super().__init__()
         self.setFixedHeight(50)
-        self.days = []                       # [(iso date, count or None, stopped)]
+        self.days = []                       # [(iso date, {platform: count, None = empty row}, stopped)]
+        self.partial = set()
         self.passes, self.pass_sel = [], None    # observed passes of the shown dates; the stepped-to pass
         self.selected = None                 # (k0, k1) day indexes of the active range filter
         self._press = None
@@ -820,16 +823,18 @@ class DayStrip(QWidget):
 
     def show_days(self, fs, rows, selected=None, passes=()):
         self.selected, self.passes, self.pass_sel = selected, list(passes), None
-        by = {}
-        for r in rows:
-            n, stop = by.get(r["date_utc"], (None, False))
-            if r["positive_count"] is not None:
-                n = (n or 0) + r["positive_count"]
-            by[r["date_utc"]] = (n, stop or bool(r["availability_event_ids"]))
+        by, self.partial = {}, set()         # partial: (date, platform) with an empty row next to a counted one
+        for r in rows:                       # one satellite's day and night rows add up; satellites stay apart
+            counts, stop = by.setdefault(r["date_utc"], ({}, [False]))
+            plat, n = r["platform"], r["positive_count"]
+            if n is None:
+                self.partial.add((r["date_utc"], plat))
+            counts[plat] = (counts.get(plat) or 0) + n if n is not None else counts.get(plat)
+            stop[0] = stop[0] or bool(r["availability_event_ids"])
         d, self.days = fs.date_from, []
         while d < fs.date_to:
-            n, stop = by.get(d.isoformat(), (None, False))
-            self.days.append((d.isoformat(), n, stop))
+            counts, stop = by.get(d.isoformat(), ({}, [False]))
+            self.days.append((d.isoformat(), counts, stop[0]))
             d += timedelta(days=1)
         self.update()
 
@@ -839,17 +844,20 @@ class DayStrip(QWidget):
         if not self.days:
             return
         w = self.width() / len(self.days)
-        top = max([n or 0 for _, n, _ in self.days] + [1])
+        top = max([n for _, c, _ in self.days for n in c.values() if n] + [1])
         mono = QFont(fonts.load(), 7)
         p.setFont(mono)
-        for k, (day, n, stop) in enumerate(self.days):
+        for k, (day, counts, stop) in enumerate(self.days):
             x = k * w
-            cell = QRectF(x + 1, 2, w - 2, 24)
-            if n is None:
-                p.fillRect(cell, QBrush(QColor(LINE), Qt.BDiagPattern))
+            if not any(n is not None for n in counts.values()):
+                p.fillRect(QRectF(x + 1, 2, w - 2, 24), QBrush(QColor(LINE), Qt.BDiagPattern))
             else:
-                h = max(2.0, 22 * math.sqrt(n / top))           # sqrt: one big day does not flatten the rest
-                p.fillRect(QRectF(x + w * 0.2, 26 - h, w * 0.6, h), QColor(TEXT2))
+                for bar, plat, n in self._bars(x, w, counts):
+                    if n is None:                # this satellite's row is empty: unknown, hatched in its slot
+                        p.fillRect(bar, QBrush(QColor(LINE), Qt.BDiagPattern))
+                    else:
+                        h = max(2.0, 22 * math.sqrt(n / top))   # sqrt: one big day does not flatten the rest
+                        p.fillRect(QRectF(bar.left(), 26 - h, bar.width(), h), QColor(PLATFORM_STYLE[plat][1]))
             if stop:
                 p.fillRect(QRectF(x + 1, 2, w - 2, 5), QBrush(QColor(STOP), Qt.BDiagPattern))
             p.setPen(QColor(LINE))
@@ -868,6 +876,23 @@ class DayStrip(QWidget):
             p.setPen(QPen(QColor(TEXT), 1))
             p.drawRect(QRectF(a * w + 0.5, 0.5, (b - a + 1) * w - 1, self.height() - 1))
 
+    @staticmethod
+    def _bars(x, w, counts):
+        """Slots of one day: one per satellite with a calendar row that day, legend order, side by side."""
+        plats = [pl for pl in PLATFORM_STYLE if pl in counts]
+        bw = w * 0.6 / max(1, len(plats))
+        return [(QRectF(x + w * 0.2 + i * bw + 0.5, 2, bw - 1, 24), pl, counts[pl]) for i, pl in enumerate(plats)]
+
+    def day_text(self, k):
+        """Tooltip of one day: each satellite's own count; an empty row is "нет записей", never 0."""
+        day, counts, stop = self.days[k]
+        parts = [f"{pl} нет записей" if counts[pl] is None else
+                 f"{pl} {counts[pl]}" + (" (часть строк пуста)" if (day, pl) in self.partial else "")
+                 for pl in PLATFORM_STYLE if pl in counts]
+        return (f"{day[8:10]}.{day[5:7]}: " + (" · ".join(parts) if parts else "строк календаря нет")
+                + (" · доставка остановлена" if stop else "")
+                + "\nвысота столбика — √ числа обнаружений, шкала общая для всех спутников\n" + self.toolTip())
+
     def _tick_rect(self, ps):
         """Pass start..end on the time axis (at least 3 px wide), in its satellite's row of the pass lane."""
         w = self.width() / len(self.days)
@@ -883,7 +908,8 @@ class DayStrip(QWidget):
         if e.type() == QEvent.ToolTip and self.days:
             ps = next((ps for ps in self.passes if self._tick_rect(ps).adjusted(-3, 0, 3, 0).contains(e.pos())),
                       None)
-            QToolTip.showText(e.globalPos(), pass_text(ps, "\n") if ps else self.toolTip(), self)
+            k = max(0, min(int(e.pos().x() / (self.width() / len(self.days))), len(self.days) - 1))
+            QToolTip.showText(e.globalPos(), pass_text(ps, "\n") if ps else self.day_text(k), self)
             return True
         return super().event(e)
 

@@ -201,7 +201,7 @@ class Window(unittest.TestCase):
         self.assertIn("UTC", w.clock.text())
         self.assertNotIn("⊘", w.source_labels["S-NPP"].text())       # June 2023: no delivery stop in these dates
         self.assertEqual(len(w.strip.days), 7)
-        self.assertEqual(sum(n or 0 for _, n, _ in w.strip.days), w.counts["detections_on_map"])
+        self.assertEqual(sum(n or 0 for _, c, _ in w.strip.days for n in c.values()), w.counts["detections_on_map"])
         self.assertTrue(w.tabs.tabText(w.limits_tab).startswith("Ограничения"))
         w.window_box.setCurrentIndex(1)
         try:
@@ -736,6 +736,24 @@ class Window(unittest.TestCase):
             w.checks["S-NPP"].setChecked(True)
             w.set_day_range(None)
         self.assertEqual(w.source_counts["S-NPP"], "3002")
+
+    def test_day_strip_bars_per_satellite(self):
+        """Day strip: one bar per satellite in its colour, never one bar for Aqua + VIIRS; empty row hatched."""
+        w, s, a = self.win, self.win.strip, self.app_mod
+        days = {d: c for d, c, _ in s.days}
+        self.assertEqual(days["2023-06-09"], {"Aqua": 38, "S-NPP": 188})
+        self.assertIsNone(days["2023-06-10"]["Aqua"])                       # empty row: unknown, never 0
+        self.assertGreater(days["2023-06-10"]["S-NPP"], 0)
+        text = s.day_text(1)
+        self.assertIn("09.06: Aqua 38 (часть строк пуста) · S-NPP 188 (часть строк пуста)", text)  # nights empty
+        self.assertNotIn(str(38 + 188), text)
+        self.assertIn("Aqua нет записей", s.day_text(2))
+        img = s.grab().toImage()
+        dpr = img.devicePixelRatio()
+        w_day = s.width() / len(s.days)
+        for bar, plat, n in s._bars(1 * w_day, w_day, days["2023-06-09"]):
+            px = img.pixelColor(int(bar.center().x() * dpr), int(25 * dpr))   # bottom of every bar
+            self.assertEqual(px.name().upper(), a.PLATFORM_STYLE[plat][1].upper())
 
     def test_command_palette(self):
         w = self.win
