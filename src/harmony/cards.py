@@ -183,6 +183,7 @@ class StatusCard(Card):
     def __init__(self, kind, text, tip=""):
         super().__init__(radius=14)
         self.setToolTip(tip)
+        self.tip = tip
         lay = QVBoxLayout(self)
         lay.setContentsMargins(12, 12, 12, 10)
         lay.addWidget(Glyph(kind))
@@ -285,7 +286,7 @@ class SatCard(Card):
         lay.addWidget(label(f"{instrument} · {year}", 7, "TEXT2", family="IBM Plex Mono"))
         lay.addWidget(SatIllustration(heading, stopped, relief), 1)
         bottom = QHBoxLayout()
-        self.stopped = stopped
+        self.kind = "stop" if stopped else "ok"
         self.badge = QLabel("Остановлен" if stopped else "Без остановки")
         self.restyle()
         self.badge.setToolTip(stop_text)
@@ -296,8 +297,17 @@ class SatCard(Card):
         self.setMinimumHeight(150)
         self.setToolTip(f"Клик — {'убрать' if self.on else 'вернуть'} {platform} в фильтре")
 
+    BADGE = {"ok": ("Без остановки", "OK"), "stop": ("Остановлен", "STOP"), "none": ("Нет данных", "TEXT2")}
+
+    def set_status(self, kind, tip):
+        """Status in the filter's period: "ok", "stop" (delivery stopped inside it) or "none" (no rows in it)."""
+        self.kind = kind
+        self.badge.setText(self.BADGE[kind][0])
+        self.badge.setToolTip(tip)
+        self.restyle()
+
     def restyle(self):
-        col = T["STOP"] if self.stopped else T["OK"]
+        col = T[self.BADGE[self.kind][1]]
         bg = QColor(col).darker(300) if T["dark"] else QColor(col).lighter(185)
         self.badge.setStyleSheet(f"color: {col if T['dark'] else QColor(col).darker(140).name()}; background: {bg.name()}; "
                                  f"border-radius: 6px; padding: 2px 6px; font-size: 7pt; font-weight: 600;")

@@ -1052,8 +1052,20 @@ class Window(unittest.TestCase):
                          {p: int(n) for p, n in w.source_counts.items() if n.isdigit()})   # one bar each, no total
         self.qapp.processEvents()                                         # old alert items are deleted later
         texts = " ".join(lab.text() for lab in w.alerts_card.findChildren(QLabel))
-        self.assertIn("S-NPP остановлен", texts)
+        self.assertNotIn("S-NPP остановлен", texts)                         # the 2026 stop is outside June 2023
+        self.assertNotIn("Пик зависит", texts)                             # ML item only with the ML layer on
         self.assertIn("10.06 без записей", texts)
+        self.assertEqual(w.sat_cards["S-NPP"].badge.text(), "Без остановки")
+        self.assertEqual(w.sat_cards["NOAA-20"].badge.text(), "Нет данных")
+        w.window_box.setCurrentIndex(1)                                    # November 2026: the stop is in the period
+        try:
+            self.qapp.processEvents()
+            self.assertEqual(w.sat_cards["S-NPP"].badge.text(), "Остановлен")
+            self.assertEqual(w.status_stop.value.text(), "1")
+            self.assertIn("S-NPP остановлен", " ".join(lab.text() for lab in w.alerts_card.findChildren(QLabel)))
+        finally:
+            w.window_box.setCurrentIndex(0)
+            self.qapp.processEvents()
         self.assertTrue(w.icon_buttons[2].dot)
         side = " ".join(lab.text() for lab in w.filters_dock.widget().findChildren(QLabel))
         self.assertNotIn("В работе", side)                                # only a stop event is known, not "online"

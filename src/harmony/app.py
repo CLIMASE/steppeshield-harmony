@@ -935,8 +935,30 @@ class MapView(QGraphicsView):
             painter.drawLine(QPointF(t, y - 4), QPointF(t, y))
         painter.setPen(QColor(TEXT))
         painter.drawText(QRectF(x + bar + 6, y - lh / 2 - 2, 120, lh), Qt.AlignLeft | Qt.AlignVCenter, f"{km:g} км")
+        lx = x + bar + 6 + painter.fontMetrics().horizontalAdvance(f"{km:g} км") + 18
+        for plat, (shape, color) in PLATFORM_STYLE.items():   # legend: mark, satellite, instrument and its pixel
+            mark = QRectF(lx, y - lh / 2 + 2, lh - 6, lh - 6)
+            if shape == "ring":
+                painter.setPen(QPen(QColor(color), 1.6))
+                painter.setBrush(Qt.NoBrush)
+                painter.drawEllipse(mark)
+            else:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(color))
+                painter.drawRect(mark) if shape == "square" else painter.drawEllipse(mark)
+            painter.setBrush(Qt.NoBrush)
+            painter.setPen(QColor(TEXT2))
+            inst, _, px = MainWindow.SAT_INFO[plat]
+            text = f"{plat} {inst} · {px}"
+            tw = painter.fontMetrics().horizontalAdvance(text)
+            if lx + lh + tw > right:
+                break
+            painter.drawText(QRectF(lx + lh, y - lh / 2 - 2, tw + 4, lh), Qt.AlignLeft | Qt.AlignVCenter, text)
+            lx += lh + tw + 16
         painter.setPen(QColor(TEXT2))
         src = "границы © OpenStreetMap" + (" · рельеф Copernicus DEM GLO-90 (ESA)" if self.relief.areas else "")
+        if self.mouse is not None:               # the old status-bar readout; Ctrl+C copies the point under the cursor
+            src = self.readout_text(self.mouse) + "  ·  " + src
         painter.drawText(QRectF(left, vh - 6 - lh, max(10, right - left), lh), Qt.AlignLeft | Qt.AlignVCenter,
                          painter.fontMetrics().elidedText(src, Qt.ElideRight, max(10, int(right - left))))
 
@@ -1826,14 +1848,14 @@ class MainWindow(QMainWindow):
             lay.addLayout(row)
         self.pills["Карта"].setChecked(True)
         stops = self._stops()
-        chips = QHBoxLayout()
+        chips = QGridLayout()                    # two rows: whole words fit the 300 px panel
         chips.setSpacing(6)
-        self.chips = [cards.Chip(f"{len(PLATFORM_STYLE)} спутн.", "Aqua, S-NPP, NOAA-20"),
+        self.chips = [cards.Chip(f"{len(PLATFORM_STYLE)} спутника", "Aqua, S-NPP, NOAA-20"),
                       cards.Chip("2 прибора", "MODIS (Aqua) и VIIRS (S-NPP, NOAA-20): разный пиксель, не складываются"),
-                      cards.Chip("2 обл.", "Области пилота: Восток и Север (прямоугольники контракта)"),
+                      cards.Chip("2 области", "Области пилота: Восток и Север (прямоугольники контракта)"),
                       cards.Chip(f"{len(WINDOWS)} окна", "Периоды пилота:\n" + "\n".join(WINDOWS))]
-        for ch in self.chips:
-            chips.addWidget(ch)
+        for n, ch in enumerate(self.chips):
+            chips.addWidget(ch, n // 2, n % 2)
         lay.addLayout(chips)
         status = QHBoxLayout()
         status.setSpacing(8)
@@ -1926,7 +1948,7 @@ class MainWindow(QMainWindow):
             pm.addAction(name, lambda name=name: self.window_box.setCurrentText(name))
         self.period_chip.setMenu(pm)
         self.period_chip.setToolTip("Период пилота (UTC)")
-        self.clock_chip = cards.label("", 8, "TEXT2", family="IBM Plex Mono")
+        self.clock_chip = cards.label("", 8, "TEXT", family="IBM Plex Mono")
         self.clock_chip.setParent(m)
         self.icon_buttons = []
         for icon, tip, slot in (("search", "Команды и поиск (Ctrl+K)", self.palette),
@@ -2197,6 +2219,18 @@ class MainWindow(QMainWindow):
         last = wfs.date_to - timedelta(days=1)
         self.period_chip.setText(f"▦  {wfs.date_from:%d}–{last:%d.%m.%Y}  ⌄")
         self._tick()
+        # status: a delivery stop counts only inside the filter's period; a satellite without rows there says so
+        lo, hi = fs.date_from.isoformat(), fs.date_to.isoformat()
+        stops_in = {p: s for p, s in self._stops().items() if lo <= s[:10] < hi}
+        with_rows = {r["platform"] for r in self.calendar.rows if r["positive_count"] is not None}
+        kinds = {p: "stop" if p in stops_in else "ok" if p in with_rows else "none" for p in PLATFORM_STYLE}
+        for p, card in self.sat_cards.items():
+            card.set_status(kinds[p], f"доставка данных остановлена {utc_text(stops_in[p])}" if p in stops_in else
+                            "в периоде фильтра нет ни одной строки с записями: наблюдаемость неизвестна" if kinds[p] == "none"
+                            else "в периоде фильтра событий остановки нет")
+        self.status_work.value.setText(str(sum(k == "ok" for k in kinds.values())))
+        self.status_stop.value.setText(str(len(stops_in)))
+        self._stops_in = stops_in
         # calendar card: the window's days, this filter's rows
         days = [(wfs.date_from + timedelta(days=k)).isoformat() for k in range((wfs.date_to - wfs.date_from).days)]
         plats = [p for p in PLATFORM_STYLE if p in fs.platforms]
@@ -2233,7 +2267,7 @@ class MainWindow(QMainWindow):
                 it.widget().hide()
                 it.widget().deleteLater()
         items = []
-        for p, s in self._stops().items():
+        for p, s in getattr(self, "_stops_in", {}).items():      # only a stop inside the filter's period
             rest = [q for q in PLATFORM_STYLE if q != p and q not in self._stops() and self.SAT_INFO[q][0] == self.SAT_INFO[p][0]]
             items.append((cards.T["STOP"], f"{p} остановлен", f"{utc_text(s)}" + (
                 f"\n{self.SAT_INFO[p][0]} дальше: {', '.join(rest)}" if rest else ""), "", self._open_limits))
@@ -2249,7 +2283,7 @@ class MainWindow(QMainWindow):
         if len(blank) > 2:
             items.append((cards.T["WARN"], f"Ещё {len(blank) - 2} без записей", "Спутник × день: строки «нет записей»",
                           "", lambda: self.show_tab("Календарь")))
-        ml = tools.anomaly_rows(self.conn, fs)
+        ml = tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else []   # only with the ML layer on
         if ml:
             groups_ml = {(r["iso_week"], r["cell_i"], r["cell_j"]) for r in ml}
             sens = {(r["iso_week"], r["cell_i"], r["cell_j"]) for r in ml if r["source_sensitive"]}
