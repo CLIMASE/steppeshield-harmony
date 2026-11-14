@@ -5,15 +5,14 @@ Checked 2026-11-14 against:
 - the installed packages in `.venv` (`importlib.metadata`: `License-Expression` / `License` / classifiers, and the licence files in each `*.dist-info`);
 - what PyInstaller actually packed (`build/work/SteppeShield-HARMONY/PYZ-00.toc` and `build/dist/SteppeShield-HARMONY/_internal`, build of 2026-11-14 16:33, made by `scripts/build.ps1`; re-checked after the Virtual Keyboard removal on the build of 2026-11-14 23:13: 1 035 files, 266 371 230 bytes, 13.9 MB less than before).
 
+**Build of 2026-11-15** (`scripts/build.ps1`, 1 009 files, 138 MB): numpy, pandas and scipy are excluded (HARMONY does not import them; the window was smoke-tested from source with them blocked); the OpenSSL pair from Git for Windows and Qt's OpenSSL TLS plugin (`qopensslbackend.dll`, which would load any libssl-3-x64.dll on the user's PATH) are removed, Qt keeps its Windows TLS backend; the build ships this file (`_internal/THIRD_PARTY_LICENSES.md`), CPython's `LICENSE.txt` (`_internal/licenses/Python`) and the `*.dist-info` folder, with its licence files, of every package in the table below. The script fails if any of that is missing, if a removed file comes back, if a packed package is not in its list, or if a package's dist-info has no licence file. The exe itself was not started: Windows Application Control blocks the unsigned file on this machine.
+
 The licence of HARMONY's own code is not chosen yet. The owner strategy (p. 37) proposes Apache 2.0, but the owner has not decided, and the repository has no `LICENSE` file.
 
 ## Needs a decision before public release
 
 | Item | Why it matters | Evidence | Options |
 |---|---|---|---|
-| numpy, pandas, scipy (with OpenBLAS, LAPACK, GCC runtime) are in the build | HARMONY's code does not import them (`src/harmony/`: no `numpy`/`pandas`/`scipy` imports), so they add size and licence notices for nothing. All are permissive; the GCC runtime has the GCC runtime library exception. | `PYZ-00.toc`; `_internal/numpy.libs`, `_internal/scipy.libs` | Exclude them from the build, or keep and ship their notices. |
-| OpenSSL DLLs come from two places | The build has `libssl-3.dll` / `libcrypto-3.dll` from CPython **and** `libssl-3-x64.dll` / `libcrypto-3-x64.dll` from `C:\Program Files\Git\mingw64\bin` (Git for Windows, found on PATH). The second pair depends on the build machine; its version is not recorded. | `build/work/SteppeShield-HARMONY/COLLECT-00.toc` | Exclude the Git copies in the build, or record their source and version. |
-| Licence texts are not shipped | `THIRD_PARTY_LICENSES.md` and most licence files (Qt LGPL, MIT/BSD packages) are not copied into `build/dist`: only 5 `*.dist-info` folders are there (httpcore2, httpx2, keyring, numpy, pydantic). LGPL and MIT/BSD require the notices to ship with the program. | `scripts/build.ps1` (no `--add-data` for them); `build/dist/SteppeShield-HARMONY/_internal` | Add this file and the licence texts with `--add-data` / `--copy-metadata`. |
 | Citation text for NASA data | Owner strategy p. 33: FIRMS / NASA data are open "with attribution"; the exact FIRMS citation text is still "to be checked" (сверить текст). | Strategy p. 33, «Лицензии и документы» | Owner adds the official FIRMS citation to the window and the report. |
 
 ## Data and fonts shipped in `data/`
@@ -38,7 +37,6 @@ Not shipped, downloaded by scripts with the user's own NASA Earthdata login: NAS
 | bzip2 1.0.8 (`_bz2.pyd`) | bzip2 licence (BSD-like) | `Python312/LICENSE.txt` |
 | libffi (`libffi-8.dll`) | MIT | `Python312/LICENSE.txt` |
 | OpenSSL 3 (`libssl-3.dll`, `libcrypto-3.dll`, from CPython) | Apache-2.0 | `Python312/LICENSE.txt` (Apache License 2.0 section after libffi) |
-| OpenSSL 3 (`libssl-3-x64.dll`, `libcrypto-3-x64.dll`, from Git for Windows) | Apache-2.0 for OpenSSL 3; build of this copy not checked | `COLLECT-00.toc`; see "Needs a decision" |
 | Other libraries inside CPython (expat, mpdecimal, liblzma) | listed in `Python312/LICENSE.txt` and CPython docs; not checked one by one | — |
 | SQLite (`sqlite3.dll`) | Public domain | Not in `Python312/LICENSE.txt`; sqlite.org states public domain (not re-checked here) |
 | Microsoft Visual C++ runtime (`VCRUNTIME140*.dll`, `MSVCP140*.dll`) | Microsoft Distributable Code, redistribution allowed under the conditions quoted in `Python312/LICENSE.txt` | `Python312/LICENSE.txt` |
@@ -75,12 +73,8 @@ Version and licence from the installed metadata; licence file inside the package
 | jaraco.functools | 4.6.0 | MIT | keyring dependency |
 | more-itertools | 11.2.1 | MIT | keyring dependency |
 | pywin32-ctypes | 0.2.3 | BSD-3-Clause | keyring Windows backend |
-| numpy | 2.5.4 | BSD-3-Clause AND 0BSD AND MIT AND Zlib AND CC0-1.0; bundled OpenBLAS (BSD-3-Clause), LAPACK (BSD-3-Clause-Open-MPI), GCC runtime (GPL-3.0-or-later WITH GCC-exception-3.1) | not imported by HARMONY |
-| pandas | 3.1.1 | BSD-3-Clause | not imported by HARMONY |
-| scipy | 1.18.1 | BSD-3-Clause (classifier "BSD License"); bundled OpenBLAS, LAPACK, GCC runtime as numpy | not imported by HARMONY |
-| python-dateutil | 4.0.0 | BSD-3-Clause | pandas dependency |
+| click | 8.5.1 | BSD-3-Clause | picked up by PyInstaller through a dependency (in `PYZ-00.toc` of 2026-11-15) |
 | tzdata | 2026.6 | Apache-2.0 | time zone data |
-| threadpoolctl | 3.8.0 | BSD-3-Clause | scipy dependency |
 | packaging | 26.3 | Apache-2.0 OR BSD-2-Clause | build-time helper picked up by PyInstaller |
 | setuptools | 84.2.1 | MIT | picked up by PyInstaller |
 
