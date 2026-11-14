@@ -21,6 +21,7 @@ The licence of HARMONY's own code is not chosen yet. The owner strategy (p. 37) 
 |---|---|---|---|
 | NASA FIRMS active fire detections (MODIS C6.1, VIIRS 375 m; country archive 2023 and NRT 02–09.11.2026) | `data/pilot_v1/data/*.csv` | Open NASA data, used with attribution | Owner strategy p. 33 |
 | Oblast boundaries, OpenStreetMap (Overpass, admin_level 4) | `data/boundaries/kz_oblasts.json` | ODbL 1.0, "© OpenStreetMap contributors" (shown on the map) | `license` and `attribution` fields in the file |
+| Shaded relief from Copernicus DEM GLO-90 (90 m), heights exaggerated 10x | `data/relief/*.jpg`, `relief.json` | Copernicus DEM licence (free use with attribution): "© DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved" (shown on the map and in «О программе») | `source` field in `data/relief/relief.json`; built by `scripts/build_relief.py` from tiles fetched by `scripts/fetch_dem.py` (AWS Open Data bucket `copernicus-dem-90m`) |
 | IBM Plex Mono (Regular, SemiBold) | `data/fonts/*.ttf` | SIL Open Font License 1.1, © 2017 IBM Corp., Reserved Font Name "Plex" | `data/fonts/OFL.txt` |
 | Knowledge base and golden questions | `data/knowledge/*.json` | Project's own text (built from the research package, `HARMONY_NEXT`) | `data/knowledge/knowledge.json` header |
 | ML layer | `data/ml/layer_v1.json` | Project's own model output from NASA FIRMS data | `ml/export_layer.py` |

@@ -24,22 +24,23 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen,
-                           QPixmap, QPolygonF, QShortcut)
+from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QGuiApplication, QKeySequence, QLinearGradient,
+                           QPainter,
+                           QPainterPath, QPen, QPixmap, QPolygonF, QShortcut, QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QGraphicsEllipseItem,
-                               QListWidget, QToolTip,
+                               QListWidget, QToolTip, QToolButton, QScrollArea, QGridLayout,
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import about, analyst, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
+from . import about, analyst, cards, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
 # Design tokens (strategy, "Дизайн-язык").
 # Light = "paper" (#F3F1EC, text #1A1D21) for projector and print; signal yellow darkened to keep 3:1 on paper.
-THEMES = {"dark": {"BG": "#121417", "PANEL": "#1A1D21", "LINE": "#2B3036", "TEXT": "#E4E7EB", "TEXT2": "#9AA3AD",
+THEMES = {"dark": {"BG": "#0E0F10", "PANEL": "#17191B", "LINE": "#2A2D31", "TEXT": "#EDEDED", "TEXT2": "#8E949B",
                    "FOCUS": "#F2C200"},
           "light": {"BG": "#F3F1EC", "PANEL": "#E8E5DE", "LINE": "#C8C3B8", "TEXT": "#1A1D21", "TEXT2": "#5B636C",
                     "FOCUS": "#9E7E00"}}
@@ -50,6 +51,7 @@ STOP = "#D93A2B"
 def set_theme(name):
     """Swap the colour tokens. Painters read them at paint time; built widgets/items are rebuilt by the caller."""
     globals().update(THEMES[name])
+    cards.set_tokens(**THEMES[name], dark=name == "dark")
 PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
 # orbit: inclination (°) and period (min); all three are afternoon sun-synchronous satellites: a day pass
 # ascends (moves north), a night pass descends. Checked on the pilot: 6 of 6 day passes whose detections span
@@ -175,7 +177,63 @@ class _NoWheelCombo(QComboBox):
         e.ignore()
 
 
+# Tilted map: the scene is rendered over a wider and deeper area than the viewport and warped so its far (top) edge
+# is narrower on screen: (share of the width added on each side at the far edge, depth added above as share of height)
+TILT = (0.34, 0.55)
+
+
+class ReliefItem(QGraphicsItem):
+    """Shaded relief (data/relief, scripts/build_relief.py), already in scene km: placed, never warped at run time.
+    Keeps full, half and quarter width copies and draws the smallest one that still has a pixel per screen pixel, so a
+    zoomed-out map does not resample a 3000 px image on every render."""
+
+    def __init__(self):
+        super().__init__()
+        self.areas = []
+        meta_path = data_dir() / "relief/relief.json"
+        if meta_path.exists():
+            meta = json.loads(meta_path.read_text(encoding="utf-8"))
+            for a in meta["areas"].values():
+                full = QPixmap(str(data_dir() / "relief" / a["file"]))
+                if full.isNull():
+                    continue
+                levels = [full]
+                for _ in range(2):
+                    p = levels[-1]
+                    levels.append(p.scaled(max(1, p.width() // 2), max(1, p.height() // 2),
+                                           Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+                self.areas.append((QRectF(*a["scene_rect_km"]), levels))
+        self._rect = QRectF()
+        for r, _ in self.areas:
+            self._rect = self._rect.united(r)
+        self.setZValue(-10)
+
+    def boundingRect(self):
+        return self._rect
+
+    def paint(self, p, option, widget=None):
+        sx = math.hypot(p.worldTransform().m11(), p.worldTransform().m12())     # device px per scene km
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        for r, levels in self.areas:
+            want = r.width() * sx
+            pm = next((lv for lv in reversed(levels) if lv.width() >= want), levels[0])
+            p.drawPixmap(r, pm, QRectF(pm.rect()))
+            f = 0.08 * min(r.width(), r.height())     # soft edge: the relief fades into the map, no hard box
+            bg, clear = QColor(BG), QColor(BG)
+            clear.setAlpha(0)
+            for a, b, box in ((r.topLeft(), QPointF(r.left() + f, r.top()), QRectF(r.left(), r.top(), f, r.height())),
+                              (r.topRight(), QPointF(r.right() - f, r.top()), QRectF(r.right() - f, r.top(), f, r.height())),
+                              (r.topLeft(), QPointF(r.left(), r.top() + f), QRectF(r.left(), r.top(), r.width(), f)),
+                              (r.bottomLeft(), QPointF(r.left(), r.bottom() - f), QRectF(r.left(), r.bottom() - f, r.width(), f))):
+                g = QLinearGradient(a, b)
+                g.setColorAt(0, bg)
+                g.setColorAt(1, clear)
+                p.fillRect(box, g)
+
+
 class MapView(QGraphicsView):
+    view_changed = Signal()                      # the cached picture was rebuilt: pan, zoom, resize or new content
+    out_counted = Signal(int)                    # points of the filter outside the view, after the view settled
     detection_clicked = Signal(str)
     cursor_moved = Signal(str)
     ask_cell = Signal(int, int)
@@ -187,13 +245,26 @@ class MapView(QGraphicsView):
         self.setRenderHints(QPainter.Antialiasing)
         self.setDragMode(QGraphicsView.ScrollHandDrag)
         self.setMouseTracking(True)
-        self.setTransformationAnchor(QGraphicsView.AnchorUnderMouse)
+        self.setTransformationAnchor(QGraphicsView.NoAnchor)    # wheelEvent keeps the point under the cursor
+        self.setResizeAnchor(QGraphicsView.AnchorViewCenter)
+        x0, y0 = project(40, 60)
+        x1, y1 = project(100, 35)
+        self.setSceneRect(QRectF(x0, y0, x1 - x0, y1 - y0))      # room to pan and to see past the edge when tilted
         self.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.points = []
         self.cells = []
         self.overlay_pt = 8                  # legend, graticule, scale, crosshair, region names; F5 sets 11
-        self.out_of_view = 0                 # shown points outside the view, counted by paintEvent for the legend
+        self.tilt = False                    # perspective view (TILT), opt-in from the layers menu: it renders 2.5x
+                                             # the area and warps it, ~2x slower per pan/zoom frame than flat
+        self.dashboard = None                # (left, right) screen x free between the bottom cards: no legend row
+        self.relief = ReliefItem()
+        self.scene().addItem(self.relief)
+        self.out_of_view = 0                 # shown points outside the view (count_out, 150 ms after the view settles)
+        self._count_timer = QTimer(self)
+        self._count_timer.setSingleShot(True)
+        self._count_timer.setInterval(150)
+        self._count_timer.timeout.connect(self.count_out)
         self.footprint, self._fp = [], None
         self.mouse = None                    # viewport position of the cursor for the crosshair readout
         # The rendered map is cached as a pixmap; a mouse move only blits it and draws the crosshair (20k points:
@@ -204,6 +275,11 @@ class MapView(QGraphicsView):
         # every content change (points, ML cells, frame, curtain) drops the cache directly; scene.changed is not
         # used, so the curtain's own show/hide while rendering its halves cannot trigger a re-render loop
         self._cache, self._cache_key, self._caching = None, None, False
+        self._force = False
+        self._settle = QTimer(self)              # full render once pan / zoom frames stop
+        self._settle.setSingleShot(True)
+        self._settle.setInterval(120)
+        self._settle.timeout.connect(self._settled)
         self.curtain = None                      # divider position as a share of the width, None = off
         self._dragging_curtain = self._split_cursor = False
         self.frame = []
@@ -468,6 +544,65 @@ class MapView(QGraphicsView):
             self.cells.append(item)
         return len(self.cells)
 
+    def _geom(self):
+        """Tilt geometry for the current viewport: (ox, oy, wide, deep, T, T inverse) or None when flat. The scene
+        is rendered into a wide x deep buffer that starts ox, oy view px left of and above the viewport; T maps the
+        buffer onto the viewport: its bottom edge 1:1, its top edge squeezed to the viewport width (far = smaller)."""
+        if not self.tilt:
+            return None
+        vp = self.viewport()
+        w, h = vp.width(), vp.height()
+        if getattr(self, "_geom_size", None) == (w, h):    # one solve per viewport size: to_screen runs per point
+            return self._geom_val
+        ox, oy = TILT[0] * w, TILT[1] * h
+        wide, deep = w + 2 * ox, h + oy
+        t = QTransform()
+        QTransform.quadToQuad(QPolygonF([QPointF(0, 0), QPointF(wide, 0), QPointF(ox + w, deep), QPointF(ox, deep)]),
+                              QPolygonF([QPointF(0, 0), QPointF(w, 0), QPointF(w, h), QPointF(0, h)]), t)
+        self._geom_size, self._geom_val = (w, h), (ox, oy, wide, deep, t, t.inverted()[0])
+        return self._geom_val
+
+    def view_pos(self, pos):
+        """Screen (viewport) px -> the flat view px under it; the same point when the map is not tilted."""
+        g = self._geom()
+        if g is None:
+            return QPointF(pos)
+        q = g[5].map(QPointF(pos))
+        return QPointF(q.x() - g[0], q.y() - g[1])
+
+    def scene_at(self, pos):
+        """Scene km under a screen position."""
+        return self.viewportTransform().inverted()[0].map(self.view_pos(pos))
+
+    def to_screen(self, scene_pt):
+        """Scene km -> screen (viewport) px, through the tilt."""
+        v = self.viewportTransform().map(QPointF(scene_pt))
+        g = self._geom()
+        return v if g is None else g[4].map(QPointF(v.x() + g[0], v.y() + g[1]))
+
+    def count_out(self):
+        """Shown points outside the screen (tilted: outside the ground trapezoid seen); legend and week card."""
+        r = QRectF(self.viewport().rect())
+        seen = QPolygonF([self.scene_at(c) for c in (r.topLeft(), r.topRight(), r.bottomRight(), r.bottomLeft())])
+        box = seen.boundingRect()
+        out = 0
+        for p in self.points:
+            if p.isVisible():
+                q = p.pos()
+                if not box.contains(q) or (self.tilt and not seen.containsPoint(q, Qt.OddEvenFill)):
+                    out += 1
+        if out != self.out_of_view:
+            self.out_of_view = out
+            self.viewport().update()             # the legend is drawn over the cached picture: no new render
+        self.out_counted.emit(out)
+        return out
+
+    def set_tilt(self, on):
+        self.tilt = bool(on)
+        self._cache = None
+        self.fit()
+        self.viewport().update()
+
     def fit(self):
         """Fit to the current points (they ignore transformations, so use their positions)."""
         if not self.points:
@@ -480,11 +615,27 @@ class MapView(QGraphicsView):
         pad = max(5.0, 0.12 * max(x1 - x0, y1 - y0))      # scene units are km: a 12 % frame, at least 5 km
         r = QRectF(x0, y0, x1 - x0, y1 - y0).adjusted(-pad, -pad, pad, pad)
         self.fitInView(r, Qt.KeepAspectRatio)
+        self._centre_on_screen(r.center())
         self._scale_changed()
+
+    def _centre_on_screen(self, scene_pt):
+        """Put a scene point at the middle of the screen; when tilted that is not the middle of the flat view."""
+        if self._geom() is None:
+            self.centerOn(scene_pt)
+            return
+        vp = self.viewport().rect()
+        q = self.view_pos(QPointF(vp.width() / 2, vp.height() / 2))
+        s = self.transform().m11()
+        self.centerOn(QPointF(scene_pt.x() + (vp.width() / 2 - q.x()) / s, scene_pt.y() + (vp.height() / 2 - q.y()) / s))
 
     def wheelEvent(self, e):
         f = 1.25 if e.angleDelta().y() > 0 else 0.8
+        pos = e.position()
+        before = self.scene_at(pos)
         self.scale(f, f)
+        after = self.scene_at(pos)                # the point under the cursor stays under it (tilt-aware anchor)
+        c = self.mapToScene(self.viewport().rect().center())
+        self.centerOn(QPointF(c.x() + before.x() - after.x(), c.y() + before.y() - after.y()))
         self._scale_changed()
         if self.mouse is not None:           # keep the 1:N readout in the status bar current after zooming
             self.cursor_moved.emit(self.readout_text(self.mouse))
@@ -495,7 +646,7 @@ class MapView(QGraphicsView):
                 f"масштаб 1:{self.scale_denominator():,}".replace(",", " "))
 
     def readout(self, pos):
-        p = self.mapToScene(pos)
+        p = self.scene_at(pos)
         lon, lat = unproject(p.x(), p.y())
         i = math.floor(R_KM * C50 * math.radians(lon) / 10)
         j = math.floor(R_KM * math.sin(math.radians(lat)) / C50 / 10)
@@ -505,7 +656,7 @@ class MapView(QGraphicsView):
         """Satellite curtain: Aqua (MODIS) left of the divider, VIIRS (S-NPP, NOAA-20) right, same scale and centre."""
         self.curtain = None
         if on:                                   # the divider starts through the middle of the points (the fire),
-            xs = sorted(self.mapFromScene(p.pos()).x() for p in self.points)   # not an empty half of the map
+            xs = sorted(self.to_screen(p.pos()).x() for p in self.points)       # not an empty half of the map
             mid = xs[len(xs) // 2] / max(1, self.viewport().width()) if xs else 0.5
             self.curtain = max(0.1, min(0.9, mid))
         self._cache = None
@@ -516,9 +667,10 @@ class MapView(QGraphicsView):
 
     def viewportEvent(self, e):
         """With the curtain on, a tooltip describes only a point drawn on the hovered side."""
-        if e.type() == QEvent.ToolTip and self.curtain is not None:
+        if e.type() == QEvent.ToolTip and (self.curtain is not None or self.tilt):
             x = e.pos().x()
-            item = next((i for i in self.items(e.pos()) if i.toolTip() and self._shown_here(i, x)), None)
+            at = self.view_pos(e.pos()).toPoint()
+            item = next((i for i in self.items(at) if i.toolTip() and self._shown_here(i, x)), None)
             if item is not None:
                 QToolTip.showText(e.globalPos(), item.toolTip(), self.viewport())
             else:
@@ -529,18 +681,42 @@ class MapView(QGraphicsView):
     def _render_pixmap(self, hide=()):
         vp = self.viewport()
         dpr = vp.devicePixelRatioF()
-        pm = QPixmap(round(vp.width() * dpr), round(vp.height() * dpr))
+        g = self._geom()
+        if g is not None:
+            ox, oy, wide, deep, warp, _ = g
+            flat = self._render_area(QRectF(-ox, -oy, wide, deep), hide, dpr)
+            pm = QPixmap(round(vp.width() * dpr), round(vp.height() * dpr))
+            pm.setDevicePixelRatio(dpr)
+            pm.fill(QColor(BG))
+            p = QPainter(pm)
+            p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            p.setTransform(warp)
+            p.drawPixmap(QRectF(0, 0, wide, deep), flat, QRectF(flat.rect()))
+            p.resetTransform()
+            haze = QLinearGradient(0, 0, 0, vp.height() * 0.45)   # distance haze: the far edge fades into the sky
+            sky = QColor(BG)
+            haze.setColorAt(0, sky)
+            sky.setAlpha(0)
+            haze.setColorAt(1, sky)
+            p.fillRect(QRectF(0, 0, vp.width(), vp.height() * 0.45), haze)
+            p.end()
+            return pm
+        return self._render_area(QRectF(vp.rect()), hide, dpr)
+
+    def _render_area(self, area, hide, dpr):
+        """Render the scene under a view-px rectangle (may reach past the viewport) into a pixmap of its size."""
+        pm = QPixmap(round(area.width() * dpr), round(area.height() * dpr))
         pm.setDevicePixelRatio(dpr)
         pm.fill(QColor(BG))
         # only items shown now: points hidden by a cell mode must stay hidden after this render
-        hidden = [it for it in self.points + self.grid + self.footprint if it.data(1) in hide and it.isVisible()]
+        hidden = [it for it in self.points + self.grid + self.footprint if it.data(1) in hide and it.isVisible()] if hide else []
         for it in hidden:
             it.setVisible(False)
         p = QPainter(pm)
         p.setRenderHints(self.renderHints())
         self._caching = True                     # drawForeground leaves the crosshair out of the cache
         try:
-            self.render(p, QRectF(vp.rect()), vp.rect())
+            self.render(p, QRectF(0, 0, area.width(), area.height()), area.toRect())
         finally:
             self._caching = False
             p.end()
@@ -552,22 +728,38 @@ class MapView(QGraphicsView):
         vp = self.viewport()
         if vp.width() <= 0 or vp.height() <= 0:     # collapsed or minimised: nothing to draw
             return
-        key = (self.transform(), self.mapToScene(0, 0), vp.size(), vp.devicePixelRatioF(),
-               BG, PANEL, LINE, TEXT, TEXT2, FOCUS, self.curtain is not None, self.overlay_pt)
-        if self._cache is None or key != self._cache_key:
+        content = (vp.size(), vp.devicePixelRatioF(), BG, PANEL, LINE, TEXT, TEXT2, FOCUS, self.curtain is not None,
+                   self.overlay_pt, self.tilt)
+        view = (self.transform(), self.mapToScene(0, 0))
+        # Pan / zoom frames: move and scale the last picture (~2 ms) instead of rendering the scene (~20 ms);
+        # one full render 120 ms after the last frame (_settle). Flat map without the curtain only.
+        fast = (self._cache is not None and not self._force and content == self._cache_key[0]
+                and view != self._cache_key[1] and not self.tilt and self.curtain is None)
+        if fast:
+            self._settle.start()
+            self._count_timer.start()
+            self.view_changed.emit()
+        elif self._cache is None or (content, view) != self._cache_key:
             self._cache = None                   # free the old pixmaps before building new ones
-            # counted once, before a curtain render hides one side's points: both halves of the legend agree
-            view = self.mapToScene(vp.rect()).boundingRect()
-            self.out_of_view = sum(1 for p in self.points if p.isVisible() and not view.contains(p.pos()))
+            self._count_timer.start()            # "вне вида" is counted once the view stops moving, not per frame
             if self.curtain is None:
                 self._cache = {"all": self._render_pixmap()}
             else:
                 self._cache = {"aqua": self._render_pixmap(hide=("S-NPP", "NOAA-20")),
                                "viirs": self._render_pixmap(hide=("Aqua",))}
-            self._cache_key = key
+            self._cache_key = (content, view)
+            self.view_changed.emit()
+        self._force = False
         p = QPainter(vp)
         p.setRenderHints(self.renderHints())
-        if self.curtain is None:
+        if fast:
+            (t0, o0), s2, o2 = self._cache_key[1], self.transform().m11(), view[1]
+            p.fillRect(vp.rect(), QColor(BG))
+            p.translate((o0.x() - o2.x()) * s2, (o0.y() - o2.y()) * s2)
+            p.scale(s2 / t0.m11(), s2 / t0.m11())
+            p.drawPixmap(0, 0, self._cache["all"])
+            p.resetTransform()
+        elif self.curtain is None:
             p.drawPixmap(0, 0, self._cache["all"])
         else:
             dpr = vp.devicePixelRatioF()
@@ -582,11 +774,17 @@ class MapView(QGraphicsView):
             k = self.overlay_pt / 8
             p.setFont(QFont("Segoe UI Variable", self.overlay_pt))
             p.setPen(QColor(TEXT))
-            p.drawText(QRectF(cx - 158 * k, 20, 150 * k, 16 * k), Qt.AlignRight | Qt.AlignVCenter, "Aqua (MODIS) ◀")
-            p.drawText(QRectF(cx + 8, 20, 170 * k, 16 * k), Qt.AlignLeft | Qt.AlignVCenter, "▶ VIIRS (S-NPP, NOAA-20)")
+            ty = 130 if self.dashboard is not None else 20    # below the title and the icon buttons
+            p.drawText(QRectF(cx - 158 * k, ty, 150 * k, 16 * k), Qt.AlignRight | Qt.AlignVCenter, "Aqua (MODIS) ◀")
+            p.drawText(QRectF(cx + 8, ty, 170 * k, 16 * k), Qt.AlignLeft | Qt.AlignVCenter, "▶ VIIRS (S-NPP, NOAA-20)")
+        self._overlays(p)                        # legend, scale, sources: screen space, never in the moving picture
         if self.mouse is not None:
             self._draw_cross(p)
         p.end()
+
+    def _settled(self):
+        self._force = True
+        self.viewport().update()
 
     def _near_divider(self, e):
         return self.curtain is not None and abs(e.position().x() - self.viewport().width() * self.curtain) <= 6
@@ -630,20 +828,31 @@ class MapView(QGraphicsView):
         return int(round(self.km_per_px() * 1e6 / 0.2646, -3)) or 1
 
     def drawForeground(self, painter, rect):
-        """Instrument overlays in screen space: graticule labels, scale bar, crosshair with readout."""
+        """Instrument overlays in screen space: graticule labels, scale bar, crosshair with readout. A tilted map
+        draws them after the warp (_render_pixmap), never into the buffer that gets warped."""
+        if self._caching:                        # paintEvent draws them over the cached picture
+            return
         painter.save()
         painter.resetTransform()
+        self._overlays(painter)
+        if self.mouse is not None:
+            self._draw_cross(painter)
+        painter.restore()
+
+    def _overlays(self, painter):
+        """Graticule labels (flat map only), scale bar, legend, attribution; painter in viewport px."""
+        painter.save()
         vw, vh = self.viewport().width(), self.viewport().height()
         k = self.overlay_pt / 8                  # F5: every overlay grows with its font
         mono = QFont(fonts.load(), self.overlay_pt)
         ui = QFont("Segoe UI Variable", self.overlay_pt)
         painter.setFont(mono)
         painter.setPen(QColor(TEXT2))
-        for lon in range(60, 90, 2):
+        for lon in (range(60, 90, 2) if not self.tilt else ()):
             x = self.mapFromScene(QPointF(*project(lon, 50))).x()
             if 30 < x < vw - 30:
                 painter.drawText(QRectF(x - 20 * k, 2, 40 * k, 14 * k), Qt.AlignCenter, f"{lon}°E")
-        for lat in range(46, 57, 2):
+        for lat in (range(46, 57, 2) if not self.tilt else ()):
             y = self.mapFromScene(QPointF(*project(70, lat))).y()
             if 20 * k < y < vh - 56 * k:         # keep clear of the legend row
                 painter.drawText(QRectF(2, y - 7 * k, 40 * k, 14 * k), Qt.AlignLeft | Qt.AlignVCenter, f"{lat}°N")
@@ -667,6 +876,10 @@ class MapView(QGraphicsView):
         fm = painter.fontMetrics()
         legend_w = (sum(fm.horizontalAdvance(FILTER_RU[p]) + 28 * k for p in PLATFORM_STYLE)
                     + fm.horizontalAdvance(note))
+        if self.dashboard is not None:           # the cards carry the legend; scale and sources between them
+            self._scale_and_sources(painter, mono, bar, km, k, *self.dashboard)
+            painter.restore()
+            return
         backdrop = QColor(BG)                    # legend and scale stay readable over filled cells
         backdrop.setAlpha(224)
         painter.fillRect(QRectF(6, vh - 50 * k, max(legend_w, bar + 80 * k) + 20, 44 * k), backdrop)
@@ -702,11 +915,30 @@ class MapView(QGraphicsView):
                          Qt.AlignLeft | Qt.AlignVCenter, note)
         painter.setFont(mono)
         painter.setPen(QColor(TEXT2))                # ODbL attribution for the oblast borders
-        painter.drawText(QRectF(vw - 230 * k, vh - 18 * k, 222 * k, 14 * k), Qt.AlignRight | Qt.AlignVCenter,
-                         "границы: © OpenStreetMap")
-        if self.mouse is not None and not self._caching:
-            self._draw_cross(painter)
+        painter.drawText(QRectF(vw - 430 * k, vh - 18 * k, 422 * k, 14 * k), Qt.AlignRight | Qt.AlignVCenter,
+                         "границы: © OpenStreetMap" + (" · рельеф: Copernicus DEM GLO-90 (ESA)" if self.relief.areas else ""))
         painter.restore()
+
+    def _scale_and_sources(self, painter, mono, bar, km, k, left, right):
+        """Dashboard: scale bar (true at the bottom edge of a tilted map) and the data sources, between the cards."""
+        vh = self.viewport().height()
+        painter.setFont(mono)
+        lh = painter.fontMetrics().height()
+        y = vh - 10 - 2 * lh
+        x = left
+        back = QColor(BG)
+        back.setAlpha(190)
+        painter.fillRect(QRectF(left - 6, y - lh, max(10, right - left) + 6, vh - y + lh), back)
+        painter.setPen(QPen(QColor(TEXT), 2))
+        painter.drawLine(QPointF(x, y), QPointF(x + bar, y))
+        for t in (x, x + bar / 2, x + bar):
+            painter.drawLine(QPointF(t, y - 4), QPointF(t, y))
+        painter.setPen(QColor(TEXT))
+        painter.drawText(QRectF(x + bar + 6, y - lh / 2 - 2, 120, lh), Qt.AlignLeft | Qt.AlignVCenter, f"{km:g} км")
+        painter.setPen(QColor(TEXT2))
+        src = "границы © OpenStreetMap" + (" · рельеф Copernicus DEM GLO-90 (ESA)" if self.relief.areas else "")
+        painter.drawText(QRectF(left, vh - 6 - lh, max(10, right - left), lh), Qt.AlignLeft | Qt.AlignVCenter,
+                         painter.fontMetrics().elidedText(src, Qt.ElideRight, max(10, int(right - left))))
 
     def _draw_cross(self, painter):
         """Crosshair with lat/lon and grid cell, in viewport pixels (drawn over the cached map)."""
@@ -755,7 +987,8 @@ class MapView(QGraphicsView):
             self._dragging_curtain = True        # the divider moves; the map does not pan
             return
         x = e.position().x()                     # topmost point drawn on this side (Aqua and VIIRS often overlap)
-        item = next((i for i in self.items(e.position().toPoint()) if i.data(0) and self._shown_here(i, x)), None)
+        at = self.view_pos(e.position()).toPoint()
+        item = next((i for i in self.items(at) if i.data(0) and self._shown_here(i, x)), None)
         if item is not None:
             self.detection_clicked.emit(item.data(0))
         super().mousePressEvent(e)
@@ -1168,14 +1401,17 @@ class MainWindow(QMainWindow):
         tl.addWidget(self.calendar, 1)
         bottom = self._dock("ЛЕНТА ВРЕМЕНИ И КАЛЕНДАРЬ", timeline, Qt.BottomDockWidgetArea)
         right = self._dock("ИНСПЕКТОР", tabs, Qt.RightDockWidgetArea)
-        left = self._dock("ФИЛЬТРЫ", self._filters(), Qt.LeftDockWidgetArea)
+        self.filter_panel = self._filters()      # the filter widgets live on; chips, cards and the layers menu drive them
+        left = self._dock("ФИЛЬТРЫ", self._sidebar(), Qt.LeftDockWidgetArea)
+        left.setTitleBarWidget(QWidget())
         # map keeps >= 75 % of the window area at 1920x1080 with the inspector closed (smoke test measures it)
         bottom.setTitleBarWidget(QWidget())     # the day strip is the timeline's own header; dock is pinned (no drag)
         self.resizeDocks([bottom], [130], Qt.Vertical)
-        self.resizeDocks([left, right], [165, 300], Qt.Horizontal)     # 165: the period name fits uncut
+        self.resizeDocks([left, right], [300, 320], Qt.Horizontal)
         self.inspector_dock, self.filters_dock, self.timeline_dock = right, left, bottom
-        self.setMenuWidget(self._header())
+        self._header().hide()            # the old plate: its counts and clock now live on the map cards
         right.hide()                     # opens on first selection (strategy: inspector after selection)
+        bottom.hide()                    # the full calendar table: the «Календарь» pill or the calendar card's ↗
         self.cursor_label, self.state_label, self.ai_label = QLabel(), QLabel(), QLabel()
         self.statusBar().addWidget(self.cursor_label, 1)
         self.statusBar().addPermanentWidget(self.state_label)
@@ -1200,6 +1436,9 @@ class MainWindow(QMainWindow):
         self.map.detection_clicked.connect(self.show_detection)
         self.calendar.row_selected.connect(self.select_row)
         self.bus.changed.connect(self.refresh)
+        self._build_overlays()
+        self.statusBar().hide()          # messages show as a toast on the map (statusBar().messageChanged)
+        self.statusBar().messageChanged.connect(self._toast)
         self.resize(1920, 1080)
         self.refresh(self.bus.fs)
         self.map.fit()
@@ -1208,6 +1447,8 @@ class MainWindow(QMainWindow):
         QApplication.instance().installEventFilter(self)
 
     def eventFilter(self, obj, e):
+        if obj is self.map and e.type() == QEvent.Resize:      # app-wide filter: the map's cards follow its size
+            QTimer.singleShot(0, self._place_overlays)
         if (e.type() == QEvent.KeyPress and e.matches(QKeySequence.Copy) and self.map.mouse is not None
                 and self.isActiveWindow() and QApplication.activeModalWidget() is None
                 and QApplication.activePopupWidget() is None and not self._text_selected()):
@@ -1296,7 +1537,7 @@ class MainWindow(QMainWindow):
             self.map.overlay_pt = 11
             self.strip.set_k(1.4)
             self.resizeDocks([self.timeline_dock], [self.strip.height()], Qt.Vertical)    # no empty band
-            self.resizeDocks([self.filters_dock], [220], Qt.Horizontal)                   # 13 pt labels fit
+            self.resizeDocks([self.filters_dock], [300], Qt.Horizontal)                   # the left column keeps its cards
             self.inspector_dock.setMinimumWidth(470)     # 13 pt: all four tabs and the question box stay readable
             self._present_on = True
         else:
@@ -1323,6 +1564,9 @@ class MainWindow(QMainWindow):
     def _repaint_theme(self):
         """Rebuild only what carries theme colours; the selection, inspector card and analyst answer stay."""
         fs = self.bus.fs
+        self.map.relief.setOpacity(1.0 if BG == THEMES["dark"]["BG"] else 0.45)   # paper: text over a light relief
+        self._restyle_cards()
+        self._update_cards(fs)                   # rich-text numbers carry their colour inline
         self._style_plate()
         self.map.mode_box.adjustSize()           # the new font size (13 pt in F5) must fit the longest mode name
         self.map._draw_frame()
@@ -1365,6 +1609,10 @@ class MainWindow(QMainWindow):
                                        if stop else "событий доставки в датах фильтра нет"))
 
     def _tick(self):
+        if hasattr(self, "clock_chip"):
+            now = datetime.now(timezone.utc)
+            self.clock_chip.setText(f"{now:%H:%M} UTC · {now + timedelta(hours=5):%H:%M} UTC+5")
+            self.clock_chip.adjustSize()
         now = datetime.now(timezone.utc)
         self.clock.setText(f"{now:%H:%M:%S} UTC · {now + timedelta(hours=5):%H:%M} UTC+5")
 
@@ -1520,9 +1768,9 @@ class MainWindow(QMainWindow):
             self.restoreState(s.value("state"))
         # never start with the filters or the timeline hidden (e.g. saved in focus mode); cap the inspector width
         self.filters_dock.show()
-        self.timeline_dock.show()
+        self.show_tab("Карта")                  # the full calendar table opens from its pill, not at start
         self.resizeDocks([self.filters_dock, self.inspector_dock],
-                         [min(self.filters_dock.width(), 260), min(self.inspector_dock.width(), 480)], Qt.Horizontal)
+                         [max(self.filters_dock.width(), 300), min(self.inspector_dock.width(), 480)], Qt.Horizontal)
         if not QGuiApplication.screenAt(self.geometry().center()):     # saved on a monitor that is gone
             self.resize(1920, 1080)
             self.move(0, 0)
@@ -1544,6 +1792,507 @@ class MainWindow(QMainWindow):
         d.setFeatures(QDockWidget.DockWidgetMovable | QDockWidget.DockWidgetFloatable)
         self.addDockWidget(area, d)
         return d
+
+    # ------------------------------------------------------------------ dashboard (owner's mockup, 2026-11-15)
+    SAT_INFO = {"Aqua": ("MODIS", 2002, "1 км"), "S-NPP": ("VIIRS", 2011, "375 м"), "NOAA-20": ("VIIRS", 2017, "375 м")}
+
+    def _stops(self):
+        """Delivery stops of any date: {platform: "2026-11-02T15:40:00Z"} (a satellite's status, not the filter's)."""
+        wide = FilterState(date(2000, 1, 1), date(2100, 1, 1), platforms=frozenset(PLATFORM_STYLE))
+        return {e["platform"]: e["starts_utc"] for e in tools.get_source_events(self.conn, wide)["rows"]}
+
+    def _sidebar(self):
+        """Left column: brand, tab pills, fact chips, satellite status, observed passes, one card per satellite."""
+        w = QWidget()
+        w.setObjectName("sidebar")
+        lay = QVBoxLayout(w)
+        lay.setContentsMargins(16, 14, 12, 14)
+        lay.setSpacing(10)
+        brand = cards.label("STEPPESHIELD", 11, "TEXT", QFont.DemiBold)
+        bf = brand.font()
+        bf.setLetterSpacing(QFont.AbsoluteSpacing, 3)
+        brand.setFont(bf)
+        lay.addWidget(brand)
+        self.pills = {}
+        for names in (("Карта", "Календарь", "Сравнение", "ИИ"), ("После пожара",)):
+            row = QHBoxLayout()
+            row.setSpacing(2)
+            for name in names:
+                b = cards.Pill(name)
+                b.clicked.connect(lambda _=False, name=name: self.show_tab(name))
+                row.addWidget(b)
+                self.pills[name] = b
+            row.addStretch(1)
+            lay.addLayout(row)
+        self.pills["Карта"].setChecked(True)
+        stops = self._stops()
+        chips = QHBoxLayout()
+        chips.setSpacing(6)
+        self.chips = [cards.Chip(f"{len(PLATFORM_STYLE)} спутн.", "Aqua, S-NPP, NOAA-20"),
+                      cards.Chip("2 прибора", "MODIS (Aqua) и VIIRS (S-NPP, NOAA-20): разный пиксель, не складываются"),
+                      cards.Chip("2 обл.", "Области пилота: Восток и Север (прямоугольники контракта)"),
+                      cards.Chip(f"{len(WINDOWS)} окна", "Периоды пилота:\n" + "\n".join(WINDOWS))]
+        for ch in self.chips:
+            chips.addWidget(ch)
+        lay.addLayout(chips)
+        status = QHBoxLayout()
+        status.setSpacing(8)
+        last = dict(self.conn.execute("SELECT platform, max(acq_utc) FROM detection GROUP BY platform").fetchall())
+        self.status_work = cards.StatusCard("ok", "Без остановки", "Событий остановки доставки в данных нет. Последняя "
+                                            "запись в снимке: " + ", ".join(f"{p} {utc_text(last[p])}" for p in
+                                                                            PLATFORM_STYLE if p in last))
+        self.status_stop = cards.StatusCard("stop", "Остановлен", "Доставка данных остановлена: " + ", ".join(
+            f"{p} с {utc_text(s)}" for p, s in stops.items()))
+        self.status_work.value.setText(str(len(PLATFORM_STYLE) - len(stops)))
+        self.status_stop.value.setText(str(len(stops)))
+        status.addWidget(self.status_work)
+        status.addWidget(self.status_stop)
+        lay.addLayout(status)
+        self.passes_card = cards.Card(radius=14)
+        pl = QVBoxLayout(self.passes_card)
+        pl.setContentsMargins(14, 12, 14, 12)
+        row, arrow = cards.title_row("Пролёты над районом", "Шаг к следующему пролёту (Alt+→)")
+        arrow.clicked.connect(lambda: self.step_pass(1))
+        pl.addLayout(row)
+        self.passes_big = QLabel()
+        self.passes_big.setStyleSheet("background: transparent;")
+        self.passes_big.setToolTip("Наблюдённые пролёты в среднем за сутки периода над выбранными областями: только "
+                                   "пролёты, где спутник что-то зафиксировал. Пролёты без обнаружений не известны")
+        pl.addWidget(self.passes_big)
+        self.pass_lanes = cards.PassLanes()
+        pl.addWidget(self.pass_lanes)
+        lay.addWidget(self.passes_card)
+        relief = QPixmap(str(data_dir() / "relief/east.jpg"))
+        grid = QGridLayout()
+        grid.setSpacing(8)
+        self.sat_cards = {}
+        for k, plat in enumerate(PLATFORM_STYLE):
+            inst, year, px = self.SAT_INFO[plat]
+            crop = relief.copy(1150 + 160 * k, 1350 + 90 * k, 520, 300) if not relief.isNull() else None
+            stop = stops.get(plat)
+            card = cards.SatCard(plat, inst, year, px, track_heading(plat, "D", 50) or 0, bool(stop), crop,
+                                 f"доставка данных остановлена {utc_text(stop)}" if stop else
+                                 "событий остановки нет" + (f"; последняя запись в снимке {utc_text(last[plat])}"
+                                                            if plat in last else ""))
+            card.toggled.connect(lambda plat, on: self.checks[plat].setChecked(on))
+            card.opened.connect(lambda plat: self.show_tab("Календарь"))
+            grid.addWidget(card, k // 2, k % 2)
+            self.sat_cards[plat] = card
+        lay.addLayout(grid)
+        lay.addStretch(1)
+        scroll = QScrollArea()                   # small screens: the column scrolls instead of squeezing the cards
+        scroll.setWidget(w)
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QScrollArea.NoFrame)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        scroll.setMinimumWidth(290)
+        return scroll
+
+    def show_tab(self, name):
+        """Left-column pills: Карта (map only), Календарь (full table), Сравнение (curtain), ИИ, После пожара."""
+        for n, b in self.pills.items():
+            b.setChecked(n == name)
+        self.timeline_dock.setVisible(name == "Календарь")
+        if self.curtain_box.isChecked() != (name == "Сравнение"):
+            self.curtain_box.setChecked(name == "Сравнение")
+        if name in ("ИИ", "После пожара"):
+            self.inspector_dock.show()
+            self.tabs.setCurrentIndex(1 if name == "ИИ" else 3)
+            if name == "ИИ":
+                self.question.setFocus()
+
+    def _chip_button(self, parent):
+        b = QToolButton(parent)
+        b.setPopupMode(QToolButton.InstantPopup)
+        b.setCursor(Qt.PointingHandCursor)
+        b.setFocusPolicy(Qt.NoFocus)
+        return b
+
+    def _build_overlays(self):
+        """Cards over the map (children of the map view, so they never scroll with it)."""
+        m = self.map
+        m.mode_box.hide()                        # the map mode is in the layers menu; auto by scale stays the default
+        self.ov_title = cards.label("Мониторинг пожаров", 26, "TEXT", QFont.Light, cards.NUM)
+        self.ov_title.setParent(m)
+        self.region_chip = self._chip_button(m)
+        rm = QMenu(self.region_chip)
+        for text, keys in (("Восток", ("east",)), ("Север", ("north",)), ("Обе области", ("east", "north"))):
+            rm.addAction(text, lambda keys=keys: [self.checks[k].setChecked(k in keys) for k in ("east", "north")])
+        self.region_chip.setMenu(rm)
+        self.region_chip.setToolTip("Область пилота")
+        self.period_chip = self._chip_button(m)
+        pm = QMenu(self.period_chip)
+        for name in WINDOWS:
+            pm.addAction(name, lambda name=name: self.window_box.setCurrentText(name))
+        self.period_chip.setMenu(pm)
+        self.period_chip.setToolTip("Период пилота (UTC)")
+        self.clock_chip = cards.label("", 8, "TEXT2", family="IBM Plex Mono")
+        self.clock_chip.setParent(m)
+        self.icon_buttons = []
+        for icon, tip, slot in (("search", "Команды и поиск (Ctrl+K)", self.palette),
+                                ("layers", "Слои, режим карты, фильтры", self._layers_menu),
+                                ("bell", "Внимание: остановки данных, пустые строки", self._toggle_alerts),
+                                ("help", "Справка (F1)", self.show_help)):
+            b = cards.IconButton(icon, tip, m)
+            b.clicked.connect(lambda _=False, slot=slot: slot())
+            self.icon_buttons.append(b)
+        self.alerts_card = cards.Card(m, radius=16)
+        al = QVBoxLayout(self.alerts_card)
+        al.setContentsMargins(14, 12, 14, 14)
+        al.setSpacing(8)
+        self.alerts_count = cards.label("0", 9, "TEXT2")
+        row, _ = cards.title_row("Внимание", right=self.alerts_count)
+        al.addLayout(row)
+        self.alerts_box = QVBoxLayout()
+        self.alerts_box.setSpacing(8)
+        al.addLayout(self.alerts_box)
+        self.fire_marker = cards.FireMarker(m)
+        self.popup = cards.Card(m, radius=12)
+        pp = QVBoxLayout(self.popup)
+        pp.setContentsMargins(12, 10, 12, 10)
+        pp.setSpacing(2)
+        self.popup_title, self.popup_arrow = cards.title_row("Точки за", "Строки календаря этого дня")
+        self.popup_arrow.clicked.connect(lambda: self.show_tab("Календарь"))
+        pp.addLayout(self.popup_title)
+        self.popup_sub = cards.label("", 8, "TEXT2")
+        self.popup_big = cards.label("", 24, "TEXT", QFont.Light, cards.NUM)
+        self.popup_rest = QLabel()
+        self.popup_rest.setStyleSheet("background: transparent;")
+        for wdg in (self.popup_sub, self.popup_big, self.popup_rest):
+            pp.addWidget(wdg)
+        self.popup.setFixedWidth(150)
+        self.popup_cell = None
+        self.zoom_pill = cards.ZoomPill(m)
+        self.zoom_pill.zoom_in.connect(lambda: self._zoom(1.25))
+        self.zoom_pill.zoom_out.connect(lambda: self._zoom(0.8))
+        self.zoom_pill.fit.connect(m.fit)
+        self.cal_card = cards.Card(m, radius=16)
+        cl = QVBoxLayout(self.cal_card)
+        cl.setContentsMargins(16, 12, 16, 12)
+        row, arrow = cards.title_row("Календарь", "Полная таблица календаря (строки, файлы NASA)")
+        arrow.clicked.connect(lambda: self.show_tab("Календарь"))
+        cl.addLayout(row)
+        self.cal_big = QLabel()
+        self.cal_big.setStyleSheet("background: transparent;")
+        cl.addWidget(self.cal_big)
+        self.cal_grid = cards.CalendarGrid()
+        self.cal_grid.picked.connect(self._grid_pick)
+        cl.addWidget(self.cal_grid)
+        self.week_card = cards.Card(m, radius=16)
+        wl = QVBoxLayout(self.week_card)
+        wl.setContentsMargins(16, 12, 16, 12)
+        wl.setSpacing(6)
+        row, arrow = cards.title_row("Точки за неделю", "Экспорт CSV текущего фильтра (Ctrl+E)")
+        arrow.clicked.connect(self.export_dialog)
+        wl.addLayout(row)
+        self.week_big = QLabel()
+        self.week_big.setStyleSheet("background: transparent;")
+        wl.addWidget(self.week_big)
+        self.week_bars = cards.Bars()
+        wl.addWidget(self.week_bars)
+        self.week_note = cards.label("Приборы не складываются", 8, "TEXT2", wrap=True)
+        wl.addWidget(self.week_note)
+        self.toast = cards.label("", 9, "TEXT")
+        self.toast.setParent(m)
+        self.toast.hide()
+        self.toast_timer = QTimer(self)
+        self.toast_timer.setSingleShot(True)
+        self.toast_timer.timeout.connect(self.toast.hide)
+        m.view_changed.connect(lambda: QTimer.singleShot(0, self._place_anchored))
+        m.out_counted.connect(lambda _: self._week_note())
+        self._restyle_cards()
+
+    def _restyle_cards(self):
+        for ch in getattr(self, "chips", []):
+            ch.restyle()
+        for b in getattr(self, "pills", {}).values():
+            b.restyle()
+        for card in getattr(self, "sat_cards", {}).values():
+            card.restyle()
+        if hasattr(self, "zoom_pill"):
+            self.zoom_pill.restyle()
+        for wdg in (self.filters_dock.widget(), self.map) if hasattr(self, "filters_dock") else (self.map,):
+            cards.restyle(wdg)
+        chip = (f"QToolButton {{ color: {TEXT}; background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; "
+                f"padding: 6px 12px; font-size: 9pt; font-weight: 600; }} QToolButton::menu-indicator {{ image: none; }}")
+        for b in (getattr(self, "region_chip", None), getattr(self, "period_chip", None)):
+            if b is not None:
+                b.setStyleSheet(chip)
+        if hasattr(self, "filters_dock"):
+            self.filters_dock.widget().setStyleSheet(f"QScrollArea, #sidebar {{ background: {BG}; border: none; }}")
+        self.map.viewport().update()
+        self.update()
+
+    def _place_overlays(self):
+        """Fixed cards: title and chips top-left, icons top-right, alerts under them, calendar and week cards at the
+        bottom corners, zoom pill above the calendar card."""
+        if not hasattr(self, "cal_card"):
+            return
+        m, pad = self.map, 24
+        w, h = m.width(), m.height()
+        self.ov_title.adjustSize()
+        self.ov_title.move(pad + 4, 16)
+        y = 16 + self.ov_title.height() + 8
+        x = pad
+        for b in (self.region_chip, self.period_chip):
+            b.adjustSize()
+            b.move(x, y)
+            x += b.width() + 8
+        self.clock_chip.adjustSize()
+        self.clock_chip.move(x + 6, y + (self.region_chip.height() - self.clock_chip.height()) // 2)
+        x = w - pad
+        for b in reversed(self.icon_buttons):
+            x -= b.width()
+            b.move(x, 18)
+            x -= 8
+        aw = 252
+        self.alerts_card.setFixedWidth(aw)
+        lay = self.alerts_card.layout()
+        lay.activate()
+        ah = lay.totalHeightForWidth(aw) if lay.hasHeightForWidth() else -1   # wrapped lines count
+        self.alerts_card.setFixedHeight(max(ah, lay.totalSizeHint().height()))
+        self.alerts_card.move(w - pad - aw, 18 + 38 + 14)
+        cw = max(420, min(560, int(w * 0.42)))
+        self.cal_card.setFixedWidth(cw)
+        self.cal_card.adjustSize()
+        self.cal_card.move(pad, h - pad - self.cal_card.height())
+        self.week_card.setFixedWidth(aw)
+        self.week_card.adjustSize()
+        self.week_card.move(w - pad - aw, h - pad - self.week_card.height())
+        self.zoom_pill.adjustSize()
+        self.zoom_pill.move(pad, self.cal_card.y() - 14 - self.zoom_pill.height())
+        free = (self.cal_card.geometry().right() + 20, self.week_card.x() - 16)
+        if m.dashboard != free:
+            m.dashboard = free
+            m._cache = None
+            m.viewport().update()
+        self._place_anchored()
+
+    def _place_anchored(self):
+        """Cards pinned to the ground: the fire marker on the largest fire object, the day card beside the points of
+        its calendar cell. Hidden when their spot is off screen."""
+        if not hasattr(self, "popup"):
+            return
+        m = self.map
+        view = QRectF(m.rect()).adjusted(0, 60, 0, -40)
+        fire = getattr(self, "_fire_at", None)
+        if fire is not None:
+            s = m.to_screen(QPointF(*project(*fire)))
+            self.fire_marker.move(round(s.x()) - 62, round(s.y()) - 62)
+            self.fire_marker.setVisible(view.contains(s))
+        else:
+            self.fire_marker.hide()
+        at = getattr(self, "_popup_at", None)
+        if at is not None and self.popup_cell is not None:
+            s = m.to_screen(QPointF(*project(*at)))
+            self.popup.adjustSize()
+            x = min(max(8, s.x() - self.popup.width() - 70), m.width() - self.popup.width() - 8)
+            y = min(max(70, s.y() - 20), m.height() - self.popup.height() - 8)
+            self.popup.move(round(x), round(y))
+            self.popup.setVisible(view.contains(s))
+        else:
+            self.popup.hide()
+
+    def _zoom(self, f):
+        m = self.map
+        c = m.mapToScene(m.viewport().rect().center())
+        m.scale(f, f)
+        m.centerOn(c)
+        m._scale_changed()
+
+    def _toast(self, text):
+        if not text:
+            return
+        self.toast.setText(text)
+        self.toast.setStyleSheet(f"color: {TEXT}; background: {PANEL}; border: 1px solid {LINE}; border-radius: 10px; "
+                                 f"padding: 6px 12px;")
+        self.toast.adjustSize()
+        self.toast.move((self.map.width() - self.toast.width()) // 2, 18)
+        self.toast.show()
+        self.toast.raise_()
+        self.toast_timer.start(4000)
+
+    def _toggle_alerts(self):
+        self.alerts_card.setVisible(not self.alerts_card.isVisible())
+
+    def _layers_menu(self):
+        """Layers, map mode and the filters that have no chip (day/night, archive/NRT), plus files and help."""
+        menu = QMenu(self)
+
+        def check(text, on, slot, tip=""):
+            a = menu.addAction(text)
+            a.setCheckable(True)
+            a.setChecked(on)
+            a.setToolTip(tip)
+            a.triggered.connect(slot)
+            return a
+        modes = menu.addMenu("Режим карты")
+        group = QActionGroup(modes)
+        for key, text in MAP_MODES:
+            a = modes.addAction(text)
+            a.setCheckable(True)
+            a.setChecked((key == "auto") if self.map.auto else key == self.map.mode)
+            a.triggered.connect(lambda _=False, key=key: self.map.set_mode(key))
+            group.addAction(a)
+        check("Наклон 3D (медленнее)", self.map.tilt, lambda on: self.map.set_tilt(on))
+        check("Эксперимент ML", self.ml_box.isChecked(), self.ml_box.setChecked, self.ml_box.toolTip())
+        check("Шторка Aqua | VIIRS", self.curtain_box.isChecked(), lambda on: self.show_tab("Сравнение" if on else "Карта"))
+        menu.addSeparator()
+        for k in ("D", "N", "standard", "nrt"):
+            check(FILTER_RU[k], self.checks[k].isChecked(), self.checks[k].setChecked, self.checks[k].toolTip())
+        menu.addSeparator()
+        menu.addAction("Экспорт CSV/JSON… (Ctrl+E)", self.export_dialog)
+        menu.addAction("Справка PDF… (Ctrl+P)", self.report_dialog)
+        menu.addAction("Презентация (F5)", self.presentation)
+        menu.addAction("О программе", self.show_about)
+        b = self.icon_buttons[1]
+        menu.exec(b.mapToGlobal(b.rect().bottomLeft()))
+
+    def _grid_pick(self, day, dn, plat):
+        """Calendar card cell -> its first calendar row (the map lights that row's points); the day card follows."""
+        for i, r in enumerate(self.calendar.rows):
+            if (r["date_utc"], r["daynight"], r["platform"]) == (day, dn, plat):
+                self.calendar.selectRow(i)
+                break
+        self._set_popup(fs=self.bus.fs, cell=(day, dn, plat))
+
+    def _set_popup(self, fs, cell=None):
+        """The day card: one calendar cell (date, D/N, satellite) — that satellite's count big, the others' same
+        date and time below, each its own; default the cell with the most detections."""
+        counts = {}
+        for r in self.calendar.rows:
+            if r["positive_count"]:
+                k = (r["date_utc"], r["daynight"], r["platform"])
+                counts[k] = counts.get(k, 0) + r["positive_count"]
+        if cell is None:
+            cell = max(counts, key=counts.get) if counts else None
+        self.popup_cell = cell
+        if cell is None:
+            self._popup_at = None
+            self._place_anchored()
+            return
+        day, dn, plat = cell
+        where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
+        at = self.conn.execute(f"SELECT avg(lon), avg(lat) FROM detection WHERE {where} AND acq_date=? AND daynight=? "
+                               f"AND platform=?", params + [day, dn, plat]).fetchone()
+        self._popup_at = tuple(at) if at and at[0] is not None else None
+        self.popup_title.itemAt(0).widget().setText(f"Точки за {day[8:10]}.{day[5:7]}")
+        self.popup_sub.setText(f"{plat} · {'день' if dn == 'D' else 'ночь'}")
+        self.popup_big.setText(cards.num(counts.get(cell, 0)) if cell in counts else "нет")
+        has_row = {(r["date_utc"], r["daynight"], r["platform"]) for r in self.calendar.rows}
+        others = [(p, counts.get((day, dn, p)), (day, dn, p) in has_row) for p in PLATFORM_STYLE
+                  if p != plat and p in fs.platforms]
+        self.popup_rest.setText("".join(
+            f"<div style='color:{TEXT2}; font-size:8pt'>{p} <span style='color:{TEXT}'>&nbsp;&nbsp;"
+            f"{cards.num(n) if n else 'нет' if row else '—'}</span></div>" for p, n, row in others))
+        self._place_anchored()
+
+    def _update_cards(self, fs):
+        """Every card from the current filter; nothing here adds satellites together."""
+        if not hasattr(self, "cal_card"):
+            return
+        regions = sorted(fs.region_ids or [])
+        self.region_chip.setText("◎  " + (" + ".join(FILTER_RU[r] for r in regions) if regions else "все") + "  ⌄")
+        wfs = self._window_fs(fs)
+        last = wfs.date_to - timedelta(days=1)
+        self.period_chip.setText(f"▦  {wfs.date_from:%d}–{last:%d.%m.%Y}  ⌄")
+        self._tick()
+        # calendar card: the window's days, this filter's rows
+        days = [(wfs.date_from + timedelta(days=k)).isoformat() for k in range((wfs.date_to - wfs.date_from).days)]
+        plats = [p for p in PLATFORM_STYLE if p in fs.platforms]
+        self.cal_grid.set(self.calendar.rows, days, plats)
+        empty = sum(r["positive_count"] is None for r in self.calendar.rows)
+        self.cal_big.setText(cards.big_text(len(self.calendar.rows), f" /{empty}", 22)
+                             + f"<span style='color:{TEXT2}; font-size:8pt'>&nbsp;&nbsp;строк / без записей</span>")
+        # week card: each satellite's own count, the largest first
+        own = sorted(((p, int(self.source_counts[p])) for p in plats if self.source_counts.get(p, "").isdigit()),
+                     key=lambda x: -x[1])
+        if own:
+            rest = "".join(f"  ·  {p} {cards.num(n)}" for p, n in own[1:])
+            self.week_big.setText(cards.big_text(cards.num(own[0][1]), f" {own[0][0]}{rest}", 22))
+            self.week_big.setToolTip(" · ".join(f"{p}: {n}" for p, n in own) + " — каждый спутник отдельно")
+        else:
+            self.week_big.setText(cards.big_text("нет", "", 22))
+        self.week_bars.set(own)
+        self._nodata = [p for p in plats if p not in dict(own)]
+        self._week_note()
+        # passes card: observed passes per day over the chosen areas, lanes by time of day
+        ps = [q for q in passes.passes_for(wfs) if pass_in_regions(q, fs.region_ids)]
+        n_days = max(1, len(days))
+        rate = len(ps) / n_days
+        self.passes_big.setText(cards.big_text("нет", "", 24) if not ps else
+                                cards.big_text(f"{rate:.0f}" if rate >= 10 else f"{rate:.1f}".replace(".", ","), " /сут", 24))
+        self.pass_lanes.set([(p, [q.start.hour + q.start.minute / 60 for q in ps if q.platform == p])
+                             for p in PLATFORM_STYLE])
+        for p, card in self.sat_cards.items():
+            card.set_on(p in fs.platforms)
+        # alerts
+        while self.alerts_box.count():
+            it = self.alerts_box.takeAt(0)
+            if it.widget():
+                it.widget().hide()
+                it.widget().deleteLater()
+        items = []
+        for p, s in self._stops().items():
+            rest = [q for q in PLATFORM_STYLE if q != p and q not in self._stops() and self.SAT_INFO[q][0] == self.SAT_INFO[p][0]]
+            items.append((cards.T["STOP"], f"{p} остановлен", f"{utc_text(s)}" + (
+                f"\n{self.SAT_INFO[p][0]} дальше: {', '.join(rest)}" if rest else ""), "", self._open_limits))
+        groups = {}
+        for r in self.calendar.rows:
+            k = (r["date_utc"], r["platform"])
+            groups.setdefault(k, []).append(r["positive_count"])
+        blank = [k for k, v in groups.items() if all(n is None for n in v)]
+        for day, p in blank[:2]:
+            items.append((cards.T["WARN"], f"{p} · {day[8:10]}.{day[5:7]} без записей",
+                          "Наблюдаемость неизвестна — это не ноль", "",
+                          lambda day=day: self.select_day(day)))
+        if len(blank) > 2:
+            items.append((cards.T["WARN"], f"Ещё {len(blank) - 2} без записей", "Спутник × день: строки «нет записей»",
+                          "", lambda: self.show_tab("Календарь")))
+        ml = tools.anomaly_rows(self.conn, fs)
+        if ml:
+            groups_ml = {(r["iso_week"], r["cell_i"], r["cell_j"]) for r in ml}
+            sens = {(r["iso_week"], r["cell_i"], r["cell_j"]) for r in ml if r["source_sensitive"]}
+            if sens:
+                items.append((cards.T["ML"], "Пик зависит от спутника", f"{len(sens)} из {len(groups_ml)} групп "
+                              "(эксперимент ML)", "", lambda: self.ml_box.setChecked(True)))
+        for color, title, sub, tip, slot in items:
+            it = cards.AlertItem(color, title, sub, tip)
+            it.clicked.connect(slot)
+            self.alerts_box.addWidget(it)
+            it.show()                            # new children of a shown card stay hidden until shown: sizing needs them
+            it.ensurePolished()
+            for lab in it.findChildren(QLabel):
+                lab.ensurePolished()
+        self.alerts_count.setText(str(len(items)))
+        self.icon_buttons[2].dot = bool(items)
+        self.icon_buttons[2].update()
+        # fire marker: the fire object with the most detections (a grouping, not a count of fires)
+        if getattr(self, "_fire_fs", None) != fs:  # the marker is decoration: grouped after the filter is shown
+            self._fire_fs, self._fire_at = fs, None
+            QTimer.singleShot(0, lambda fs=fs: self._fire_marker(fs))
+        self._set_popup(fs, self.popup_cell if self.popup_cell and self.popup_cell[2] in fs.platforms else None)
+        self._place_overlays()
+
+    def _fire_marker(self, fs):
+        if fs != self.bus.fs:
+            return
+        try:
+            objs = fire_objects.fire_objects(self.conn, fs)
+        except Exception:                        # never break the window for a decoration
+            objs = []
+        big = max(objs, key=lambda o: sum(o.n_by_platform.values()), default=None)
+        self._fire_at = (big.lon, big.lat) if big else None
+        self._place_anchored()
+
+    def _open_limits(self):
+        self.inspector_dock.show()
+        self.tabs.setCurrentIndex(2)
+
+    def _week_note(self):
+        nodata = getattr(self, "_nodata", [])
+        self.week_note.setText("Приборы не складываются" + (f" · {', '.join(nodata)}: нет записей" if nodata else "")
+                               + (f" · вне вида: {self.map.out_of_view}" if self.map.out_of_view else ""))
 
     def _filters(self):
         w = QWidget()
@@ -1702,6 +2451,7 @@ class MainWindow(QMainWindow):
         self.counts = {"detections_on_map": n_points, "calendar_rows": n_rows, "ml_cells": n_ml,
                        "empty_rows_labelled": sum(self.calendar.item(i, 4).text() == "нет записей"
                                                   for i in range(n_rows))}
+        self._update_cards(fs)
 
     def export_to(self, folder):
         """Write calendar.csv, metadata.json, trace.json for the current filter (same filter as the views)."""

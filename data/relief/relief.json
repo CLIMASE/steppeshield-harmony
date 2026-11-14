@@ -1,0 +1,49 @@
+{
+ "schema": "harmony_relief_v1",
+ "source": "Copernicus DEM GLO-90 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA",
+ "projection": "sphere_cea_lat50 scene km (harmony.app.project)",
+ "px_km": 0.15,
+ "height_exaggeration": 10.0,
+ "areas": {
+  "east": {
+   "file": "east.jpg",
+   "lonlat_box": [
+    77,
+    48,
+    83,
+    53
+   ],
+   "scene_rect_km": [
+    5503.5611,
+    -7915.7,
+    428.8489,
+    549.9976
+   ],
+   "size_px": [
+    2859,
+    3667
+   ],
+   "tiles_missing": 0
+  },
+  "north": {
+   "file": "north.jpg",
+   "lonlat_box": [
+    63,
+    49,
+    72,
+    54
+   ],
+   "scene_rect_km": [
+    4502.9136,
+    -8018.5964,
+    643.2734,
+    538.2696
+   ],
+   "size_px": [
+    4288,
+    3588
+   ],
+   "tiles_missing": 0
+  }
+ }
+}

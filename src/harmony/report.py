@@ -107,7 +107,14 @@ def write_pdf(path, conn, fs, map_view=None, ml_on=False):
         else:
             src = map_view.mapToScene(map_view.viewport().rect()).boundingRect()
         target = QRectF(mx + 1, my + 1, mw - 2, mh - 2)
-        map_view.scene().render(p, target, src, Qt.KeepAspectRatio)
+        relief = getattr(map_view, "relief", None)
+        if relief is not None:                     # the window's relief stays off the printed map
+            relief.setVisible(False)
+        try:
+            map_view.scene().render(p, target, src, Qt.KeepAspectRatio)
+        finally:
+            if relief is not None:
+                relief.setVisible(True)
         km_per_px = max(src.width() / target.width(), src.height() / target.height())
         km = next((k for k in (500, 200, 100, 50, 20, 10, 5) if k / km_per_px <= mw * 0.3), 5)
         bar = km / km_per_px

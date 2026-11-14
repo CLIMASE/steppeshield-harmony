@@ -235,11 +235,13 @@ class Window(unittest.TestCase):
         sel = w.calendar.selectionModel().selectedRows()
         self.assertEqual(w.calendar.rows[sel[0].row()]["date_utc"], "2023-06-10")
         inspector_before = w.inspector_dock.isVisible()
+        timeline_before = w.timeline_dock.isVisible()               # the full table: hidden until «Календарь»
         w.focus_mode()
         self.assertFalse(w.filters_dock.isVisible() or w.timeline_dock.isVisible())
         w.inspector_dock.show()                                     # F4 inside focus mode
         w.focus_mode()
-        self.assertTrue(w.filters_dock.isVisible() and w.timeline_dock.isVisible())
+        self.assertTrue(w.filters_dock.isVisible())
+        self.assertEqual(w.timeline_dock.isVisible(), timeline_before)
         self.assertEqual(w.inspector_dock.isVisible(), inspector_before)
         kpp = w.map.km_per_px()
         self.assertGreater(kpp, 0)
@@ -379,10 +381,11 @@ class Window(unittest.TestCase):
         img = m.viewport().grab().toImage()
         cache = m._cache
         self.assertIsNotNone(cache)
-        # the cache carries the screen overlays: scale bar (TEXT, 2 px at y = h - 18) starts at x = 12
+        # the cache carries the screen overlays: the scale bar (TEXT, 2 px) starts between the bottom cards
         dpr = img.devicePixelRatio()
-        px = img.pixelColor(int(14 * dpr), int((m.viewport().height() - 18) * dpr)).name().upper()
-        self.assertEqual(px, self.app_mod.TEXT.upper())
+        x, h = m.dashboard[0] + 2, m.viewport().height()
+        col = {img.pixelColor(int(x * dpr), int(y * dpr)).name().upper() for y in range(h - 70, h)}
+        self.assertIn(self.app_mod.TEXT.upper(), col)
         m.mouse = QPoint(300, 300)
         m.viewport().grab()
         self.assertIs(m._cache, cache)                  # crosshair move: blit, no re-render
@@ -394,7 +397,10 @@ class Window(unittest.TestCase):
         cache = m._cache
         m.scale(1.25, 1.25)
         m.viewport().grab()
-        self.assertIsNot(m._cache, cache)               # zoom: re-render
+        self.assertIs(m._cache, cache)                  # zoom frame: the old picture scaled, no render...
+        m._settled()                                    # ...until the view stops moving (120 ms timer)
+        m.viewport().grab()
+        self.assertIsNot(m._cache, cache)
         m.scale(0.8, 0.8)
 
     def test_satellite_curtain(self):
@@ -418,7 +424,7 @@ class Window(unittest.TestCase):
                 del m._render_pixmap
             self.assertEqual(renders, [])
             dpr = img.devicePixelRatio()
-            xs = sorted(m.mapFromScene(p.pos()).x() for p in m.points)    # divider starts through the points
+            xs = sorted(m.to_screen(p.pos()).x() for p in m.points)       # divider starts through the points
             self.assertTrue(xs[0] <= m.viewport().width() * m.curtain <= xs[-1])
             cx = round(m.viewport().width() * m.curtain)
             self.assertEqual(img.pixelColor(int(cx * dpr), int(200 * dpr)).name().upper(), self.app_mod.TEXT.upper())
@@ -457,7 +463,7 @@ class Window(unittest.TestCase):
             self.assertEqual(len(bold), 2)
             self.assertTrue(all("только у S-NPP" in it.toolTip() and it.pen().widthF() == 2 for it in bold))
             for it in bold:                                                # drawn on its own grid cell
-                i, j = m.readout(m.mapFromScene(it.rect().center()))[2:]
+                i, j = m.readout(m.to_screen(it.rect().center()))[2:]   # screen position, through the tilt
                 self.assertIn((i, j), want["S-NPP"] - want["Aqua"])
             try:
                 w.curtain_box.setChecked(True)                             # halves hide strips, never show points
@@ -1010,23 +1016,87 @@ class Window(unittest.TestCase):
     def test_fit_shows_the_bulk(self):
         """Fit frames the fire, not a few strays hundreds of km away: at most 2 % of the points out of view,
         and the view is much closer than the full extent of all points."""
+        from PySide6.QtCore import QRectF
         m = self.win.map
         m.fit()
         self.qapp.processEvents()
         view = m.mapToScene(m.viewport().rect()).boundingRect()
-        out = sum(1 for p in m.points if not view.contains(p.pos()))
+        screen = QRectF(m.viewport().rect())                               # on screen: through the tilt
+        out = sum(1 for p in m.points if not screen.contains(m.to_screen(p.pos())))
         self.assertLessEqual(out, len(m.points) // 50)
         xs = [p.pos().x() for p in m.points]
         self.assertLess(view.width(), (max(xs) - min(xs)) / 2)             # the default east window has strays
-        m.viewport().grab()                                                # paintEvent counts for the legend
-        self.assertEqual(m.out_of_view, out)
+        m.viewport().grab()
+        self.assertEqual(m.count_out(), out)                               # counted once the view settles
         self.assertGreater(out, 0)
         try:                                                               # curtain: both halves, same count
             self.win.curtain_box.setChecked(True)
             m.viewport().grab()
-            self.assertEqual(m.out_of_view, out)
+            self.assertEqual(m.count_out(), out)
         finally:
             self.win.curtain_box.setChecked(False)
+
+    def test_dashboard_cards(self):
+        """The mockup's cards read the window's filter: each satellite its own number, never a sum; an empty
+        calendar row is "нет" (None), never 0; pills and satellite cards drive the same filter widgets."""
+        from PySide6.QtWidgets import QLabel
+        w = self.win
+        rows, g = w.calendar.rows, w.cal_grid
+        key = ("2023-06-10", "D", "Aqua")
+        self.assertTrue(all(r["positive_count"] is None for r in rows if (r["date_utc"], r["daynight"], r["platform"]) == key))
+        self.assertIsNone(g.cells[key])                                   # drawn "нет", not 0
+        for plat in ("Aqua", "S-NPP"):
+            own = sum(r["positive_count"] or 0 for r in rows if r["platform"] == plat)
+            self.assertEqual(sum(v for (d, dn, p), v in g.cells.items() if p == plat and v), own)
+        self.assertEqual(dict(w.week_bars.items),
+                         {p: int(n) for p, n in w.source_counts.items() if n.isdigit()})   # one bar each, no total
+        self.qapp.processEvents()                                         # old alert items are deleted later
+        texts = " ".join(lab.text() for lab in w.alerts_card.findChildren(QLabel))
+        self.assertIn("S-NPP остановлен", texts)
+        self.assertIn("10.06 без записей", texts)
+        self.assertTrue(w.icon_buttons[2].dot)
+        side = " ".join(lab.text() for lab in w.filters_dock.widget().findChildren(QLabel))
+        self.assertNotIn("В работе", side)                                # only a stop event is known, not "online"
+        self.assertIn("Без остановки", side)
+        try:
+            w.sat_cards["Aqua"].toggled.emit("Aqua", False)               # card click: Aqua out of the filter
+            self.assertNotIn("Aqua", w.bus.fs.platforms)
+            self.assertFalse(w.sat_cards["Aqua"].on)
+        finally:
+            w.sat_cards["Aqua"].toggled.emit("Aqua", True)
+        self.assertIn("Aqua", w.bus.fs.platforms)
+        try:
+            w.show_tab("Календарь")
+            self.assertTrue(w.timeline_dock.isVisible())
+            w.show_tab("Сравнение")
+            self.assertTrue(w.curtain_box.isChecked() and not w.timeline_dock.isVisible())
+        finally:
+            w.show_tab("Карта")
+        self.assertFalse(w.curtain_box.isChecked() or w.timeline_dock.isVisible())
+        w._grid_pick("2023-06-09", "D", "S-NPP")                         # calendar card cell -> its calendar row
+        r = w.calendar.rows[w.calendar.selectionModel().selectedRows()[0].row()]
+        self.assertEqual((r["date_utc"], r["daynight"], r["platform"]), ("2023-06-09", "D", "S-NPP"))
+        self.assertEqual(w.popup_cell, ("2023-06-09", "D", "S-NPP"))
+        w.calendar.clearSelection()
+        w.map.show_detections(w.bus.fs)
+
+    def test_tilt_round_trip(self):
+        """Tilted map: screen -> scene undoes scene -> screen; flat again, screen is the plain view mapping."""
+        from PySide6.QtCore import QPointF
+        m = self.win.map
+        self.assertFalse(m.tilt)                                          # flat by default (speed)
+        self.assertEqual(len(m.relief.areas), 2)                          # east and north relief images load
+        m.set_tilt(True)
+        for p in m.points[::400]:
+            back = m.scene_at(m.to_screen(p.pos()))
+            self.assertLess(abs(back.x() - p.pos().x()) + abs(back.y() - p.pos().y()), 1e-3)
+        g = m._geom()
+        top, bottom = m.view_pos(QPointF(0, 0)), m.view_pos(QPointF(0, m.viewport().height()))
+        self.assertLess(top.x(), -g[0] + 1)                               # far edge: wider ground than the screen
+        self.assertAlmostEqual(bottom.x(), 0, delta=1)                    # near edge 1:1
+        m.set_tilt(False)
+        p = m.points[0].pos()
+        self.assertEqual(m.to_screen(p), m.viewportTransform().map(p))
 
     def test_rule_card_said_once(self):
         """Offline: the note already says "карточка по правилам"; no second and third copy above the card."""
@@ -1050,6 +1120,7 @@ class Window(unittest.TestCase):
         from harmony import analyst
         w._render(analyst.rule_card(w.conn, w.bus.fs, ""), "вопрос")          # an answer with inline colours
         card = w.inspector.toPlainText()
+        w.timeline_dock.show()                                   # the full table (the «Календарь» pill)
         try:
             w.presentation()
             self.qapp.processEvents()
@@ -1071,7 +1142,7 @@ class Window(unittest.TestCase):
             m.set_theme("dark")
             self.qapp.setStyleSheet(m.qss())
         self.qapp.processEvents()
-        self.assertEqual(m.BG, "#121417")
+        self.assertEqual(m.BG, m.THEMES["dark"]["BG"])
         self.assertIn("9pt", self.qapp.styleSheet())
         self.assertEqual((w.map.overlay_pt, w.strip.height()), (8, 50))
         self.assertTrue(w.inspector_dock.isVisible() and w.calendar.isVisible())
@@ -1121,7 +1192,7 @@ class Window(unittest.TestCase):
         w.map.fit()
         self.qapp.processEvents()
         item = w.map.points[-1]
-        pos = w.map.mapFromScene(item.pos())
+        pos = w.map.to_screen(item.pos()).toPoint()           # through the tilt
         QTest.mouseClick(w.map.viewport(), Qt.LeftButton, pos=pos)
         self.assertIn("строка", w.inspector.toPlainText())
 
