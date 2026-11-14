@@ -288,6 +288,39 @@ class Window(unittest.TestCase):
         self.assertIsNot(m._cache, cache)               # zoom: re-render
         m.scale(0.8, 0.8)
 
+    def test_satellite_curtain(self):
+        w, m = self.win, self.win.map
+        try:
+            w.curtain_box.setChecked(True)
+            self.qapp.processEvents()
+            img = m.viewport().grab().toImage()
+            self.assertEqual(set(m._cache), {"aqua", "viirs"})
+            self.assertTrue(all(it.isVisible() for it in m.points))       # halves never hide points for good
+            renders = []
+            orig = m._render_pixmap
+            m._render_pixmap = lambda hide=(): renders.append(hide) or orig(hide)
+            try:
+                for _ in range(20):                                        # idle: the halves' own show/hide
+                    self.qapp.processEvents()                              # must not cause re-renders
+                    m.viewport().grab()
+            finally:
+                del m._render_pixmap
+            self.assertEqual(renders, [])
+            dpr = img.devicePixelRatio()
+            cx = round(m.viewport().width() * 0.5)
+            self.assertEqual(img.pixelColor(int(cx * dpr), int(200 * dpr)).name().upper(), self.app_mod.TEXT.upper())
+            aqua = next(it for it in m.points if it.data(1) == "Aqua")
+            self.assertTrue(m._shown_here(aqua, cx - 50) and not m._shown_here(aqua, cx + 50))
+            from PySide6.QtCore import QEvent, QPoint
+            from PySide6.QtGui import QHelpEvent
+            pos = QPoint(5, 5)                                             # empty corner: tooltip handled, none shown
+            self.assertTrue(m.viewportEvent(QHelpEvent(QEvent.ToolTip, pos, m.viewport().mapToGlobal(pos))))
+        finally:
+            w.curtain_box.setChecked(False)
+        self.qapp.processEvents()
+        m.viewport().grab()
+        self.assertEqual(set(m._cache), {"all"})
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])

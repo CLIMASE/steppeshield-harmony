@@ -21,11 +21,11 @@ from pathlib import Path
 
 from datetime import datetime, timedelta, timezone
 
-from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
+from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen,
                            QPixmap, QPolygonF, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QGraphicsEllipseItem,
-                               QListWidget,
+                               QListWidget, QToolTip,
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
@@ -119,8 +119,11 @@ class MapView(QGraphicsView):
         # ponytail: pan and zoom still re-render everything (~85 ms at 20k); tile the cache if that must hit 55 fps.
         # Memory: one viewport-sized pixmap (4 B per device pixel: ~33 MB at 4K, ~133 MB at 4K with 200 % scaling).
         self.setViewportUpdateMode(QGraphicsView.FullViewportUpdate)
+        # every content change (points, ML cells, frame, curtain) drops the cache directly; scene.changed is not
+        # used, so the curtain's own show/hide while rendering its halves cannot trigger a re-render loop
         self._cache, self._cache_key, self._caching = None, None, False
-        self.scene().changed.connect(self._invalidate)
+        self.curtain = None                      # divider position as a share of the width, None = off
+        self._dragging_curtain = self._split_cursor = False
         self.frame = []
         self._draw_frame()
 
@@ -187,6 +190,7 @@ class MapView(QGraphicsView):
             item.setFlag(QGraphicsItem.ItemIgnoresTransformations)
             item.setPos(*project(r["lon"], r["lat"]))
             item.setData(0, r["det_id"])
+            item.setData(1, r["platform"])
             frp = "—" if r["frp"] is None else f"{r['frp']} МВт"
             item.setToolTip(f"{r['platform']} · {r['acq_date']} UTC {r['daynight']} · FRP {frp}")
             self.scene().addItem(item)
@@ -249,39 +253,107 @@ class MapView(QGraphicsView):
         j = math.floor(R_KM * math.sin(math.radians(lat)) / C50 / 10)
         return lat, lon, i, j
 
-    def _invalidate(self, *_):
+    def set_curtain(self, on):
+        """Satellite curtain: Aqua (MODIS) left of the divider, VIIRS (S-NPP, NOAA-20) right, same scale and centre."""
+        self.curtain = 0.5 if on else None
         self._cache = None
+        if self._split_cursor:
+            self.viewport().setCursor(Qt.OpenHandCursor)
+            self._split_cursor = False
+        self.viewport().update()
+
+    def viewportEvent(self, e):
+        """With the curtain on, a tooltip describes only a point drawn on the hovered side."""
+        if e.type() == QEvent.ToolTip and self.curtain is not None:
+            x = e.pos().x()
+            item = next((i for i in self.items(e.pos()) if i.data(0) and self._shown_here(i, x)), None)
+            if item is not None:
+                QToolTip.showText(e.globalPos(), item.toolTip(), self.viewport())
+            else:
+                QToolTip.hideText()
+            return True
+        return super().viewportEvent(e)
+
+    def _render_pixmap(self, hide=()):
+        vp = self.viewport()
+        dpr = vp.devicePixelRatioF()
+        pm = QPixmap(round(vp.width() * dpr), round(vp.height() * dpr))
+        pm.setDevicePixelRatio(dpr)
+        pm.fill(QColor(BG))
+        hidden = [it for it in self.points if it.data(1) in hide]
+        for it in hidden:
+            it.setVisible(False)
+        p = QPainter(pm)
+        p.setRenderHints(self.renderHints())
+        self._caching = True                     # drawForeground leaves the crosshair out of the cache
+        try:
+            self.render(p, QRectF(vp.rect()), vp.rect())
+        finally:
+            self._caching = False
+            p.end()
+            for it in hidden:
+                it.setVisible(True)
+        return pm
 
     def paintEvent(self, e):
         vp = self.viewport()
         if vp.width() <= 0 or vp.height() <= 0:     # collapsed or minimised: nothing to draw
             return
-        dpr = vp.devicePixelRatioF()
-        key = (self.transform(), self.mapToScene(0, 0), vp.size(), dpr, BG, PANEL, LINE, TEXT, TEXT2, FOCUS)
+        key = (self.transform(), self.mapToScene(0, 0), vp.size(), vp.devicePixelRatioF(),
+               BG, PANEL, LINE, TEXT, TEXT2, FOCUS, self.curtain is not None)
         if self._cache is None or key != self._cache_key:
-            pm = QPixmap(round(vp.width() * dpr), round(vp.height() * dpr))
-            pm.setDevicePixelRatio(dpr)
-            pm.fill(QColor(BG))
-            p = QPainter(pm)
-            p.setRenderHints(self.renderHints())
-            self._caching = True                 # drawForeground leaves the crosshair out of the cache
-            try:
-                self.render(p, QRectF(vp.rect()), vp.rect())
-            finally:
-                self._caching = False
-                p.end()
-            self._cache, self._cache_key = pm, key
+            self._cache = None                   # free the old pixmaps before building new ones
+            if self.curtain is None:
+                self._cache = {"all": self._render_pixmap()}
+            else:
+                self._cache = {"aqua": self._render_pixmap(hide=("S-NPP", "NOAA-20")),
+                               "viirs": self._render_pixmap(hide=("Aqua",))}
+            self._cache_key = key
         p = QPainter(vp)
         p.setRenderHints(self.renderHints())
-        p.drawPixmap(0, 0, self._cache)
+        if self.curtain is None:
+            p.drawPixmap(0, 0, self._cache["all"])
+        else:
+            dpr = vp.devicePixelRatioF()
+            full = self._cache["aqua"].width()
+            cxd = round(full * self.curtain)     # split on a whole device pixel: no seam at 125 / 150 %
+            cx = cxd / dpr
+            for name, x0, x1 in (("aqua", 0, cxd), ("viirs", cxd, full)):
+                p.drawPixmap(QRectF(x0 / dpr, 0, (x1 - x0) / dpr, vp.height()), self._cache[name],
+                             QRectF(x0, 0, x1 - x0, self._cache[name].height()))
+            p.setPen(QPen(QColor(TEXT), 2))
+            p.drawLine(QPointF(cx, 0), QPointF(cx, vp.height()))
+            p.setFont(QFont("Segoe UI Variable", 8))
+            p.setPen(QColor(TEXT))
+            p.drawText(QRectF(cx - 158, 20, 150, 16), Qt.AlignRight | Qt.AlignVCenter, "Aqua (MODIS) ◀")
+            p.drawText(QRectF(cx + 8, 20, 170, 16), Qt.AlignLeft | Qt.AlignVCenter, "▶ VIIRS (S-NPP, NOAA-20)")
         if self.mouse is not None:
             self._draw_cross(p)
         p.end()
+
+    def _near_divider(self, e):
+        return self.curtain is not None and abs(e.position().x() - self.viewport().width() * self.curtain) <= 6
+
+    def mouseReleaseEvent(self, e):
+        if self._dragging_curtain:
+            self._dragging_curtain = False
+            return
+        super().mouseReleaseEvent(e)
 
     def mouseMoveEvent(self, e):
         self.mouse = e.position().toPoint()
         lat, lon, i, j = self.readout(self.mouse)
         self.cursor_moved.emit(f"{lat:.4f} N {lon:.4f} E · i {i} j {j} · 1:{self.scale_denominator():,}".replace(",", " "))
+        if self._dragging_curtain and not (e.buttons() & Qt.LeftButton):
+            self._dragging_curtain = False       # the release was lost (focus change): stop following the mouse
+        if self._dragging_curtain:
+            self.curtain = max(0.02, min(0.98, e.position().x() / max(1, self.viewport().width())))
+            self.viewport().update()
+            return
+        near = self._near_divider(e) and not (e.buttons() & Qt.LeftButton)
+        if near != self._split_cursor:           # touch the cursor only on change: panning keeps its closed hand
+            self.viewport().setCursor(Qt.SplitHCursor if near else Qt.OpenHandCursor)
+            self._split_cursor = near
         self.viewport().update()
         super().mouseMoveEvent(e)
 
@@ -370,10 +442,21 @@ class MapView(QGraphicsView):
         menu.exec(e.globalPos())
 
     def mousePressEvent(self, e):
-        item = self.itemAt(e.position().toPoint())
-        if item is not None and item.data(0):
+        if e.button() == Qt.LeftButton and self._near_divider(e):
+            self._dragging_curtain = True        # the divider moves; the map does not pan
+            return
+        x = e.position().x()                     # topmost point drawn on this side (Aqua and VIIRS often overlap)
+        item = next((i for i in self.items(e.position().toPoint()) if i.data(0) and self._shown_here(i, x)), None)
+        if item is not None:
             self.detection_clicked.emit(item.data(0))
         super().mousePressEvent(e)
+
+    def _shown_here(self, item, x):
+        """With the curtain on, a point is clickable only on the side where its satellite is drawn."""
+        if self.curtain is None:
+            return True
+        left = x < self.viewport().width() * self.curtain
+        return (item.data(1) == "Aqua") == left
 
 
 class Calendar(QTableWidget):
@@ -817,6 +900,7 @@ class MainWindow(QMainWindow):
                  ("экспорт CSV/JSON (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
                  ("презентация (F5)", self.presentation), ("фокус: только карта (F11)", self.focus_mode),
                  ("слой «Эксперимент ML»", lambda: self.ml_box.setChecked(not self.ml_box.isChecked())),
+                 ("шторка Aqua | VIIRS", lambda: self.curtain_box.setChecked(not self.curtain_box.isChecked())),
                  ("инспектор (F4)", lambda: self._toggle(self.inspector_dock)),
                  ("спросить аналитика", lambda: self._prefill(""))]
         return cmds
@@ -943,6 +1027,11 @@ class MainWindow(QMainWindow):
                                "данных; пустые ячейки не заполняются.")
         self.ml_box.toggled.connect(lambda _: self.refresh(self.bus.fs))
         lay.addWidget(self.ml_box)
+        self.curtain_box = QCheckBox("Шторка Aqua | VIIRS")
+        self.curtain_box.setToolTip("Слева от линии — только Aqua (MODIS), справа — только VIIRS (S-NPP, NOAA-20); "
+                                    "общий масштаб и центр. Линию можно тянуть мышью.")
+        self.curtain_box.toggled.connect(self.map.set_curtain)
+        lay.addWidget(self.curtain_box)
         lay.addStretch(1)
         self.export_btn = QPushButton("Экспорт…")
         self.export_btn.setToolTip("CSV + metadata.json + trace.json текущего фильтра (Ctrl+E)")
