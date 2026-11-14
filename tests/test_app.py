@@ -617,7 +617,9 @@ class Window(unittest.TestCase):
         want = passes.passes_for(w.bus.fs)
         self.assertEqual(s.passes, want)
         self.assertEqual(len(want), 60)                                      # June 2023: S-NPP 37, Aqua 23
-        first = want[0]
+        steps = [p for p in want if p.n_east]                               # east chosen: 33 passes recorded there
+        self.assertEqual(len(steps), 33)
+        first = steps[0]
         r = s._tick_rect(first)                                              # 08.06 06:52 UTC: first day, S-NPP row
         self.assertAlmostEqual(r.left(), (6 * 60 + 52) / 1440 * s.width() / len(s.days), places=3)
         self.assertEqual(r.top(), s.LANE + 4)
@@ -635,9 +637,9 @@ class Window(unittest.TestCase):
         self.assertNotIn("Восток 0", self.app_mod.pass_text(empty))
         try:
             self.assertEqual(w.step_pass(1), first)
-            self.assertEqual(w.step_pass(1), want[1])
+            self.assertEqual(w.step_pass(1), steps[1])
             self.assertEqual(w.step_pass(-1), first)
-            self.assertIn("Пролёт 1 из 60", w.statusBar().currentMessage())
+            self.assertIn("Пролёт 1 из 33", w.statusBar().currentMessage())
             self.assertIsNone(w.step_pass(-1))                               # no step out of the shown dates
             self.assertEqual(s.pass_sel, first)
             lit = [p for p in m.points if p.opacity() == 1.0]
@@ -648,10 +650,10 @@ class Window(unittest.TestCase):
             self.assertEqual(n, first.n_east)
             self.assertEqual(w.counts["detections_on_map"], len(m.points))  # counts unchanged
             self.assertIn("следующий пролёт (Alt+→)", w.palette("следующий пролёт"))
-            self.assertEqual(s.pass_sel, want[1])
+            self.assertEqual(s.pass_sel, steps[1])
             w.presentation()                                                 # theme switch keeps pass and light
             try:
-                self.assertEqual(s.pass_sel, want[1])
+                self.assertEqual(s.pass_sel, steps[1])
                 self.assertEqual(m.highlight[0], "pass")
             finally:
                 w.presentation()
@@ -661,7 +663,22 @@ class Window(unittest.TestCase):
             w.set_day_range(("2023-06-10", "2023-06-10"))                    # strip keeps the window's ticks,
             self.assertEqual(s.passes, want)                                 # steps stay inside the range
             ps = w.step_pass(1)
-            self.assertEqual(ps.start.date().isoformat(), "2023-06-10")
+            self.assertEqual((ps.start.date().isoformat(), ps.n_east > 0), ("2023-06-10", True))
+            self.assertEqual(f"{ps.start:%H:%M}", "20:09")                    # 07:54, 08:16, 09:36 skipped: east 0
+            pale = next(p for p in s.passes if not p.n_east and f"{p.start:%H:%M}" == "07:54")  # skipped: stays, pale
+            img = s.grab().toImage()
+            dpr = img.devicePixelRatio()
+            r = s._tick_rect(pale)
+            px = img.pixelColor(int((r.left() + 1) * dpr), int((r.top() + 1) * dpr))
+            self.assertNotEqual(px.name().upper(), self.app_mod.PLATFORM_STYLE[pale.platform][1].upper())
+            pos = r.center().toPoint()
+            with mock.patch.object(self.app_mod.QToolTip, "showText") as show:
+                s.event(QHelpEvent(QEvent.ToolTip, pos, s.mapToGlobal(pos)))
+            self.assertIn("Alt+→ его пропускает", show.call_args[0][1])
+            from unittest import mock
+            with mock.patch.object(self.app_mod.passes, "passes_for", return_value=[empty]):
+                self.assertIsNone(w.step_pass(1))
+            self.assertIn("нет пролётов с обнаружениями в выбранных областях", w.statusBar().currentMessage())
         finally:
             w.set_day_range(None)
         self.assertIsNone(s.pass_sel)

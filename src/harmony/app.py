@@ -786,6 +786,11 @@ class Calendar(QTableWidget):
         menu.exec(e.globalPos())
 
 
+def pass_in_regions(ps, regions):
+    """Did the pass record detections in a chosen pilot area (None = all areas)? Only these are stepped to."""
+    return any(getattr(ps, f"n_{r}", 0) for r in (regions or ("east", "north")))
+
+
 def pass_text(ps, sep=" · "):
     """One observed pass in words, stored values only."""
     return sep.join(filter(None, (
@@ -814,6 +819,7 @@ class DayStrip(QWidget):
         self.days = []                       # [(iso date, {platform: count, None = empty row}, stopped)]
         self.partial = set()
         self.passes, self.pass_sel = [], None    # observed passes of the shown dates; the stepped-to pass
+        self.regions = None
         self.selected = None                 # (k0, k1) day indexes of the active range filter
         self._press = None
         self._click = QTimer(self)           # a single click waits out the double-click interval, so a double
@@ -823,6 +829,7 @@ class DayStrip(QWidget):
 
     def show_days(self, fs, rows, selected=None, passes=()):
         self.selected, self.passes, self.pass_sel = selected, list(passes), None
+        self.regions = fs.region_ids             # passes without detections there are drawn pale
         by, self.partial = {}, set()         # partial: (date, platform) with an empty row next to a counted one
         for r in rows:                       # one satellite's day and night rows add up; satellites stay apart
             counts, stop = by.setdefault(r["date_utc"], ({}, [False]))
@@ -864,8 +871,11 @@ class DayStrip(QWidget):
             p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
             p.setPen(QColor(TEXT2))
             p.drawText(QRectF(x, 39, w, 11), Qt.AlignCenter, day[8:10] + "." + day[5:7])
-        for ps in self.passes:                   # observed passes: a tick in the satellite's colour
-            p.fillRect(self._tick_rect(ps), QColor(FOCUS if ps == self.pass_sel else PLATFORM_STYLE[ps.platform][1]))
+        for ps in self.passes:                   # observed passes: a tick in the satellite's colour, pale when it
+            color = QColor(FOCUS if ps == self.pass_sel else PLATFORM_STYLE[ps.platform][1])   # recorded nothing in
+            if not pass_in_regions(ps, self.regions):                                          # the chosen areas
+                color.setAlpha(80)
+            p.fillRect(self._tick_rect(ps), color)
         sel = self._drag_range() or self.selected
         if sel:                              # days outside the range are veiled; the range gets a frame
             a, b = sel
@@ -909,7 +919,9 @@ class DayStrip(QWidget):
             ps = next((ps for ps in self.passes if self._tick_rect(ps).adjusted(-3, 0, 3, 0).contains(e.pos())),
                       None)
             k = max(0, min(int(e.pos().x() / (self.width() / len(self.days))), len(self.days) - 1))
-            QToolTip.showText(e.globalPos(), pass_text(ps, "\n") if ps else self.day_text(k), self)
+            text = self.day_text(k) if ps is None else pass_text(ps, "\n") + (
+                "" if pass_in_regions(ps, self.regions) else "\nв выбранных областях обнаружений нет: Alt+→ его пропускает")
+            QToolTip.showText(e.globalPos(), text, self)
             return True
         return super().event(e)
 
@@ -1451,10 +1463,14 @@ class MainWindow(QMainWindow):
         self.strip.update()
 
     def step_pass(self, direction):
-        """Alt+→ / Alt+←: next / previous observed pass of the shown satellites and dates (any satellite, in time
-        order); its points are lit on the map, the others dimmed, like a calendar row."""
+        """Alt+→ / Alt+←: next / previous observed pass of the shown satellites and dates with detections in the
+        chosen pilot areas (any satellite, in time order); its points are lit on the map, the others dimmed, like a
+        calendar row. Passes that recorded nothing there stay on the strip, pale, and are skipped."""
         fs = self.bus.fs
-        cand = passes.passes_for(fs)                 # sorted by (start, platform): two passes in one minute both step
+        cand = [ps for ps in passes.passes_for(fs) if pass_in_regions(ps, fs.region_ids)]   # sorted (start, platform)
+        if not cand:
+            self.statusBar().showMessage("В датах фильтра нет пролётов с обнаружениями в выбранных областях", 6000)
+            return None
         cur = self.strip.pass_sel
         if cur in cand:
             k = cand.index(cur) + direction
