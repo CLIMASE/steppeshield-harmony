@@ -666,6 +666,41 @@ class Window(unittest.TestCase):
             w.set_day_range(None)
         self.assertIsNone(s.pass_sel)
 
+    def test_product_filter(self):
+        """Archive (standard) / NRT boxes drive FilterState.products for every view; both on = the pilot counts."""
+        w = self.win
+        self.assertEqual(w.bus.fs.products, frozenset({"standard", "nrt"}))
+        self.assertEqual(w.counts["detections_on_map"], 3217)
+        try:
+            w.checks["nrt"].setChecked(False)                                # June 2023 is archive data only
+            self.assertEqual(w.bus.fs.products, frozenset({"standard"}))
+            self.assertEqual(w.counts["detections_on_map"], 3217)
+            self.assertIn("· архив NASA", w.filter_label.text())
+            w.checks["standard"].setChecked(False)                           # last box of the group stays on
+            self.assertTrue(w.checks["standard"].isChecked())
+            w.checks["nrt"].setChecked(True)
+            w.checks["standard"].setChecked(False)                           # NRT only: no June rows at all
+            self.assertEqual(w.bus.fs.products, frozenset({"nrt"}))
+            self.assertEqual(w.counts["detections_on_map"], 0)
+            self.assertEqual(w.calendar.rows, [])
+            self.assertEqual(w.calendar.item(0, 4).text(), "—")              # placeholder, never "0"
+            self.assertEqual(w.strip.passes, [])
+            self.assertIn("включить Архив NASA", w.palette("включить архив"))
+            self.assertTrue(w.checks["standard"].isChecked())
+            w.window_box.setCurrentIndex(1)                                  # Nov 2026 is NRT only:
+            nov = w.counts["detections_on_map"]
+            self.assertGreater(nov, 0)
+            w.checks["nrt"].setChecked(False)                                # archive only removes real rows
+            self.assertEqual((w.counts["detections_on_map"], w.calendar.rows), (0, []))
+            w.checks["nrt"].setChecked(True)
+            self.assertEqual(w.counts["detections_on_map"], nov)
+        finally:
+            w.window_box.setCurrentIndex(0)
+            w.checks["standard"].setChecked(True)
+            w.checks["nrt"].setChecked(True)
+        self.assertEqual(w.counts["detections_on_map"], 3217)
+        self.assertEqual(w.counts["calendar_rows"], 28)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])

@@ -56,7 +56,8 @@ MAP_MODES = [("points", "Точки"), ("cells", "Ячейки 10 км"), ("coar
 WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
            "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
 FILTER_RU = {"east": "Восток", "north": "Север", "Aqua": "Aqua (MODIS)", "S-NPP": "S-NPP (VIIRS)",
-             "NOAA-20": "NOAA-20 (VIIRS)", "D": "День", "N": "Ночь"}
+             "NOAA-20": "NOAA-20 (VIIRS)", "D": "День", "N": "Ночь", "standard": "Архив NASA",
+             "nrt": "Оперативные (NRT)"}
 # Labels for stored codes; the stored values themselves never change.
 PRODUCT_RU = {"standard": "архив NASA", "nrt": "оперативные данные NRT"}
 CONF_RU = {"l": "низкая", "n": "номинальная", "h": "высокая", "low": "низкая", "nominal": "номинальная",
@@ -715,7 +716,7 @@ class Calendar(QTableWidget):
         self.events = {e["event_id"]: e for e in self.conn.execute("SELECT * FROM source_event")}
         if not self.rows:   # explicit placeholder, never a silent empty table
             self.setRowCount(1)
-            msg = ("в фильтре нет строк календаря: платформа или комбинация не входит в окно пилота — "
+            msg = ("в фильтре нет строк календаря: платформа, тип данных или комбинация не входит в окно пилота — "
                    "записей нет, наблюдаемость неизвестна")
             for c, v in enumerate(["—"] * 6 + [msg]):
                 it = QTableWidgetItem(v)
@@ -1363,7 +1364,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.window_box)
         self.checks = {}
         for title, keys in (("ОБЛАСТЬ ПИЛОТА", ["east", "north"]), ("СПУТНИК", list(PLATFORM_STYLE)),
-                            ("ДЕНЬ / НОЧЬ", ["D", "N"])):
+                            ("ДЕНЬ / НОЧЬ", ["D", "N"]), ("ДАННЫЕ", ["standard", "nrt"])):
             lay.addWidget(QLabel(title))
             for k in keys:
                 cb = QCheckBox(FILTER_RU[k])         # the key stays the data value; the label is for people
@@ -1371,6 +1372,8 @@ class MainWindow(QMainWindow):
                 cb.toggled.connect(lambda on, cb=cb, keys=keys: self._toggled(cb, keys, on))
                 lay.addWidget(cb)
                 self.checks[k] = cb
+        self.checks["standard"].setToolTip("Архив NASA (standard): окончательные данные, выходят с задержкой")
+        self.checks["nrt"].setToolTip("Оперативные данные NRT: приходят за часы, обычно позже их заменяет архив")
         self.window_box.currentTextChanged.connect(self._window_changed)
         lay.addWidget(QLabel("СЛОИ"))
         self.ml_box = QCheckBox("Эксперимент ML")
@@ -1462,12 +1465,13 @@ class MainWindow(QMainWindow):
         regions = frozenset(k for k in ("east", "north") if self.checks[k].isChecked())
         plats = frozenset(k for k in PLATFORM_STYLE if self.checks[k].isChecked())
         dn = frozenset(k for k in ("D", "N") if self.checks[k].isChecked())
-        if regions and plats and dn:
+        products = frozenset(k for k in ("standard", "nrt") if self.checks[k].isChecked())
+        if regions and plats and dn and products:
             start, end = WINDOWS[self.window_box.currentText()]
             if getattr(self, "day_range", None):
                 start = date.fromisoformat(self.day_range[0])
                 end = date.fromisoformat(self.day_range[1]) + timedelta(days=1)    # FilterState: date_to exclusive
-            self.bus.set(FilterState(start, end, platforms=plats, daynight=dn,
+            self.bus.set(FilterState(start, end, platforms=plats, daynight=dn, products=products,
                                      region_ids=regions))
 
     def refresh(self, fs):
@@ -1490,8 +1494,9 @@ class MainWindow(QMainWindow):
         last = (fs.date_to - timedelta(days=1)).isoformat()
         regions = ", ".join(FILTER_RU.get(r, r) for r in sorted(fs.region_ids or [])) or "все области"
         dn = " и ".join(FILTER_RU[k].lower() for k in sorted(fs.daynight))
+        prod = "" if len(fs.products) > 1 else " · " + ", ".join(PRODUCT_RU[k] for k in sorted(fs.products))
         self.filter_label.setText(f"{regions} · {fs.date_from.isoformat()} … {last} UTC · "
-                                  f"{', '.join(sorted(fs.platforms))} · {dn}")
+                                  f"{', '.join(sorted(fs.platforms))} · {dn}{prod}")
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
         self._last_render = None                 # plain text card: styled by the stylesheet, nothing to re-render
         self.analyst_view.setPlainText(ANALYST_HINT + "\n\n" + humanize(card.answer["text"]) + "\n\nОграничения: " +
@@ -1845,7 +1850,7 @@ def help_html():
         "<h3>Что на экране</h3>"
         "<p><b>Карта.</b> Каждая точка — одно срабатывание спутника, а не пожар. Квадрат — Aqua, круг — S-NPP, "
         "кольцо — NOAA-20. Чем крупнее знак, тем больше мощность (FRP).</p>"
-        "<p><b>Слева — фильтры.</b> Период, область пилота, спутник, день или ночь, слои. Карта, таблица и ИИ "
+        "<p><b>Слева — фильтры.</b> Период, область пилота, спутник, день или ночь, данные (архив или оперативные), слои. Карта, таблица и ИИ "
         "всегда показывают одно и то же: то, что выбрано в фильтрах.</p>"
         "<p><b>Внизу — лента дней и календарь.</b> Строка календаря: дата, день или ночь, область, спутник. "
         "Заштрихованная строка — записей нет. Это не ноль и не «пожаров не было»: что там было, неизвестно.</p>"
