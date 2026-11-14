@@ -141,15 +141,17 @@ def parts(name, coords, size=MAX_COORDS):
     return [(f"{name}_p{k}", coords[i:i + size]) for k, i in enumerate(range(0, len(coords), size))]
 
 
-def task(work, name, token, layers, coords, start, end):
+def task(work, name, token, layers, coords, start, end, dates=None):
     """Submit every part first (ids kept in work/<part>.task), then wait for each and download its CSVs.
-    Returns {part/file name: path} over all parts."""
+    Returns {part/file name: path} over all parts. `dates`: AppEEARS date objects (e.g. recurring ranges) used
+    instead of the single start..end range; AppEEARS time grows with the number of dates."""
     split = parts(name, coords)
     known = None
     for part, cs in split:
         id_file = work / f"{part}.task"
         if not id_file.exists():
-            params = {"dates": [{"startDate": start.strftime("%m-%d-%Y"), "endDate": end.strftime("%m-%d-%Y")}],
+            params = {"dates": dates or [{"startDate": start.strftime("%m-%d-%Y"),
+                                          "endDate": end.strftime("%m-%d-%Y")}],
                       "layers": [{"product": p, "layer": l} for p, l in layers],
                       "coordinates": [{"id": i, "category": c, "latitude": la, "longitude": lo}
                                       for i, c, la, lo in cs]}

@@ -88,3 +88,12 @@ the text above, this section holds.
   The 44 files already downloaded from Open-Meteo are not used.
 - A month of weather counts only when every day has data.
 - Bootstrap clusters follow the weather grid: 0.5° cells, and 1° cells for the second interval.
+
+## Amendment 3 (2026-11-14, before any NDVI was downloaded and before any result)
+
+- **NDVI dates**: only composites of 1 May – 31 October of 2015–2026 are requested (and 1 January of 2017–2022 for
+  the yearly land cover). Reason: the AppEEARS queue. A request with every date of 2015–2026 would not finish before
+  the result is needed; the owner approved cancelling the earlier request.
+- Consequence: a fire after about mid-September has no composite inside its 64-day window in the data, so such
+  cells are dropped ("no clean composite after the fire"). The report counts them. Targets and baselines use
+  May–September only and are not affected.

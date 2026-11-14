@@ -77,9 +77,13 @@ def ndvi(work):
     if not token:
         sys.exit("no AppEEARS token: run scripts\\appeears_login.py first")
     coords = [(p["point_id"], "fire", float(p["lat"]), float(p["lon"])) for p in points(work)]
+    # Amendment 3: May-October composites only (AppEEARS time grows with the number of dates), plus 1 January of
+    # 2017-2022 for the yearly land cover (MCD12Q1 is dated 1 January).
+    dates = [{"startDate": "05-01", "endDate": "10-31", "recurring": True, "yearRange": [START.year, END.year]},
+             {"startDate": "01-01", "endDate": "01-01", "recurring": True, "yearRange": [2017, 2022]}]
     files = fr.task(work, "veg_train", token,
                     [("MOD13Q1.061", "_250m_16_days_NDVI"), ("MOD13Q1.061", "_250m_16_days_pixel_reliability"),
-                     ("MCD12Q1.061", "LC_Type1")], coords, START, END)
+                     ("MCD12Q1.061", "LC_Type1")], coords, START, END, dates=dates)
     print("ndvi: done", sorted(files), flush=True)
 
 
