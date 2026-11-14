@@ -33,7 +33,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import analyst, db, export, fonts, ingest, passes, report, tools
+from . import analyst, db, export, fonts, ingest, passes, report, static_mask, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -65,6 +65,15 @@ CONF_RU = {"l": "низкая", "n": "номинальная", "h": "высок�
 TYPE_RU = {"0": "предположительно пожар растительности", "1": "вулкан", "2": "другой постоянный источник тепла",
            "3": "в море (шельф, платформы)"}    # FIRMS "type" codes
 STATIC_TYPES, STATIC_NOTE = {"2", "3"}, "статичный источник, не растительный пожар"   # label only; counts unchanged
+MASK_NOTE = "вероятно постоянный источник тепла (маска повторяемости)"   # static_mask; label only, counts unchanged
+
+
+def static_note(kind, lat, lon):
+    """One tooltip label for a static source: FIRMS type 2/3 (plus "по маске тоже"), else the repeatability mask."""
+    on_mask = static_mask.is_static(lat, lon)
+    if kind in STATIC_TYPES:
+        return STATIC_NOTE + (" (маска повторяемости тоже)" if on_mask else "")
+    return MASK_NOTE if on_mask else ""
 ROW_ID = re.compile(r"[\w.-]+\|(east|north)\|(\d{4}-\d{2}-\d{2})\|([DN])\|(aqua|snpp|noaa20)")
 
 
@@ -260,7 +269,8 @@ class MapView(QGraphicsView):
             item.setToolTip(f"{r['platform']} · {utc_text(r['acq_utc'])} ({kz_time(r['acq_utc'])} по UTC+5{then}), "
                             f"{FILTER_RU[r['daynight']].lower()} · "
                             f"мощность (FRP) {frp}"
-                            + (f" · {STATIC_NOTE}" if r["type"] in STATIC_TYPES else "") + " · клик — подробно")
+                            + (f" · {note}" if (note := static_note(r["type"], r["lat"], r["lon"])) else "")
+                            + " · клик — подробно")
             self.scene().addItem(item)
             self.points.append(item)
         self._show_grid(rows)
@@ -1762,7 +1772,9 @@ class MainWindow(QMainWindow):
             f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка 10 км i {d['cell_i']} j {d['cell_j']}<br>"
             f"мощность (FRP) {frp} · достоверность {esc(conf)} — класс продукта, не вероятность<br>"
             f"тип {esc(kind)}<br>"
-            + (f"<b>{STATIC_NOTE}</b> (в подсчётах точка остаётся)<br>" if d["type"] in STATIC_TYPES else "")
+            + (f"<b>{static_note(d['type'], d['lat'], d['lon'])}</b> (в подсчётах точка остаётся)<br>"
+               if static_note(d["type"], d["lat"], d["lon"]) else "")
+            + (f"маска повторяемости: {esc(static_mask.LABEL)}<br>" if static_mask.is_static(d["lat"], d["lon"]) else "")
             + f"id точки {det_id[:16]}…<br><br>"
             + self._pixel_passport(d, record) + "<br><br>"
             + "<br>".join(raw)

@@ -772,6 +772,34 @@ class Window(unittest.TestCase):
             px = img.pixelColor(int(bar.center().x() * dpr), int(25 * dpr))   # bottom of every bar
             self.assertEqual(px.name().upper(), a.PLATFORM_STYLE[plat][1].upper())
 
+    def test_static_mask_mark(self):
+        """harmony.static_mask cells are labelled once in the tooltip and the card; nothing hidden or uncounted."""
+        from harmony import static_mask
+        w, a = self.win, self.app_mod
+        rows = {r[0]: r for r in w.conn.execute("SELECT det_id, lat, lon, type FROM detection")}
+        on_mask = {p.data(0) for p in w.map.points if static_mask.is_static(*rows[p.data(0)][1:3])}
+        self.assertEqual(len(on_mask), 35)                                   # east, 08–14.06.2023
+        both = {d for d in on_mask if rows[d][3] in ("2", "3")}
+        mask_only = on_mask - both
+        self.assertTrue(both and mask_only)                                  # both cases exist in the pilot
+        tips = {p.data(0): p.toolTip() for p in w.map.points}
+        for d in mask_only:                                                  # FIRMS says fire (type 0): "вероятно"
+            self.assertIn(a.MASK_NOTE, tips[d])
+            self.assertNotIn("не растительный пожар", tips[d])
+        for d in both:                                                       # one label, not two
+            self.assertEqual(tips[d].count("не растительный пожар"), 1)
+            self.assertIn("маска повторяемости тоже", tips[d])
+        self.assertEqual({d for d, t in tips.items() if "маск" in t}, on_mask)
+        self.assertEqual(w.counts["detections_on_map"], 3217)
+        w.show_detection(next(iter(mask_only)))
+        card = w.inspector.toPlainText()
+        self.assertIn(a.MASK_NOTE, card)
+        self.assertEqual(card.count("Постоянный источник тепла"), 1)        # the mask's own text, once
+        other = next(d for d in tips if d not in on_mask)
+        w.show_detection(other)
+        self.assertNotIn("маска повторяемости", w.inspector.toPlainText())
+        w.refresh(w.bus.fs)
+
     def test_command_palette(self):
         w = self.win
         self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
