@@ -112,7 +112,7 @@ class Window(unittest.TestCase):
         w.checks["north"].setChecked(True)
         try:
             self.assertEqual(w.calendar.selectionModel().selectedRows(), [])
-            self.assertEqual(w.inspector.toPlainText(), "Ничего не выбрано")
+            self.assertTrue(w.inspector.toPlainText().startswith("Ничего не выбрано"))
             self.assertTrue(all(p.opacity() == 1.0 for p in w.map.points))
         finally:
             w.checks["north"].setChecked(False)
@@ -200,7 +200,7 @@ class Window(unittest.TestCase):
         self.assertNotIn("⊘", w.source_labels["S-NPP"].text())       # June 2023: no delivery stop in these dates
         self.assertEqual(len(w.strip.days), 7)
         self.assertEqual(sum(n or 0 for _, n, _ in w.strip.days), w.counts["detections_on_map"])
-        self.assertTrue(w.tabs.tabText(w.limits_tab).startswith("Огр."))
+        self.assertTrue(w.tabs.tabText(w.limits_tab).startswith("Ограничения"))
         w.window_box.setCurrentIndex(1)
         try:
             self.assertTrue(any(stop for _, _, stop in w.strip.days))  # red hatch on the delivery-stop day
@@ -283,6 +283,18 @@ class Window(unittest.TestCase):
             w.strip.range_selected.disconnect(got.append)
             w.set_day_range(None)
 
+    def test_help_and_plain_labels(self):
+        w = self.win
+        self.assertEqual([w.checks[k].text() for k in ("east", "north", "D", "N")], ["Восток", "Север", "День", "Ночь"])
+        self.assertEqual([b.text() for b in w.plate_buttons], ["Справка F1", "Команды Ctrl+K", "Презентация F5"])
+        html = self.app_mod.help_html()
+        for word in ("срабатывание спутника", "Шторка", "Ctrl+K", "F5", "не ноль", "Семей, 08–14.06.2023"):
+            self.assertIn(word, html)
+        dlg = w.show_help(modal=False)
+        self.assertEqual(dlg.windowTitle(), "HARMONY: что здесь есть")
+        dlg.deleteLater()
+        self.assertIn("Кликните по точке", w.inspector.toPlainText())
+
     def test_bundled_mono_font(self):
         from PySide6.QtGui import QFontDatabase, QFontInfo, QFont
         from harmony import fonts
@@ -364,14 +376,14 @@ class Window(unittest.TestCase):
         self.assertEqual(w.calendar.rows[sel[0].row()]["date_utc"], "2023-06-09")
         self.assertTrue(w.checks["north"].isChecked() is False)
         try:
-            self.assertEqual(w.palette("включить north"), ["включить north"])
+            self.assertEqual(w.palette("север"), ["включить Север"])
             self.assertTrue(w.checks["north"].isChecked())
         finally:
             w.checks["north"].setChecked(False)
         self.assertEqual(w.palette("нет такой команды"), [])
         self.assertEqual(w.palette(""), [])                          # empty query runs nothing
         try:
-            self.assertEqual(w.palette("20"), ["снять NOAA-20"])      # a whole number: not the year 2023
+            self.assertEqual(w.palette("20"), ["снять NOAA-20 (VIIRS)"])      # a whole number: not the year 2023
             self.assertFalse(w.checks["NOAA-20"].isChecked())
         finally:
             w.checks["NOAA-20"].setChecked(True)

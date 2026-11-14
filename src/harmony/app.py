@@ -52,6 +52,8 @@ def set_theme(name):
 PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
 WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
            "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
+FILTER_RU = {"east": "Восток", "north": "Север", "Aqua": "Aqua (MODIS)", "S-NPP": "S-NPP (VIIRS)",
+             "NOAA-20": "NOAA-20 (VIIRS)", "D": "День", "N": "Ночь"}
 R_KM, C50 = 6371.0088, math.cos(math.radians(50))   # same sphere CEA as the 10 km grid
 def qss(pt=9):
     return f"""
@@ -388,7 +390,7 @@ class MapView(QGraphicsView):
                 painter.drawText(QRectF(x - 20, 2, 40, 14), Qt.AlignCenter, f"{lon}°E")
         for lat in range(46, 57, 2):
             y = self.mapFromScene(QPointF(*project(70, lat))).y()
-            if 20 < y < vh - 40:
+            if 20 < y < vh - 56:                 # keep clear of the legend row
                 painter.drawText(QRectF(2, y - 7, 40, 14), Qt.AlignLeft | Qt.AlignVCenter, f"{lat}°N")
         kpp = self.km_per_px()
         steps = (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1)
@@ -401,6 +403,27 @@ class MapView(QGraphicsView):
             painter.drawLine(QPointF(x, y - 4), QPointF(x, y))
         painter.setPen(QColor(TEXT))
         painter.drawText(QRectF(18 + bar, y - 9, 90, 14), Qt.AlignLeft | Qt.AlignVCenter, f"{km:g} км")
+        x, ly = 12.0, vh - 40.0                      # legend: the same marks as on the map
+        painter.setFont(QFont("Segoe UI Variable", 8))
+        for plat, (shape, color) in PLATFORM_STYLE.items():
+            mark = QRectF(x, ly - 4, 8, 8)
+            if shape == "ring":
+                painter.setPen(QPen(QColor(color), 1.6))
+                painter.setBrush(Qt.NoBrush)
+                painter.drawEllipse(mark)
+            else:
+                painter.setPen(Qt.NoPen)
+                painter.setBrush(QColor(color))
+                painter.drawRect(mark) if shape == "square" else painter.drawEllipse(mark)
+            painter.setPen(QColor(TEXT2))
+            painter.setBrush(Qt.NoBrush)
+            label = FILTER_RU[plat]
+            tw = painter.fontMetrics().horizontalAdvance(label)
+            painter.drawText(QRectF(x + 12, ly - 8, tw + 4, 16), Qt.AlignLeft | Qt.AlignVCenter, label)
+            x += tw + 28
+        painter.drawText(QRectF(x, ly - 8, 320, 16), Qt.AlignLeft | Qt.AlignVCenter,
+                         "точка = срабатывание спутника · размер = мощность")
+        painter.setFont(mono)
         painter.setPen(QColor(TEXT2))                # ODbL attribution for the oblast borders
         painter.drawText(QRectF(vw - 230, vh - 18, 222, 14), Qt.AlignRight | Qt.AlignVCenter,
                          "границы: © OpenStreetMap")
@@ -461,7 +484,7 @@ class MapView(QGraphicsView):
 
 
 class Calendar(QTableWidget):
-    COLUMNS = ["дата UTC", "D/N", "область", "платформа", "обнаружений", "ячеек 10 км", "состояние"]
+    COLUMNS = ["дата UTC", "день/ночь", "область", "спутник", "обнаружений", "ячеек 10 км", "состояние"]
     row_selected = Signal(object)
 
     def __init__(self, conn):
@@ -508,7 +531,8 @@ class Calendar(QTableWidget):
                 state += f" · доставка остановлена {when}"
             if r["partial_snapshot_source_refs"]:
                 state += " · частичная дата снимка"
-            values = [r["date_utc"], r["daynight"], r["region_id"], r["platform"],
+            values = [r["date_utc"], FILTER_RU[r["daynight"]].lower(), FILTER_RU.get(r["region_id"], r["region_id"]),
+                      r["platform"],
                       "нет записей" if empty else str(r["positive_count"]),
                       "—" if empty else str(r["positive_cells"]), state]
             for c, v in enumerate(values):
@@ -726,7 +750,7 @@ class MainWindow(QMainWindow):
         tabs.addTab(self.inspector, "Объект")
         tabs.addTab(analyst_panel, "Аналитик")
         self.limits_view = QTextBrowser()
-        self.limits_tab = tabs.addTab(self.limits_view, "Огр.")
+        self.limits_tab = tabs.addTab(self.limits_view, "Ограничения")
         tabs.setTabToolTip(self.limits_tab, "Ограничения данных для текущего фильтра")
         self.recovery_view = QTextBrowser()
         tabs.addTab(self.recovery_view, "Гари")
@@ -760,7 +784,7 @@ class MainWindow(QMainWindow):
         for keys, slot in (("F4", lambda: self._toggle(self.inspector_dock)),
                            ("Ctrl+B", lambda: self._toggle(self.filters_dock)),
                            ("Ctrl+J", lambda: self._toggle(self.timeline_dock)),
-                           ("F11", self.focus_mode), ("F5", self.presentation), ("Ctrl+K", self.palette), ("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
+                           ("F11", self.focus_mode), ("F5", self.presentation), ("Ctrl+K", self.palette), ("F1", self.show_help), ("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
             QShortcut(QKeySequence(keys), self, activated=slot)
         self.map.ask_cell.connect(lambda i, j: self._prefill(f"Объясни ячейку i {i} j {j} в текущем фильтре"))
         self.calendar.ask_row.connect(lambda rid: self._prefill(f"Объясни строку {rid}"))
@@ -786,6 +810,18 @@ class MainWindow(QMainWindow):
         self.filter_label = QLabel()
         lay.addWidget(self.plate_name)
         lay.addWidget(self.filter_label, 1)
+        self.plate_buttons = []
+        for text, tip, slot in (("Справка F1", "Что на экране и что можно сделать", self.show_help),
+                                ("Команды Ctrl+K", "Список всех действий: начните печатать", self.palette),
+                                ("Презентация F5", "Светлая тема и крупный шрифт для проектора", self.presentation)):
+            b = QPushButton(text)
+            b.setToolTip(tip)
+            b.setFlat(True)
+            b.setCursor(Qt.PointingHandCursor)
+            b.setFocusPolicy(Qt.NoFocus)
+            b.clicked.connect(lambda _=False, slot=slot: slot())
+            lay.addWidget(b)
+            self.plate_buttons.append(b)
         self.source_labels = {}
         for plat in PLATFORM_STYLE:
             lab = QLabel()
@@ -808,6 +844,10 @@ class MainWindow(QMainWindow):
         self.plate_name.setStyleSheet(f"color: {TEXT}; font-weight: 600; letter-spacing: 2px; border: none;")
         for lab in (self.filter_label, *self.source_labels.values()):
             lab.setStyleSheet(f"color: {TEXT2}; border: none;")
+        for b in self.plate_buttons:
+            b.setStyleSheet(f"QPushButton {{ color: {TEXT}; border: 1px solid {LINE}; padding: 1px 8px; "
+                            f"font-size: 9pt; }}"            # fixed: the plate must not grow in presentation mode
+                            f"QPushButton:hover {{ border-color: {TEXT2}; }}")
         self.snap_label.setStyleSheet(f"color: {TEXT2}; font-family: 'IBM Plex Mono', Consolas; border: none;")
         self.clock.setStyleSheet(f"color: {TEXT}; font-family: 'IBM Plex Mono', Consolas; border: none;")
 
@@ -892,11 +932,28 @@ class MainWindow(QMainWindow):
                 d.setVisible(vis)
             self._focus_on = False
 
+    def show_help(self, modal=True):
+        """F1: what is on the screen, what can be done, what data is inside. Returns the dialog."""
+        dlg = QDialog(self)
+        dlg.setWindowTitle("HARMONY: что здесь есть")
+        dlg.resize(760, 640)
+        lay = QVBoxLayout(dlg)
+        view = QTextBrowser()
+        view.setHtml(help_html())
+        lay.addWidget(view)
+        close = QPushButton("Понятно")
+        close.clicked.connect(dlg.accept)
+        lay.addWidget(close)
+        if modal:
+            dlg.exec()
+            dlg.deleteLater()
+        return dlg
+
     def commands(self):
         """Ctrl+K entries: (title, action). Days of the current window, windows, region and platform boxes, modes."""
         cmds = [(f"перейти к {d}", lambda d=d: self.select_day(d)) for d, _, _ in self.strip.days]
-        cmds += [(f"окно {name}", lambda name=name: self.window_box.setCurrentText(name)) for name in WINDOWS]
-        cmds += [(f"{'снять' if cb.isChecked() else 'включить'} {k}", lambda cb=cb: cb.setChecked(not cb.isChecked()))
+        cmds += [(f"период {name}", lambda name=name: self.window_box.setCurrentText(name)) for name in WINDOWS]
+        cmds += [(f"{'снять' if cb.isChecked() else 'включить'} {FILTER_RU[k]}", lambda cb=cb: cb.setChecked(not cb.isChecked()))
                  for k, cb in self.checks.items()]
         cmds += [("весь период окна", lambda: self.set_day_range(None)),
                  ("экспорт CSV/JSON (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
@@ -928,7 +985,7 @@ class MainWindow(QMainWindow):
         dlg.setFixedWidth(480)
         lay = QVBoxLayout(dlg)
         edit, lst = QLineEdit(), QListWidget()
-        edit.setPlaceholderText("Команда: «9 июня», «north», «экспорт», «презентация»…")
+        edit.setPlaceholderText("Команда: «9 июня», «север», «экспорт», «презентация»…")
         lay.addWidget(edit)
         lay.addWidget(lst)
 
@@ -1009,14 +1066,14 @@ class MainWindow(QMainWindow):
         lay = QVBoxLayout(w)
         self.window_box = QComboBox()
         self.window_box.addItems(list(WINDOWS))
-        lay.addWidget(QLabel("ОКНО"))
+        lay.addWidget(QLabel("ПЕРИОД"))
         lay.addWidget(self.window_box)
         self.checks = {}
-        for title, keys in (("ОБЛАСТЬ", ["east", "north"]), ("ПЛАТФОРМА", list(PLATFORM_STYLE)),
+        for title, keys in (("ОБЛАСТЬ ПИЛОТА", ["east", "north"]), ("СПУТНИК", list(PLATFORM_STYLE)),
                             ("ДЕНЬ / НОЧЬ", ["D", "N"])):
             lay.addWidget(QLabel(title))
             for k in keys:
-                cb = QCheckBox(k)
+                cb = QCheckBox(FILTER_RU[k])         # the key stays the data value; the label is for people
                 cb.setChecked(k != "north")
                 cb.toggled.connect(lambda on, cb=cb, keys=keys: self._toggled(cb, keys, on))
                 lay.addWidget(cb)
@@ -1085,7 +1142,7 @@ class MainWindow(QMainWindow):
         n_points = self.map.show_detections(fs)
         n_rows = self.calendar.show_rows(fs)
         n_ml = self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
-        self.inspector.setHtml("Ничего не выбрано")       # never keep a card from the previous filter
+        self.inspector.setHtml(EMPTY_CARD)                # never keep a card from the previous filter
         self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs), self.conn))
         wfs = self._window_fs(fs)
         if wfs == fs:
@@ -1099,8 +1156,10 @@ class MainWindow(QMainWindow):
         self._sources(fs)
         self._limits(fs)
         last = (fs.date_to - timedelta(days=1)).isoformat()
-        self.filter_label.setText(f"{', '.join(sorted(fs.region_ids or ['все области']))} · {fs.date_from.isoformat()} … "
-                                  f"{last} UTC · {' '.join(sorted(fs.platforms))} · {'+'.join(sorted(fs.daynight))}")
+        regions = ", ".join(FILTER_RU.get(r, r) for r in sorted(fs.region_ids or [])) or "все области"
+        dn = " и ".join(FILTER_RU[k].lower() for k in sorted(fs.daynight))
+        self.filter_label.setText(f"{regions} · {fs.date_from.isoformat()} … {last} UTC · "
+                                  f"{', '.join(sorted(fs.platforms))} · {dn}")
         card = analyst.rule_card(self.conn, fs, "ИИ: нет ключа или сети")
         self._last_render = None                 # plain text card: styled by the stylesheet, nothing to re-render
         self.analyst_view.setPlainText(card.answer["text"] + "\n\nОграничения: " +
@@ -1157,7 +1216,7 @@ class MainWindow(QMainWindow):
         items = [f"<b>{esc(rules[i]['title'])}</b><br><span style='color:{TEXT2}'>{esc(rules[i]['body'])}</span>"
                  if i in rules else esc(i) for i in ids]
         self.limits_view.setHtml("<br><br>".join(items) or "Для этого фильтра особых ограничений нет.")
-        self.tabs.setTabText(self.limits_tab, f"Огр. {len(ids)}" if ids else "Огр.")
+        self.tabs.setTabText(self.limits_tab, f"Ограничения {len(ids)}" if ids else "Ограничения")
         self.counts_limits = len(ids)
 
     # ---- analyst -----------------------------------------------------------
@@ -1357,6 +1416,45 @@ def _deficit_chart(items, tau, w, h, theme):
     return "data:image/png;base64," + bytes(ba.toBase64()).decode()
 
 
+EMPTY_CARD = ("<b>Ничего не выбрано</b><br>Кликните по точке на карте: откроются спутник, время и строка файла NASA. "
+              "Кликните по строке календаря: её точки подсветятся на карте.")
+
+
+def help_html():
+    """F1 text. Plain words, no promises: only what the window really does."""
+    rows = [("Узнать, откуда точка", "клик по точке на карте: спутник, время, файл и строка NASA"),
+            ("Посмотреть один день", "клик по дню на ленте над таблицей"),
+            ("Оставить несколько дней", "протянуть мышью по ленте дней; двойной клик возвращает весь период"),
+            ("Сравнить спутники", "галочка «Шторка»: слева Aqua, справа VIIRS; линию можно тянуть"),
+            ("Спросить ИИ-аналитика", "вкладка «Аналитик» справа; нужен интернет, без него ответ по правилам"),
+            ("Спросить ИИ про строку таблицы", "выделить строку календаря и нажать Ctrl+I"),
+            ("Почему данным можно или нельзя верить", "вкладка «Ограничения»"),
+            ("Восстановление после пожара", "вкладка «Гари»; пусто, пока данные по гари не загружены"),
+            ("Ожидаемое число обнаружений (эксперимент)", "галочка «Эксперимент ML»"),
+            ("Сохранить таблицу и метаданные", "кнопка «Экспорт…» или Ctrl+E"),
+            ("Справка по событию в PDF", "кнопка «Справка PDF…» или Ctrl+P"),
+            ("Найти любое действие", "Ctrl+K и начать печатать: «9 июня», «север», «экспорт»"),
+            ("Показ на проекторе", "F5: светлая тема и крупный шрифт; F11: только карта"),
+            ("Скрыть или показать панели", "F4 инспектор, Ctrl+B фильтры, Ctrl+J таблица")]
+    table = "".join(f"<tr><td style='padding:3px 14px 3px 0'><b>{esc(a)}</b></td><td>{esc(b)}</td></tr>" for a, b in rows)
+    periods = "; ".join(WINDOWS)
+    return (
+        "<h3>Что на экране</h3>"
+        "<p><b>Карта.</b> Каждая точка — одно срабатывание спутника, а не пожар. Квадрат — Aqua, круг — S-NPP, "
+        "кольцо — NOAA-20. Чем крупнее знак, тем больше мощность (FRP).</p>"
+        "<p><b>Слева — фильтры.</b> Период, область пилота, спутник, день или ночь, слои. Карта, таблица и ИИ "
+        "всегда показывают одно и то же: то, что выбрано в фильтрах.</p>"
+        "<p><b>Внизу — лента дней и календарь.</b> Строка календаря: дата, день или ночь, область, спутник. "
+        "Заштрихованная строка — записей нет. Это не ноль и не «пожаров не было»: что там было, неизвестно.</p>"
+        "<p><b>Справа — инспектор.</b> Открывается по клику или по F4. Вкладки: «Объект», «Аналитик», "
+        "«Ограничения», «Гари».</p>"
+        f"<h3>Что можно сделать</h3><table>{table}</table>"
+        "<h3>Какие данные внутри</h3>"
+        f"<p>Пилот: две области (Восток и Север) и два периода: {esc(periods)}. Источник — NASA FIRMS, файлы "
+        "сверены по хешу. Границы областей — © OpenStreetMap. Программа работает без интернета; сеть нужна только "
+        "ИИ-аналитику.</p>")
+
+
 def recovery_html(out, conn=None):
     """Inspector tab "Восстановление": rule statuses and recovery_forecast only, fixed Russian labels.
     With a DB connection each burn also gets its stored season-by-season deficit as a small bar chart."""
@@ -1454,6 +1552,10 @@ def main(argv=None):
         win = MainWindow(open_db(path), db_path=path, persist=not smoke)
         if not smoke:
             win.restore_layout()
+            seen = QSettings("SteppeShield", "HARMONY")
+            if not seen.value("help_shown"):         # first start: say what is on the screen
+                seen.setValue("help_shown", "1")
+                QTimer.singleShot(400, win.show_help)
     except Exception as e:  # windowed exe has no console: show the reason instead of a silent crash
         if smoke:
             raise
