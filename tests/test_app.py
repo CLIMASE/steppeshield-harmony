@@ -424,7 +424,7 @@ class Window(unittest.TestCase):
         n_points = w.counts["detections_on_map"]
         w.set_day_range(("2023-06-09", "2023-06-09"))
         try:
-            m.mode_box.setCurrentIndex(1)
+            m.mode_box.setCurrentIndex(m.mode_box.findData("cells"))
             self.assertEqual(m.mode, "cells")
             rows = [r for r in w.calendar.rows if r["positive_count"] is not None]
             want = {}
@@ -481,12 +481,65 @@ class Window(unittest.TestCase):
             self.assertIn("карта: точки", w.palette("карта точки"))
             self.assertEqual(m.mode, "points")
         finally:
-            m.set_mode("points")
+            m.fit()
+            m.set_mode("auto")                                             # the default view is points in auto
             w.set_day_range(None)
+        self.assertEqual(m.mode, "points")
         self.assertIsNone(m.grid_counts)
         self.assertEqual(m.grid, [])
         self.assertTrue(all(p.isVisible() for p in m.points))
         self.assertEqual(w.counts["detections_on_map"], n_points)
+
+    def test_auto_mode_by_scale(self):
+        """Auto: zooming out goes points -> 10 km cells -> 50 km cells; a mode picked by hand stays put while
+        zooming until "auto" is picked again. Counts never change."""
+        from PySide6.QtCore import QPoint, QPointF, Qt
+        from PySide6.QtGui import QWheelEvent
+        w, m = self.win, self.win.map
+        n = w.counts["detections_on_map"]
+
+        def wheel(steps):                                                  # the map's wheel handler, not scale()
+            c = QPointF(m.viewport().rect().center())
+            for _ in range(abs(steps)):
+                m.wheelEvent(QWheelEvent(c, m.viewport().mapToGlobal(c), QPoint(), QPoint(0, 120 if steps > 0 else -120),
+                                         Qt.NoButton, Qt.NoModifier, Qt.NoScrollPhase, False))
+        try:
+            m.fit()
+            self.assertTrue(m.auto)
+            self.assertEqual((m.mode, m.mode_box.currentData()), ("points", "auto"))
+            m.resetTransform()
+            m.scale(3, 3)                                                  # 30 px per 10 km cell, whatever the data
+            m._scale_changed()
+            self.assertEqual(m.mode_box.itemText(0), "Авто: точки")
+            seen = []
+            for _ in range(20):
+                wheel(-1)
+                if not seen or seen[-1] != m.mode:
+                    seen.append(m.mode)
+            self.assertEqual(seen, ["points", "cells", "coarse"])        # the strategy's order when zooming out
+            self.assertLess(10 * m.transform().m11(), self.app_mod.AUTO_CELL_PX[1])
+            self.assertEqual(m.mode_box.itemText(0), "Авто: крупная сетка (50 км)")
+            self.assertEqual(m.grid_counts["size_km"], 50)
+            m.set_mode("points")                                           # by hand: pinned, zoom does not move it
+            self.assertFalse(m.auto)
+            self.assertEqual(m.mode_box.itemText(0), "Авто (по масштабу)")
+            wheel(-2)
+            wheel(20)
+            self.assertEqual(m.mode, "points")
+            m.set_mode("cells")
+            wheel(-20)
+            self.assertEqual(m.mode, "cells")
+            self.assertIn("карта: авто (по масштабу)", w.palette("карта авто"))   # Ctrl+K: back to auto,
+            self.assertTrue(m.auto)                                        # the scale decides at once
+            self.assertEqual(m.mode, "coarse")
+            m.set_mode("points")
+            m.set_mode("auto")
+            self.assertEqual(m.mode, "coarse")
+            self.assertEqual(w.counts["detections_on_map"], n)
+        finally:
+            m.set_mode("auto")
+            m.fit()
+        self.assertEqual(m.mode, "points")
 
     def test_pixel_passport(self):
         """Point click draws the ground footprint from the NASA file's scan/track; nominal size without them."""

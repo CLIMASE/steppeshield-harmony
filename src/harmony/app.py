@@ -52,7 +52,11 @@ def set_theme(name):
     globals().update(THEMES[name])
 PLATFORM_STYLE = {"Aqua": ("square", "#F28C28"), "S-NPP": ("circle", "#3D8BFD"), "NOAA-20": ("ring", "#22B8B0")}
 PIXEL_KM = {"Aqua": 1.0, "S-NPP": 0.375, "NOAA-20": 0.375}    # nominal pixel at nadir: MODIS 1 km, VIIRS I-band
-MAP_MODES = [("points", "Точки"), ("cells", "Ячейки 10 км"), ("coarse", "Крупная сетка (50 км)")]
+MAP_MODES = [("auto", "Авто (по масштабу)"), ("points", "Точки"), ("cells", "Ячейки 10 км"),
+             ("coarse", "Крупная сетка (50 км)")]
+# auto mode: screen px per 10 km cell at which the map switches (zooming out: points, then 10 km cells, then 50 km);
+# points are 4–12 px, so below 20 px per cell one fire's points pile up; below 4 px a 10 km cell is a speck
+AUTO_CELL_PX = (20, 4)
 WINDOWS = {"Семей, 08–14.06.2023": (date(2023, 6, 8), date(2023, 6, 15)),
            "S-NPP, 02–09.11.2026": (date(2026, 11, 2), date(2026, 11, 10))}
 FILTER_RU = {"east": "Восток", "north": "Север", "Aqua": "Aqua (MODIS)", "S-NPP": "S-NPP (VIIRS)",
@@ -185,16 +189,22 @@ class MapView(QGraphicsView):
         self._dragging_curtain = self._split_cursor = False
         self.frame = []
         self.mode, self.grid, self.grid_counts = "points", [], None
+        self.auto = True                         # the mode follows the scale until the user picks one by hand
         # display mode, top-left corner of the map (strategy, "Углы карты"); styled by the app stylesheet
-        # ponytail: chosen by hand; switch automatically by scale if people ask for it
         self.mode_box = _NoWheelCombo(self)
         for key, label in MAP_MODES:
             self.mode_box.addItem(label, key)
+        # the auto item's text names the mode; width fits its longest form, so zooming never makes the box jump
+        self.mode_box.setSizeAdjustPolicy(QComboBox.AdjustToMinimumContentsLengthWithIcon)
+        self.mode_box.setMinimumContentsLength(max(len(f"Авто: {label}") for _, label in MAP_MODES))
         self.mode_box.setToolTip("Режим карты: каждая точка, ячейки сетки 10 км или крупные клетки 50 км (5 × 5 "
-                                 "ячеек). В ячейке — полоса на каждый спутник; жирная рамка — ячейку видел только один")
+                                 "ячеек). В ячейке — полоса на каждый спутник; жирная рамка — ячейку видел только один.\n"
+                                 "Авто — режим по масштабу: при отдалении точки → ячейки 10 км → 50 км. "
+                                 "Выбор вручную закрепляет режим")
         self.mode_box.setFocusPolicy(Qt.NoFocus)
         self.mode_box.move(48, 22)
         self.mode_box.currentIndexChanged.connect(lambda _: self.set_mode(self.mode_box.currentData()))
+        self._apply_mode("points")               # names the mode in the auto item
         self._draw_frame()
 
     def _draw_frame(self):
@@ -308,16 +318,33 @@ class MapView(QGraphicsView):
         return (r["acq_date"], r["daynight"], r["region_id"], r["platform"]) == h
 
     def set_mode(self, mode):
-        """Points, 10 km cells or 50 km cells; the points, the filter and the counts stay the same."""
+        """Points, 10 km cells or 50 km cells, pinned until "auto" is picked again; "auto" follows the scale.
+        The points, the filter and the counts stay the same."""
         if mode not in dict(MAP_MODES):
             raise ValueError(mode)
         if self.mode_box.currentData() != mode:
             self.mode_box.setCurrentIndex(self.mode_box.findData(mode))     # its signal calls back with the mode
             return
+        self.auto = mode == "auto"
+        self._apply_mode(self.auto_mode() if self.auto else mode)
+
+    def auto_mode(self):
+        """Mode for the current scale: px per 10 km cell (scene units are km; no latitude term, so a pan never
+        flips the mode)."""
+        px = 10 * self.transform().m11()
+        return "points" if px >= AUTO_CELL_PX[0] else "cells" if px >= AUTO_CELL_PX[1] else "coarse"
+
+    def _apply_mode(self, mode):
+        self.mode_box.setItemText(self.mode_box.findData("auto"),
+                                  f"Авто: {dict(MAP_MODES)[mode].lower()}" if self.auto else dict(MAP_MODES)["auto"])
         self.mode = mode
         if hasattr(self, "fs"):
             self.show_detections(self.fs, self.highlight, keep_footprint=True)
         self.viewport().update()
+
+    def _scale_changed(self):
+        if self.auto and self.auto_mode() != self.mode:
+            self._apply_mode(self.auto_mode())
 
     def _show_grid(self, rows):
         """Cell modes: every cell with detections, one strip per satellite with detections in the filter (legend
@@ -420,14 +447,17 @@ class MapView(QGraphicsView):
         """Fit to the current points (they ignore transformations, so use their positions)."""
         if not self.points:
             self.fitInView(self.scene().itemsBoundingRect(), Qt.KeepAspectRatio)
+            self._scale_changed()
             return
         xs, ys = [p.pos().x() for p in self.points], [p.pos().y() for p in self.points]
         r = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)).adjusted(-40, -40, 40, 40)
         self.fitInView(r, Qt.KeepAspectRatio)
+        self._scale_changed()
 
     def wheelEvent(self, e):
         f = 1.25 if e.angleDelta().y() > 0 else 0.8
         self.scale(f, f)
+        self._scale_changed()
         if self.mouse is not None:           # keep the 1:N readout in the status bar current after zooming
             self.cursor_moved.emit(self.readout_text(self.mouse))
 
