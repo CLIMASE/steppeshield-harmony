@@ -99,7 +99,7 @@ def static_note(kind, lat, lon):
     if kind in STATIC_TYPES:
         return STATIC_NOTE + (" (маска повторяемости тоже)" if on_mask else "")
     return MASK_NOTE if on_mask else ""
-ROW_ID = re.compile(r"[\w.-]+\|(east|north)\|(\d{4}-\d{2}-\d{2})\|([DN])\|(aqua|snpp|noaa20)")
+humanize = report.humanize                   # row ids -> words; one copy, shared with the PDF
 
 
 def utc_text(acq_utc):
@@ -112,11 +112,6 @@ def kz_time(acq_utc):
     t = datetime.fromisoformat(acq_utc.replace("Z", "+00:00"))
     loc = t + timedelta(hours=5)
     return loc.strftime("%H:%M" if loc.date() == t.date() else "%Y-%m-%d %H:%M")
-
-
-def humanize(text):
-    """Calendar row ids inside a text -> "2023-06-10 день, Восток, Aqua" (display only; links keep the id)."""
-    return ROW_ID.sub(lambda m: f"{m[2]} {FILTER_RU[m[3]].lower()}, {FILTER_RU[m[1]]}, {db.PLATFORM_NAME[m[4]]}", text)
 
 
 @functools.lru_cache(maxsize=1)

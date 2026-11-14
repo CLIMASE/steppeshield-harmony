@@ -5,6 +5,7 @@ conclusions is the rule card (no model), so every number is the DB's.
 Layout is functional; the visual design pass (fonts, title-block styling) belongs to the design stage.
 """
 import json
+import re
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QMarginsF, QPointF, QRectF, Qt
@@ -15,6 +16,14 @@ from . import analyst, db, fonts, tools
 PAPER, INK, MUTED = "#F3F1EC", "#1A1D21", "#5B636C"
 PRODUCT_RU = {"standard": "архив NASA", "nrt": "оперативные данные NRT"}    # same words as the window
 TABLE_ROWS = 30
+REGION_RU = {"east": "Восток", "north": "Север"}              # display words; stored codes never change
+DN_RU = {"D": "день", "N": "ночь"}
+ROW_ID = re.compile(r"[\w.-]+\|(east|north)\|(\d{4}-\d{2}-\d{2})\|([DN])\|(aqua|snpp|noaa20)")
+
+
+def humanize(text):
+    """Calendar row ids inside a text -> "2023-06-10 день, Восток, Aqua" (display only; links keep the id)."""
+    return ROW_ID.sub(lambda m: f"{m[2]} {DN_RU[m[3]]}, {REGION_RU[m[1]]}, {db.PLATFORM_NAME[m[4]]}", text)
 
 
 def content(conn, fs, ml_on=False):
@@ -76,8 +85,9 @@ def write_pdf(path, conn, fs, map_view=None, ml_on=False):
     _text(p, QRectF(m + 10, m + 8, W - 2 * m - 20, 22), "SteppeShield HARMONY — справка по событию", 13, True)
     head_h = _text(p, QRectF(m + 10, m + 30, W - 2 * m - 20, 16),
           f"Даты UTC {c['dates'][0]} … {c['dates'][1]} (включительно) · платформы {', '.join(c['filter']['platforms'])}"
-          f" · D/N {', '.join(c['filter']['daynight'])} · области "
-          f"{', '.join(c['filter']['region_ids'] or ['все'])} · данные {c['data']} · фильтр {c['digest'][:12]}", 8,
+          f" · {', '.join(DN_RU.get(k, k) for k in c['filter']['daynight'])} · "
+          f"{'области ' + ', '.join(REGION_RU.get(k, k) for k in regs) if (regs := c['filter']['region_ids']) else 'все области'}"
+          f" · данные {c['data']} · фильтр {c['digest'][:12]}", 8,
           color=MUTED)
 
     # map (left) with scale bar and legend
@@ -113,13 +123,14 @@ def write_pdf(path, conn, fs, map_view=None, ml_on=False):
     _text(p, QRectF(rx, my, rw, 16), f"Строк календаря: {c['n_rows']} · обнаружений: {c['n_detections']} · "
                                     f"строк без записей: {c['n_empty']}", 9, True)
     ty = my + 22
-    _text(p, QRectF(rx, ty, rw, 14), f"{'дата UTC':<11}{'D/N':<4}{'обл.':<6}{'платф.':<8}{'обнаруж.':>11}{'ячеек':>6}",
+    _text(p, QRectF(rx, ty, rw, 14), f"{'дата UTC':<11}{'сутки':<6}{'область':<8}{'платф.':<8}{'обнаруж.':>11}{'ячеек':>6}",
           7, True, MUTED, family=fonts.load())
     for r in c["rows"][:TABLE_ROWS]:
         ty += 12
         cnt = "нет записей" if r["positive_count"] is None else str(r["positive_count"])
         cells = "—" if r["positive_cells"] is None else str(r["positive_cells"])
-        _text(p, QRectF(rx, ty, rw, 12), f"{r['date_utc']:<11}{r['daynight']:<4}{r['region_id']:<6}{r['platform']:<8}"
+        dn, reg = DN_RU.get(r["daynight"], r["daynight"]), REGION_RU.get(r["region_id"], r["region_id"])
+        _text(p, QRectF(rx, ty, rw, 12), f"{r['date_utc']:<11}{dn:<6}{reg:<8}{r['platform']:<8}"
                                          f"{cnt:>11}{cells:>6}", 7, color=MUTED if r["positive_count"] is None else INK,
               family=fonts.load())
     if c["n_rows"] > TABLE_ROWS:
@@ -128,7 +139,7 @@ def write_pdf(path, conn, fs, map_view=None, ml_on=False):
     # conclusions, limitations, sources (bottom left)
     by = my + mh + 70
     bw = W * 0.62
-    by += 6 + _text(p, QRectF(mx, by, bw, 0), "Выводы (по правилам, без модели): " + c["conclusion"], 8)
+    by += 6 + _text(p, QRectF(mx, by, bw, 0), "Выводы (по правилам, без модели): " + humanize(c["conclusion"]), 8)
     by += 6 + _text(p, QRectF(mx, by, bw, 0), "Ограничения: " + ("; ".join(c["limitations"]) or "—"), 7)
     _text(p, QRectF(mx, by, bw, 0), "Источники: " + (", ".join(c["sources"]) or "—") +
           " — NASA FIRMS; файлы проверены по SHA-256 снимка.", 7, color=MUTED)

@@ -45,6 +45,33 @@ class ReportProducts(unittest.TestCase):
                 self.report.write_pdf(Path(d) / "r.pdf", self.conn, self.fs({"standard"}), None, False)
         self.assertTrue(any("данные архив NASA ·" in t for t in drawn))
 
+    def test_words_not_codes(self):
+        """Header, table and conclusions say «день», «Восток», never D/N, east or a raw calendar row id."""
+        from dataclasses import replace
+        from unittest import mock
+        drawn = []
+        orig = self.report._text
+        fs = replace(self.fs({"standard", "nrt"}), region_ids=frozenset({"east"}))
+        with mock.patch.object(self.report, "_text", side_effect=lambda p, r, t, *a, **k: drawn.append(t) or orig(p, r, t, *a, **k)):
+            with tempfile.TemporaryDirectory() as d:
+                c = self.report.write_pdf(Path(d) / "r.pdf", self.conn, fs, None, False)
+        head = next(t for t in drawn if t.startswith("Даты UTC"))
+        self.assertIn("· день, ночь · области Восток ·", head)
+        rows = [t for t in drawn if t.startswith("2023-06-")]
+        self.assertEqual(len(rows), min(len(c["rows"]), self.report.TABLE_ROWS))
+        self.assertTrue(all("Восток" in t and ("день" in t or "ночь" in t) for t in rows))
+        self.assertTrue(any("нет записей" in t for t in rows))                # an empty row stays "нет записей"
+        text = " ".join(drawn)
+        self.assertIsNone(self.report.ROW_ID.search(text))                   # row ids turned into words
+        self.assertNotRegex(text, r"\beast\b|\bD/N\b")
+        self.assertIn("|east|", c["conclusion"])                             # the stored text keeps the ids
+        self.assertEqual(self.report.humanize("x s|north|2023-06-10|N|snpp"), "x 2023-06-10 ночь, Север, S-NPP")
+        drawn.clear()                                                        # no area filter: "все области"
+        with mock.patch.object(self.report, "_text", side_effect=lambda p, r, t, *a, **k: drawn.append(t) or orig(p, r, t, *a, **k)):
+            with tempfile.TemporaryDirectory() as d:
+                self.report.write_pdf(Path(d) / "r.pdf", self.conn, self.fs({"standard"}), None, False)
+        self.assertIn("· день, ночь · все области · данные", next(t for t in drawn if t.startswith("Даты UTC")))
+
 
 if __name__ == "__main__":
     unittest.main()
