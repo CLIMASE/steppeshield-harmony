@@ -13,6 +13,7 @@ from PySide6.QtGui import QColor, QFont, QPageLayout, QPageSize, QPainter, QPdfW
 from . import analyst, db, fonts, tools
 
 PAPER, INK, MUTED = "#F3F1EC", "#1A1D21", "#5B636C"
+PRODUCT_RU = {"standard": "архив NASA", "nrt": "оперативные данные NRT"}    # same words as the window
 TABLE_ROWS = 30
 
 
@@ -32,6 +33,8 @@ def content(conn, fs, ml_on=False):
     return {
         "dates": (fs.date_from.isoformat(), (fs.date_to - timedelta(days=1)).isoformat()),
         "filter": fs.to_json(), "digest": fs.digest(),
+        "data": ("архив NASA + NRT" if set(fs.products) == set(PRODUCT_RU)
+                 else ", ".join(PRODUCT_RU.get(k, k) for k in sorted(fs.products)) or "не выбраны"),
         "rows": rows, "n_rows": n_rows, "n_empty": n_empty or 0, "n_detections": n_det,
         "conclusion": card.answer["text"],
         "limitations": [titles.get(x, "правило без описания в базе знаний") for x in card.answer["limitations"]],
@@ -71,13 +74,14 @@ def write_pdf(path, conn, fs, map_view=None, ml_on=False):
     p.setPen(QPen(QColor(INK), 1.2))
     p.drawRect(QRectF(m, m, W - 2 * m, H - 2 * m))                        # sheet frame
     _text(p, QRectF(m + 10, m + 8, W - 2 * m - 20, 22), "SteppeShield HARMONY — справка по событию", 13, True)
-    _text(p, QRectF(m + 10, m + 30, W - 2 * m - 20, 16),
+    head_h = _text(p, QRectF(m + 10, m + 30, W - 2 * m - 20, 16),
           f"Даты UTC {c['dates'][0]} … {c['dates'][1]} (включительно) · платформы {', '.join(c['filter']['platforms'])}"
           f" · D/N {', '.join(c['filter']['daynight'])} · области "
-          f"{', '.join(c['filter']['region_ids'] or ['все'])} · фильтр {c['digest'][:12]}", 8, color=MUTED)
+          f"{', '.join(c['filter']['region_ids'] or ['все'])} · данные {c['data']} · фильтр {c['digest'][:12]}", 8,
+          color=MUTED)
 
     # map (left) with scale bar and legend
-    mx, my, mw, mh = m + 10, m + 52, (W - 2 * m) * 0.55, H * 0.55
+    mx, my, mw, mh = m + 10, max(m + 52, m + 30 + head_h + 6), (W - 2 * m) * 0.55, H * 0.55   # under the header
     p.setPen(QPen(QColor(MUTED), 0.6))
     p.drawRect(QRectF(mx, my, mw, mh))
     if map_view is not None:
