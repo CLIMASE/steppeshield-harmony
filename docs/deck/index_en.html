@@ -1,0 +1,186 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SteppeShield HARMONY</title>
+<style>
+  :root { --bg:#121417; --panel:#1A1D21; --line:#2B3036; --text:#E4E7EB; --text2:#9AA3AD; --focus:#F2C200;
+          --stop:#D93A2B; --aqua:#F28C28; --snpp:#3D8BFD; --n20:#22B8B0; }
+  * { box-sizing: border-box; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text);
+               font-family:"Segoe UI Variable","Segoe UI",system-ui,sans-serif; }
+  .slide { display:none; height:100vh; padding:5vh 6vw 9vh; flex-direction:column; gap:2.4vh; }
+  .slide.on { display:flex; }
+  .tag { color:var(--text2); font-size:1.5vh; letter-spacing:.25em; text-transform:uppercase; }
+  h1 { margin:0; font-size:5.4vh; font-weight:600; line-height:1.15; text-wrap:balance; }
+  h1 em { font-style:normal; border-bottom:.4vh solid var(--focus); }
+  p, li { font-size:2.5vh; line-height:1.45; margin:0; }
+  .lead { font-size:2.9vh; color:var(--text2); max-width:62ch; }
+  ul { margin:0; padding-left:1.2em; display:flex; flex-direction:column; gap:1.1vh; }
+  .cols { display:grid; grid-template-columns:1fr 1.25fr; gap:4vw; flex:1; min-height:0; align-items:center; }
+  .cols.even { grid-template-columns:1fr 1fr; }
+  img { max-width:100%; max-height:62vh; border:1px solid var(--line); display:block; }
+  .nums { display:grid; grid-template-columns:repeat(3,1fr); gap:1px; background:var(--line); border:1px solid var(--line); }
+  .nums.four { grid-template-columns:repeat(4,1fr); }
+  .num { background:var(--panel); padding:2.2vh 1.6vw; }
+  .num b { display:block; font:600 4.6vh/1.1 "IBM Plex Mono",Consolas,monospace; font-variant-numeric:tabular-nums; }
+  .num span { color:var(--text2); font-size:1.9vh; line-height:1.3; display:block; margin-top:.8vh; }
+  .aqua { color:var(--aqua); } .snpp { color:var(--snpp); } .stop { color:var(--stop); }
+  .note { color:var(--text2); font-size:1.9vh; }
+  table { border-collapse:collapse; font:2.1vh/1.4 "IBM Plex Mono",Consolas,monospace; font-variant-numeric:tabular-nums; }
+  th, td { padding:.7vh 1.4vw; border-bottom:1px solid var(--line); text-align:right; }
+  th { color:var(--text2); font-weight:400; font-size:1.7vh; text-transform:uppercase; letter-spacing:.08em; }
+  td:first-child, th:first-child { text-align:left; }
+  .empty { color:var(--text2); background:repeating-linear-gradient(135deg,transparent 0 6px,var(--line) 6px 7px); }
+  .steps { counter-reset:s; list-style:none; padding:0; }
+  .steps li { counter-increment:s; padding-left:2.4em; position:relative; }
+  .steps li::before { content:counter(s); position:absolute; left:0; top:.1em; width:1.6em; height:1.6em;
+                      border:1px solid var(--line); text-align:center; line-height:1.6em;
+                      font:1.9vh "IBM Plex Mono",Consolas,monospace; color:var(--text2); }
+  .foot { position:fixed; left:6vw; right:6vw; bottom:3vh; display:flex; justify-content:space-between;
+          color:var(--text2); font:1.6vh "IBM Plex Mono",Consolas,monospace; border-top:1px solid var(--line); padding-top:1.2vh; }
+  kbd { font:1.9vh "IBM Plex Mono",Consolas,monospace; border:1px solid var(--line); padding:.1em .5em; }
+  @media (max-width:900px) { .cols, .cols.even { grid-template-columns:1fr; } .nums, .nums.four { grid-template-columns:1fr 1fr; } }
+  @media print { .slide { display:flex; page-break-after:always; height:100vh; } .foot { display:none; } }
+</style>
+</head>
+<body>
+
+<section class="slide on">
+  <div class="tag">1 · Problem</div>
+  <h1>Two satellites look at one fire and give <em>different numbers</em></h1>
+  <p class="lead">Semey Ormany fire, 9 June 2023, same area, same day.</p>
+  <div class="nums">
+    <div class="num"><b class="aqua">38</b><span>detections by Aqua (MODIS, 1 km)</span></div>
+    <div class="num"><b class="snpp">188</b><span>detections by S-NPP (VIIRS, 375 m)</span></div>
+    <div class="num"><b>7 of 28</b><span>calendar rows of the week are empty: no records</span></div>
+  </div>
+  <ul>
+    <li>Which number is right? Neither is a “number of fires”: each is a count of sensor triggers.</li>
+    <li>An empty row is not zero. It means “observability unknown”: clouds, no overpass, or the file never arrived.</li>
+    <li>Summaries add such numbers into one figure. The error goes into the decision.</li>
+  </ul>
+</section>
+
+<section class="slide">
+  <div class="tag">2 · Why counts mislead</div>
+  <h1>The number depends on the sensor and on <em>whether data arrived</em></h1>
+  <div class="cols even">
+    <div>
+      <table>
+        <tr><th>Date UTC</th><th>Aqua</th><th>S-NPP</th></tr>
+        <tr><td>08.06.2023</td><td>65</td><td>1968</td></tr>
+        <tr><td>09.06.2023</td><td>38</td><td>188</td></tr>
+        <tr><td>10.06.2023</td><td class="empty">no records</td><td>11</td></tr>
+        <tr><td>11.06.2023</td><td>38</td><td>421</td></tr>
+        <tr><td>12.06.2023</td><td>53</td><td>317</td></tr>
+        <tr><td>13.06.2023</td><td>15</td><td>68</td></tr>
+        <tr><td>14.06.2023</td><td>6</td><td>29</td></tr>
+        <tr><td>Total</td><td>215</td><td>3002</td></tr>
+      </table>
+      <p class="note" style="margin-top:1.4vh">Pilot area “East”, day and night together. Source: NASA FIRMS, pilot snapshot.</p>
+    </div>
+    <ul>
+      <li>The sensors differ: 375 m pixel for VIIRS and 1 km for MODIS, different overpass times, different cloud cover. Which cause applied in this window is not established.</li>
+      <li>On 10 June Aqua has no records at all. A summary would show “0 fires”.</li>
+      <li>On 2 November 2026 at 15:40 UTC, S-NPP data delivery stopped. For 02–09.11.2026 in “East”, <span class="stop">39 of 48</span> rows are empty.</li>
+      <li>We do not compute a combined index of the two satellites: it has no scientific clearance.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">3 · Solution</div>
+  <h1>HARMONY: each satellite separately, every number <em>traceable</em></h1>
+  <div class="cols">
+    <ul>
+      <li><b>Separate calendar.</b> Row = date, day or night, area, satellite. An empty row is hatched and labelled “no records”.</li>
+      <li><b>One map, one filter.</b> Map, calendar, inspector and AI read the same filter.</li>
+      <li><b>Down to the NASA file line.</b> Clicking a point shows the source file and line.</li>
+      <li><b>AI analyst under control.</b> Numbers only from the data; code checks every answer, not the model.</li>
+      <li><b>Works offline.</b> One Windows program, data inside. Only the AI analyst needs the internet; without it, it shows a rule-based card.</li>
+    </ul>
+    <img src="img/01_main.png" alt="HARMONY main window (Russian UI): map, filters, day strip, calendar">
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">4 · Demo · 3 minutes</div>
+  <h1>What we show <em>live</em></h1>
+  <div class="cols even">
+    <ol class="steps">
+      <li>Open the program: “East”, 8–14 June 2023.</li>
+      <li>Calendar: on 10 June Aqua shows “no records”, not zero.</li>
+      <li>Curtain: Aqua on the left, VIIRS on the right, one scale.</li>
+      <li>Click a point: NASA file and line.</li>
+      <li>Ask the AI “why does VIIRS have more?” and “compute a combined index”: an answer with evidence, and a refusal to compute the index. Without internet, a rule-based card.</li>
+      <li>November 2026: the S-NPP stop shown as an event.</li>
+      <li>“ML experiment” layer and the “Burns” tab.</li>
+      <li>PDF brief: <kbd>Ctrl+P</kbd>.</li>
+    </ol>
+    <img src="img/03_curtain.png" alt="Satellite curtain (Russian UI): Aqua on the left, VIIRS on the right">
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">5 · Evidence</div>
+  <h1>Checked by code, <em>not promised</em></h1>
+  <div class="nums four">
+    <div class="num"><b>0</b><span>mismatches: independent recount of the pilot (31 files by hash, 152 rows, 3395 detections)</span></div>
+    <div class="num"><b>17 / 17</b><span>control questions passed by the AI analyst</span></div>
+    <div class="num"><b>0 of 60</b><span>answers called something “degradation” that the rules did not mark so (D6 traps, test burns)</span></div>
+    <div class="num"><b>171</b><span>automated tests; Windows CI builds the exe and runs it offline</span></div>
+  </div>
+  <div class="cols even" style="align-items:start">
+    <ul>
+      <li><b>Honest ML.</b> The model was frozen before testing and evaluated once on 2025. In the June 2023 layer (training years: a description of the fit, not a test), of 126 cell-weeks scored by both VIIRS, 19 depend on the satellite: they are flagged, not hidden.</li>
+      <li><b>After the fire.</b> Rules, not the AI, set the burn status. Recovery time only from a forecast with a range.</li>
+    </ul>
+    <ul>
+      <li><b>Semey Ormany, 2023.</b> Burned area from MCD64A1: about 55&nbsp;600 ha vs the official 63&nbsp;333 ha (−12&nbsp;%, tolerance ±20&nbsp;%).</li>
+      <li id="semey"><b>Semey recovery.</b> The calculation on real NASA data is in progress; four hypotheses were written down before it. We will show the result whatever it is.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="slide">
+  <div class="tag">6 · Next steps</div>
+  <h1>From a pilot to a <em>working tool</em> for forest services</h1>
+  <div class="cols even">
+    <ul>
+      <li>Extend the data from the two pilot areas to all of Kazakhstan.</li>
+      <li>Finish the recovery calculation for Semey and other large burns.</li>
+      <li>Kazakh interface after review by a native speaker.</li>
+      <li>Independent review of AI answers by two specialists: the sheets are ready.</li>
+      <li>Code-sign the program for distribution.</li>
+    </ul>
+    <div>
+      <img src="img/06_presentation.png" alt="HARMONY presentation mode (Russian UI): light theme">
+      <p class="note" style="margin-top:1.4vh">Data: NASA FIRMS, AppEEARS (MODIS, VIIRS, SRTM). Boundaries: © OpenStreetMap.</p>
+    </div>
+  </div>
+</section>
+
+<div class="foot"><span>SteppeShield HARMONY</span><span id="n">1 / 6</span><span>← → to navigate · F11 full screen</span></div>
+
+<script>
+  const slides = [...document.querySelectorAll('.slide')], n = document.getElementById('n');
+  let i = Math.max(0, Math.min(slides.length - 1, (parseInt(location.hash.slice(1)) || 1) - 1));
+  function show(k) {
+    i = Math.max(0, Math.min(slides.length - 1, k));
+    slides.forEach((s, j) => s.classList.toggle('on', j === i));
+    n.textContent = (i + 1) + ' / ' + slides.length;
+    history.replaceState(null, '', '#' + (i + 1));
+  }
+  addEventListener('keydown', e => {
+    if (['ArrowRight', 'PageDown', ' ', 'Enter'].includes(e.key)) show(i + 1);
+    if (['ArrowLeft', 'PageUp', 'Backspace'].includes(e.key)) show(i - 1);
+    if (e.key === 'Home') show(0);
+    if (e.key === 'End') show(slides.length - 1);
+  });
+  addEventListener('click', e => show(i + (e.clientX > innerWidth / 3 ? 1 : -1)));
+  show(i);
+</script>
+</body>
+</html>
