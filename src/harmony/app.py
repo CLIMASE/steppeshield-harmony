@@ -140,8 +140,9 @@ QComboBox, QTextBrowser {{ background: {BG}; border: 1px solid {LINE}; border-ra
 QTabBar::tab {{ background: {PANEL}; color: {TEXT2}; padding: 4px 10px; border-bottom: 1px solid {LINE}; }}
 QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 1px solid {FOCUS}; }}
 QStatusBar {{ background: {PANEL}; color: {TEXT2}; border-top: 1px solid {LINE}; font-family: "IBM Plex Mono", Consolas; }}
-QCheckBox::indicator:checked {{ background: {TEXT2}; border: 1px solid {TEXT2}; }}
-QCheckBox::indicator:unchecked {{ background: {BG}; border: 1px solid {LINE}; }}
+QCheckBox::indicator {{ width: {round(pt * 1.45)}px; height: {round(pt * 1.45)}px; }}
+QCheckBox::indicator:checked {{ background: {TEXT}; border: 1px solid {TEXT}; }}
+QCheckBox::indicator:unchecked {{ background: {BG}; border: 1px solid {TEXT2}; }}
 """
 
 
@@ -191,6 +192,8 @@ class MapView(QGraphicsView):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.points = []
         self.cells = []
+        self.overlay_pt = 8                  # legend, graticule, scale, crosshair, region names; F5 sets 11
+        self.out_of_view = 0                 # shown points outside the view, counted by paintEvent for the legend
         self.footprint, self._fp = [], None
         self.mouse = None                    # viewport position of the cursor for the crosshair readout
         # The rendered map is cached as a pixmap; a mouse move only blits it and draws the crosshair (20k points:
@@ -246,7 +249,7 @@ class MapView(QGraphicsView):
             label = QGraphicsSimpleTextItem(o["name"].replace(" область", ""))
             label.setBrush(QColor(TEXT2))
             label.setOpacity(0.7)
-            label.setFont(QFont("Segoe UI Variable", 7))
+            label.setFont(QFont("Segoe UI Variable", self.overlay_pt - 1))
             label.setFlag(QGraphicsItem.ItemIgnoresTransformations)
             label.setPos(*project(*o["label"]))
             self.scene().addItem(label)
@@ -471,8 +474,11 @@ class MapView(QGraphicsView):
             self.fitInView(self.scene().itemsBoundingRect(), Qt.KeepAspectRatio)
             self._scale_changed()
             return
-        xs, ys = [p.pos().x() for p in self.points], [p.pos().y() for p in self.points]
-        r = QRectF(min(xs), min(ys), max(xs) - min(xs), max(ys) - min(ys)).adjusted(-40, -40, 40, 40)
+        xs, ys = sorted(p.pos().x() for p in self.points), sorted(p.pos().y() for p in self.points)
+        cut = len(xs) // 100 if len(xs) >= 200 else 0     # 1 % each side: strays out, the fire fills the view
+        x0, x1, y0, y1 = xs[cut], xs[-1 - cut], ys[cut], ys[-1 - cut]
+        pad = max(5.0, 0.12 * max(x1 - x0, y1 - y0))      # scene units are km: a 12 % frame, at least 5 km
+        r = QRectF(x0, y0, x1 - x0, y1 - y0).adjusted(-pad, -pad, pad, pad)
         self.fitInView(r, Qt.KeepAspectRatio)
         self._scale_changed()
 
@@ -547,9 +553,12 @@ class MapView(QGraphicsView):
         if vp.width() <= 0 or vp.height() <= 0:     # collapsed or minimised: nothing to draw
             return
         key = (self.transform(), self.mapToScene(0, 0), vp.size(), vp.devicePixelRatioF(),
-               BG, PANEL, LINE, TEXT, TEXT2, FOCUS, self.curtain is not None)
+               BG, PANEL, LINE, TEXT, TEXT2, FOCUS, self.curtain is not None, self.overlay_pt)
         if self._cache is None or key != self._cache_key:
             self._cache = None                   # free the old pixmaps before building new ones
+            # counted once, before a curtain render hides one side's points: both halves of the legend agree
+            view = self.mapToScene(vp.rect()).boundingRect()
+            self.out_of_view = sum(1 for p in self.points if p.isVisible() and not view.contains(p.pos()))
             if self.curtain is None:
                 self._cache = {"all": self._render_pixmap()}
             else:
@@ -570,10 +579,11 @@ class MapView(QGraphicsView):
                              QRectF(x0, 0, x1 - x0, self._cache[name].height()))
             p.setPen(QPen(QColor(TEXT), 2))
             p.drawLine(QPointF(cx, 0), QPointF(cx, vp.height()))
-            p.setFont(QFont("Segoe UI Variable", 8))
+            k = self.overlay_pt / 8
+            p.setFont(QFont("Segoe UI Variable", self.overlay_pt))
             p.setPen(QColor(TEXT))
-            p.drawText(QRectF(cx - 158, 20, 150, 16), Qt.AlignRight | Qt.AlignVCenter, "Aqua (MODIS) ◀")
-            p.drawText(QRectF(cx + 8, 20, 170, 16), Qt.AlignLeft | Qt.AlignVCenter, "▶ VIIRS (S-NPP, NOAA-20)")
+            p.drawText(QRectF(cx - 158 * k, 20, 150 * k, 16 * k), Qt.AlignRight | Qt.AlignVCenter, "Aqua (MODIS) ◀")
+            p.drawText(QRectF(cx + 8, 20, 170 * k, 16 * k), Qt.AlignLeft | Qt.AlignVCenter, "▶ VIIRS (S-NPP, NOAA-20)")
         if self.mouse is not None:
             self._draw_cross(p)
         p.end()
@@ -624,20 +634,22 @@ class MapView(QGraphicsView):
         painter.save()
         painter.resetTransform()
         vw, vh = self.viewport().width(), self.viewport().height()
-        mono = QFont(fonts.load(), 8)
+        k = self.overlay_pt / 8                  # F5: every overlay grows with its font
+        mono = QFont(fonts.load(), self.overlay_pt)
+        ui = QFont("Segoe UI Variable", self.overlay_pt)
         painter.setFont(mono)
         painter.setPen(QColor(TEXT2))
         for lon in range(60, 90, 2):
             x = self.mapFromScene(QPointF(*project(lon, 50))).x()
             if 30 < x < vw - 30:
-                painter.drawText(QRectF(x - 20, 2, 40, 14), Qt.AlignCenter, f"{lon}°E")
+                painter.drawText(QRectF(x - 20 * k, 2, 40 * k, 14 * k), Qt.AlignCenter, f"{lon}°E")
         for lat in range(46, 57, 2):
             y = self.mapFromScene(QPointF(*project(70, lat))).y()
-            if 20 < y < vh - 56:                 # keep clear of the legend row
-                painter.drawText(QRectF(2, y - 7, 40, 14), Qt.AlignLeft | Qt.AlignVCenter, f"{lat}°N")
+            if 20 * k < y < vh - 56 * k:         # keep clear of the legend row
+                painter.drawText(QRectF(2, y - 7 * k, 40 * k, 14 * k), Qt.AlignLeft | Qt.AlignVCenter, f"{lat}°N")
         kpp = self.km_per_px()
         steps = (1000, 500, 200, 100, 50, 20, 10, 5, 2, 1, 0.5, 0.2, 0.1)
-        km = next((k for k in steps if k / kpp <= 140), steps[-1])
+        km = next((s for s in steps if s / kpp <= 140 * k), steps[-1])
         bar = km / kpp
         note = "точка = срабатывание спутника · размер = мощность"
         g = self.grid_counts
@@ -647,26 +659,29 @@ class MapView(QGraphicsView):
             only = [f"{p} {k}" for p, k in g["only"].items() if k]
             note = (f"ячеек {g['size_km']} км с обнаружениями: " + ", ".join(f"{p} {k}" for p, k in g["cells"].items())
                     + (" · только у одного спутника (жирная рамка): " + ", ".join(only) if only else ""))
+        elif self.out_of_view:                   # fit() leaves strays out of view: say so, never hide them silently
+            note += f" · вне вида: {self.out_of_view} (колесо мыши — отдалить)"
         if self.cells:                           # the ML layer is on: say what its frames mean
             note += " · ML: жёлтая рамка — выше нормы, пунктир — вывод зависит от спутника"
-        painter.setFont(QFont("Segoe UI Variable", 8))
+        painter.setFont(ui)
         fm = painter.fontMetrics()
-        legend_w = sum(fm.horizontalAdvance(FILTER_RU[p]) + 28 for p in PLATFORM_STYLE) + fm.horizontalAdvance(note)
+        legend_w = (sum(fm.horizontalAdvance(FILTER_RU[p]) + 28 * k for p in PLATFORM_STYLE)
+                    + fm.horizontalAdvance(note))
         backdrop = QColor(BG)                    # legend and scale stay readable over filled cells
         backdrop.setAlpha(224)
-        painter.fillRect(QRectF(6, vh - 50, max(legend_w, bar + 80) + 20, 44), backdrop)
+        painter.fillRect(QRectF(6, vh - 50 * k, max(legend_w, bar + 80 * k) + 20, 44 * k), backdrop)
         painter.setFont(mono)
-        y = vh - 18
+        y = vh - 18 * k
         painter.setPen(QPen(QColor(TEXT), 2))
         painter.drawLine(QPointF(12, y), QPointF(12 + bar, y))
         for x in (12, 12 + bar / 2, 12 + bar):
-            painter.drawLine(QPointF(x, y - 4), QPointF(x, y))
+            painter.drawLine(QPointF(x, y - 4 * k), QPointF(x, y))
         painter.setPen(QColor(TEXT))
-        painter.drawText(QRectF(18 + bar, y - 9, 90, 14), Qt.AlignLeft | Qt.AlignVCenter, f"{km:g} км")
-        x, ly = 12.0, vh - 40.0                      # legend: the same marks as on the map
-        painter.setFont(QFont("Segoe UI Variable", 8))
+        painter.drawText(QRectF(18 + bar, y - 9 * k, 90 * k, 14 * k), Qt.AlignLeft | Qt.AlignVCenter, f"{km:g} км")
+        x, ly = 12.0, vh - 40.0 * k                  # legend: the same marks as on the map
+        painter.setFont(ui)
         for plat, (shape, color) in PLATFORM_STYLE.items():
-            mark = QRectF(x, ly - 4, 8, 8)
+            mark = QRectF(x, ly - 4 * k, 8 * k, 8 * k)
             if g:
                 shape = "square"                 # cell mode: the strips are filled squares
             if shape == "ring":
@@ -681,13 +696,13 @@ class MapView(QGraphicsView):
             painter.setBrush(Qt.NoBrush)
             label = FILTER_RU[plat]
             tw = painter.fontMetrics().horizontalAdvance(label)
-            painter.drawText(QRectF(x + 12, ly - 8, tw + 4, 16), Qt.AlignLeft | Qt.AlignVCenter, label)
-            x += tw + 28
-        painter.drawText(QRectF(x, ly - 8, painter.fontMetrics().horizontalAdvance(note) + 8, 16),
+            painter.drawText(QRectF(x + 12 * k, ly - 8 * k, tw + 4, 16 * k), Qt.AlignLeft | Qt.AlignVCenter, label)
+            x += tw + 28 * k
+        painter.drawText(QRectF(x, ly - 8 * k, painter.fontMetrics().horizontalAdvance(note) + 8, 16 * k),
                          Qt.AlignLeft | Qt.AlignVCenter, note)
         painter.setFont(mono)
         painter.setPen(QColor(TEXT2))                # ODbL attribution for the oblast borders
-        painter.drawText(QRectF(vw - 230, vh - 18, 222, 14), Qt.AlignRight | Qt.AlignVCenter,
+        painter.drawText(QRectF(vw - 230 * k, vh - 18 * k, 222 * k, 14 * k), Qt.AlignRight | Qt.AlignVCenter,
                          "границы: © OpenStreetMap")
         if self.mouse is not None and not self._caching:
             self._draw_cross(painter)
@@ -698,7 +713,8 @@ class MapView(QGraphicsView):
         vw, vh = self.viewport().width(), self.viewport().height()
         painter.save()
         painter.resetTransform()
-        painter.setFont(QFont(fonts.load(), 8))
+        k = self.overlay_pt / 8
+        painter.setFont(QFont(fonts.load(), self.overlay_pt))
         mx, my = self.mouse.x(), self.mouse.y()
         pen = QPen(QColor(TEXT2), 0)
         pen.setStyle(Qt.DotLine)
@@ -707,7 +723,7 @@ class MapView(QGraphicsView):
         painter.drawLine(QPointF(mx, 0), QPointF(mx, vh))
         lat, lon, i, j = self.readout(self.mouse)
         text = f"{lat:.4f} N  {lon:.4f} E\nячейка i {i}  j {j}"
-        box = QRectF(mx + 12, my + 12, 150, 30)
+        box = QRectF(mx + 12, my + 12, 150 * k, 30 * k)
         if box.right() > vw:
             box.moveRight(mx - 12)
         if box.bottom() > vh:
@@ -880,6 +896,7 @@ class DayStrip(QWidget):
 
     def __init__(self):
         super().__init__()
+        self.k = 1.0                         # F5: the strip and its labels drawn 1.4 x, layout in 50 px units
         self.setFixedHeight(50)
         self.days = []                       # [(iso date, {platform: count, None = empty row}, stopped)]
         self.partial = set()
@@ -911,12 +928,22 @@ class DayStrip(QWidget):
             d += timedelta(days=1)
         self.update()
 
+    def set_k(self, k):
+        self.k = k
+        self.setFixedHeight(round(50 * k))
+        self.update()
+
+    def lw(self):
+        """Strip width in layout units (the painter is scaled by k)."""
+        return self.width() / self.k
+
     def paintEvent(self, e):
         p = QPainter(self)
         p.fillRect(self.rect(), QColor(BG))
         if not self.days:
             return
-        w = self.width() / len(self.days)
+        p.scale(self.k, self.k)
+        w = self.lw() / len(self.days)
         top = max([n for _, c, _ in self.days for n in c.values() if n] + [1])
         mono = QFont(fonts.load(), 7)
         p.setFont(mono)
@@ -934,7 +961,7 @@ class DayStrip(QWidget):
             if stop:
                 p.fillRect(QRectF(x + 1, 2, w - 2, 5), QBrush(QColor(STOP), Qt.BDiagPattern))
             p.setPen(QColor(LINE))
-            p.drawLine(QPointF(x, 0), QPointF(x, self.height()))
+            p.drawLine(QPointF(x, 0), QPointF(x, 50))
             p.setPen(QColor(TEXT2))
             p.drawText(QRectF(x, 39, w, 11), Qt.AlignCenter, day[8:10] + "." + day[5:7])
         # the scale is named in the date row left of the first date, never over a bar; when the days are too
@@ -955,10 +982,10 @@ class DayStrip(QWidget):
             a, b = sel
             veil = QColor(BG)
             veil.setAlpha(170)
-            p.fillRect(QRectF(0, 0, a * w, self.height()), veil)
-            p.fillRect(QRectF((b + 1) * w, 0, self.width() - (b + 1) * w, self.height()), veil)
+            p.fillRect(QRectF(0, 0, a * w, 50), veil)
+            p.fillRect(QRectF((b + 1) * w, 0, self.lw() - (b + 1) * w, 50), veil)
             p.setPen(QPen(QColor(TEXT), 1))
-            p.drawRect(QRectF(a * w + 0.5, 0.5, (b - a + 1) * w - 1, self.height() - 1))
+            p.drawRect(QRectF(a * w + 0.5, 0.5, (b - a + 1) * w - 1, 49))
 
     @staticmethod
     def bar_h(n, top):
@@ -985,8 +1012,9 @@ class DayStrip(QWidget):
                 + "разницу в разы она сжимает — точные числа выше\n" + self.toolTip())
 
     def _tick_rect(self, ps):
-        """Pass start..end on the time axis (at least 3 px wide), in its satellite's row of the pass lane."""
-        w = self.width() / len(self.days)
+        """Pass start..end on the time axis (at least 3 px wide), in its satellite's row of the pass lane;
+        layout units (widget px / k)."""
+        w = self.lw() / len(self.days)
         day0 = datetime.fromisoformat(self.days[0][0]).replace(tzinfo=timezone.utc)
         x0 = (ps.start - day0).total_seconds() / 86400 * w
         x1 = (ps.end - day0).total_seconds() / 86400 * w
@@ -997,7 +1025,7 @@ class DayStrip(QWidget):
     def event(self, e):
         """Tooltip over a pass tick describes that pass; elsewhere the strip's own hint."""
         if e.type() == QEvent.ToolTip and self.days:
-            ps = next((ps for ps in self.passes if self._tick_rect(ps).adjusted(-3, 0, 3, 0).contains(e.pos())),
+            ps = next((ps for ps in self.passes if self._tick_rect(ps).adjusted(-3, 0, 3, 0).contains(QPointF(e.pos()) / self.k)),
                       None)
             k = max(0, min(int(e.pos().x() / (self.width() / len(self.days))), len(self.days) - 1))
             text = self.day_text(k) if ps is None else pass_text(ps, "\n") + (
@@ -1265,6 +1293,8 @@ class MainWindow(QMainWindow):
             self.calendar.hide()                 # the day strip stays: it is the time axis of the story
             set_theme("light")
             app.setStyleSheet(qss(13))
+            self.map.overlay_pt = 11
+            self.strip.set_k(1.4)
             self.resizeDocks([self.timeline_dock], [self.strip.height()], Qt.Vertical)    # no empty band
             self.resizeDocks([self.filters_dock], [220], Qt.Horizontal)                   # 13 pt labels fit
             self.inspector_dock.setMinimumWidth(470)     # 13 pt: all four tabs and the question box stay readable
@@ -1272,6 +1302,8 @@ class MainWindow(QMainWindow):
         else:
             set_theme("dark")
             app.setStyleSheet(qss())
+            self.map.overlay_pt = 8
+            self.strip.set_k(1.0)
             inspector, calendar, filters_w, timeline_h, inspector_w = self._present_saved
             self.inspector_dock.setMinimumWidth(0)
             if self.inspector_dock.isVisible():  # opened during F5: shrink it now, a hidden dock cannot be resized
@@ -1783,9 +1815,13 @@ class MainWindow(QMainWindow):
                     "аналитик отвечал. Задайте вопрос заново.</p>" % FOCUS)
         elif res.mode == "ai":
             head = "<p style='color:%s'>Аналитик · GPT-6.1 Sol · ответ прошёл проверку</p>" % TEXT2
+        elif note and not res.reason:            # the note already says it is a rule card
+            head = ""
         else:
             head = "<p style='color:%s'>Карточка по правилам%s</p>" % (TEXT2, f": {esc(res.reason)}" if res.reason else "")
-        body = f"<p style='color:{TEXT2 if stale else TEXT}'>{esc(humanize(a['text']))}</p>"
+        said = not stale and (head or note)     # the panel already names it a rule card above the text
+        text = a["text"] if res.mode == "ai" or not said else a["text"].removeprefix("Карточка по правилам. ")
+        body = f"<p style='color:{TEXT2 if stale else TEXT}'>{esc(humanize(text))}</p>"
         ev = "".join(f"<li><a href='row:{esc(e)}' style='color:{TEXT}'>{esc(humanize(e))}</a></li>"
                      if "|" in e and not stale else f"<li>{esc(humanize(e))}</li>"
                      for e in a["evidence"])   # stale: no links into the new filter
