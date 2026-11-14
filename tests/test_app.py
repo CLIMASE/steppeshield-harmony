@@ -264,6 +264,26 @@ class Window(unittest.TestCase):
             w.strip.range_selected.disconnect(got.append)
             w.set_day_range(None)
 
+    def test_command_palette(self):
+        w = self.win
+        self.assertEqual(w.palette("9 июня"), ["перейти к 2023-06-09"])
+        sel = w.calendar.selectionModel().selectedRows()
+        self.assertEqual(w.calendar.rows[sel[0].row()]["date_utc"], "2023-06-09")
+        self.assertTrue(w.checks["north"].isChecked() is False)
+        try:
+            self.assertEqual(w.palette("включить north"), ["включить north"])
+            self.assertTrue(w.checks["north"].isChecked())
+        finally:
+            w.checks["north"].setChecked(False)
+        self.assertEqual(w.palette("нет такой команды"), [])
+        self.assertEqual(w.palette(""), [])                          # empty query runs nothing
+        try:
+            self.assertEqual(w.palette("20"), ["снять NOAA-20"])      # a whole number: not the year 2023
+            self.assertFalse(w.checks["NOAA-20"].isChecked())
+        finally:
+            w.checks["NOAA-20"].setChecked(True)
+        self.assertIn("экспорт CSV/JSON (Ctrl+E)", [t for t, _ in w.commands()])
+
     def test_oblast_borders_layer(self):
         labels = [it.text() for it in self.win.map.frame if hasattr(it, "text")]
         self.assertIn("Абайская", labels)                  # 2022 reform: Semey is in Abai oblast

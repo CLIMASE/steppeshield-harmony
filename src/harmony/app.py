@@ -10,6 +10,7 @@ when there is no key or network.
 import json
 import math
 import queue
+import re
 import threading
 from html import escape as esc
 from urllib.parse import unquote
@@ -23,7 +24,8 @@ from datetime import datetime, timedelta, timezone
 from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
 from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen,
                            QPolygonF, QShortcut)
-from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QGraphicsEllipseItem,
+from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QGraphicsEllipseItem,
+                               QListWidget,
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
@@ -57,6 +59,9 @@ QMainWindow, QGraphicsView {{ background: {BG}; border: none; }}
 QTableWidget {{ background: {BG}; gridline-color: {LINE}; border: none; font-family: Consolas; }}
 QHeaderView::section {{ background: {PANEL}; color: {TEXT2}; border: none; border-bottom: 1px solid {LINE};
   padding: 2px 6px; font-size: 8pt; text-transform: uppercase; }}
+QListWidget {{ background: {BG}; border: 1px solid {LINE}; }}
+QListWidget::item:selected {{ background: {LINE}; color: {TEXT}; border-left: 2px solid {FOCUS}; }}
+QLineEdit {{ background: {BG}; border: 1px solid {LINE}; padding: 3px 6px; }}
 QTableWidget::item:selected {{ background: {LINE}; color: {TEXT}; border: 1px solid {FOCUS}; }}
 QDockWidget::title {{ background: {PANEL}; color: {TEXT2}; padding: 4px 8px; border-bottom: 1px solid {LINE}; }}
 QComboBox, QTextBrowser {{ background: {BG}; border: 1px solid {LINE}; border-radius: 2px; padding: 2px 4px; }}
@@ -625,7 +630,7 @@ class MainWindow(QMainWindow):
         for keys, slot in (("F4", lambda: self._toggle(self.inspector_dock)),
                            ("Ctrl+B", lambda: self._toggle(self.filters_dock)),
                            ("Ctrl+J", lambda: self._toggle(self.timeline_dock)),
-                           ("F11", self.focus_mode), ("F5", self.presentation),("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
+                           ("F11", self.focus_mode), ("F5", self.presentation), ("Ctrl+K", self.palette), ("Ctrl+E", self.export_dialog), ("Ctrl+P", self.report_dialog)):
             QShortcut(QKeySequence(keys), self, activated=slot)
         self.map.ask_cell.connect(lambda i, j: self._prefill(f"Объясни ячейку i {i} j {j} в текущем фильтре"))
         self.calendar.ask_row.connect(lambda rid: self._prefill(f"Объясни строку {rid}"))
@@ -757,10 +762,75 @@ class MainWindow(QMainWindow):
                 d.setVisible(vis)
             self._focus_on = False
 
+    def commands(self):
+        """Ctrl+K entries: (title, action). Days of the current window, windows, region and platform boxes, modes."""
+        cmds = [(f"перейти к {d}", lambda d=d: self.select_day(d)) for d, _, _ in self.strip.days]
+        cmds += [(f"окно {name}", lambda name=name: self.window_box.setCurrentText(name)) for name in WINDOWS]
+        cmds += [(f"{'снять' if cb.isChecked() else 'включить'} {k}", lambda cb=cb: cb.setChecked(not cb.isChecked()))
+                 for k, cb in self.checks.items()]
+        cmds += [("весь период окна", lambda: self.set_day_range(None)),
+                 ("экспорт CSV/JSON (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
+                 ("презентация (F5)", self.presentation), ("фокус: только карта (F11)", self.focus_mode),
+                 ("слой «Эксперимент ML»", lambda: self.ml_box.setChecked(not self.ml_box.isChecked())),
+                 ("инспектор (F4)", lambda: self._toggle(self.inspector_dock)),
+                 ("спросить аналитика", lambda: self._prefill(""))]
+        return cmds
+
+    def palette(self, query=None):
+        """Ctrl+K: type a few letters ("9 июн" works as "06-09"), Enter runs the first match. query= runs headless."""
+        cmds = self.commands()
+
+        def match(text):
+            text = re.sub(r"июн\w*", "06", re.sub(r"ноя\w*", "11", text.lower()))
+            words = text.split()
+            def ok(w, title):                    # a number is a whole number: "20" is NOAA-20, never the year 2023
+                if w.isdigit():
+                    return re.search(rf"(?<!\d)0*{int(w)}(?!\d)", title) is not None
+                return w in title
+            return [c for c in cmds if all(ok(w, c[0].lower()) for w in words)]
+        if query is not None:
+            hits = match(query) if query.strip() else []     # empty query runs nothing
+            if hits:
+                hits[0][1]()
+            return [t for t, _ in hits]
+        dlg = QDialog(self, Qt.Popup)
+        dlg.setFixedWidth(480)
+        lay = QVBoxLayout(dlg)
+        edit, lst = QLineEdit(), QListWidget()
+        edit.setPlaceholderText("Команда: «9 июня», «north», «экспорт», «презентация»…")
+        lay.addWidget(edit)
+        lay.addWidget(lst)
+
+        def fill(text):
+            lst.clear()
+            lst.addItems([t for t, _ in match(text)])
+            lst.setCurrentRow(0)
+
+        def run():
+            row = lst.currentRow()
+            hits = match(edit.text())
+            dlg.accept()
+            if 0 <= row < len(hits):
+                hits[row][1]()
+        edit.textChanged.connect(fill)
+        edit.returnPressed.connect(run)
+        lst.itemActivated.connect(lambda _: run())
+        fill("")
+        dlg.adjustSize()                         # real size before placing: top third of the window, on screen
+        top = self.mapToGlobal(self.rect().topLeft())
+        x = top.x() + (self.width() - dlg.width()) // 2
+        y = top.y() + max(40, self.height() // 6)
+        screen = (self.screen() or QGuiApplication.primaryScreen()).availableGeometry()
+        dlg.move(max(screen.left(), min(x, screen.right() - dlg.width())),
+                 max(screen.top(), min(y, screen.bottom() - dlg.height())))
+        dlg.exec()
+        dlg.deleteLater()
+
     def _prefill(self, text):
         self.inspector_dock.show()
         self.tabs.setCurrentIndex(1)
-        self.question.setText(text)
+        if text:                                 # empty = just open the box, keep a draft
+            self.question.setText(text)
         self.question.setFocus()
 
     def select_day(self, day):
