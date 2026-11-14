@@ -2,7 +2,8 @@
 
   python -X utf8 ml/veg/train.py <work_dir> <out_dir>
 
-<work_dir>: points.csv, veg_train/*.csv (AppEEARS), weather/*.json (NASA POWER daily, amendment 2). Writes <out_dir>/report_veg.json,
+<work_dir>: points.csv, veg_train/*.csv (AppEEARS) or, with a third argument veg_pc, veg_pc/*.csv (Planetary
+Computer, amendments 4-5), weather/*.json (NASA POWER daily, amendment 2). Writes <out_dir>/report_veg.json,
 model_F.txt, model_W.txt and rows.csv (one row per cell and horizon, with the split).
 """
 import csv
@@ -17,7 +18,7 @@ from pathlib import Path
 SEASON = range(5, 10)
 MIN_CLEAN, MIN_PRE, PRE_YEARS, DROP_DAYS, COMPOSITE_DAYS = 5, 2, 3, 64, 15
 TRAIN, VAL, TEST = range(2018, 2022), (2022,), (2023,)
-CROPLAND = (12, 14)
+CROPLAND = {"veg_train": (12, 14), "veg_pc": (10, 11, 12, 20, 30)}   # IGBP (MCD12Q1); ESA CCI, amendment 5
 GRID = [{"num_leaves": nl, "min_data_in_leaf": md} for nl in (7, 15) for md in (10, 20)]
 FIRE_F = ["baseline", "pre_sd", "drop", "fire_month", "n_det", "frp_sum", "frp_max", "night_share", "lat", "lon", "lc"]
 WX = ["p_season", "t_season", "rh_season", "p_winter"]
@@ -38,7 +39,7 @@ def load_appeears(folder):
                 continue
             v = next((c for c in cols if c.endswith("_250m_16_days_NDVI")), None)
             q = next((c for c in cols if c.endswith("_250m_16_days_pixel_reliability")), None)
-            c_lc = next((c for c in cols if c.endswith("LC_Type1")), None)
+            c_lc = next((c for c in cols if c.endswith(("LC_Type1", "ESA_CCI_LC"))), None)
             for row in r:
                 d = date.fromisoformat(row["Date"][:10])
                 if (row["ID"], d, bool(v)) in seen:          # the same point and date in two files: read once
@@ -106,7 +107,7 @@ def weather_year(monthly, year):
             "rh_season": statistics.fmean(x[2] for x in s), "p_winter": winter}
 
 
-def build_rows(points, ndvi, lc, weather):
+def build_rows(points, ndvi, lc, weather, cropland=CROPLAND["veg_train"]):
     """One row per cell and horizon k = 1..3 that has a target. Returns (rows, why cells were dropped)."""
     rows, dropped = [], {}
     for p in points:
@@ -119,7 +120,7 @@ def build_rows(points, ndvi, lc, weather):
                  if fire < d and d + timedelta(days=COMPOSITE_DAYS) <= fire + timedelta(days=DROP_DAYS)]
         monthly = weather.get(era_cell(float(p["lat"]), float(p["lon"])))
         why = ("second fire in the same year" if int(p.get("late_det", 0) or 0) > 0
-               else "no ndvi" if not series else "cropland" if cls in CROPLAND else "no land cover" if cls is None
+               else "no ndvi" if not series else "cropland" if cls in cropland else "no land cover" if cls is None
                else "pre-fire seasons" if len(pre) < MIN_PRE else "baseline <= 0.05" if statistics.fmean(pre) <= 0.05
                else "no clean composite after the fire" if not after else "no weather" if monthly is None else None)
         prev = None if why else weather_year(monthly, year - 1)
@@ -201,13 +202,13 @@ def fit_ridge(train, feats):
     return m
 
 
-def main(work, out):
+def main(work, out, source="veg_train"):
     work, out = Path(work), Path(out)
     out.mkdir(parents=True, exist_ok=True)
     with open(work / "points.csv", newline="", encoding="utf-8") as f:
         points = list(csv.DictReader(f))
-    ndvi, lc = load_appeears(work / "veg_train")
-    rows, dropped = build_rows(points, ndvi, lc, load_weather(work / "weather"))
+    ndvi, lc = load_appeears(work / source)
+    rows, dropped = build_rows(points, ndvi, lc, load_weather(work / "weather"), CROPLAND[source])
     train, val, test = split(rows)
     if min(len(train), len(val), len(test)) < 30:
         sys.exit(f"too few rows: train {len(train)}, val {len(val)}, test {len(test)}; dropped {dropped}")
@@ -272,4 +273,4 @@ def main(work, out):
 
 
 if __name__ == "__main__":
-    main(*sys.argv[1:3])
+    main(*sys.argv[1:4])
