@@ -734,7 +734,7 @@ class MainWindow(QMainWindow):
         self.analyst_view.setOpenLinks(False)
         self.analyst_view.anchorClicked.connect(self._evidence_clicked)
         self.question = QLineEdit()
-        self.question.setPlaceholderText("Вопрос аналитику о текущем фильтре…")
+        self.question.setPlaceholderText("Например: почему у VIIRS больше обнаружений, чем у Aqua?")
         self.question.returnPressed.connect(self.ask)
         self.ask_btn = QPushButton("Спросить")
         self.ask_btn.clicked.connect(self.ask)
@@ -811,7 +811,9 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.plate_name)
         lay.addWidget(self.filter_label, 1)
         self.plate_buttons = []
-        for text, tip, slot in (("Справка F1", "Что на экране и что можно сделать", self.show_help),
+        for text, tip, slot in (("Спросить ИИ", "ИИ-аналитик GPT-6.1 Sol: вопрос о данных на экране. Нужен интернет; "
+                                                "без него ответ по правилам из базы", lambda: self._prefill("")),
+                                ("Справка F1", "Что на экране и что можно сделать", self.show_help),
                                 ("Команды Ctrl+K", "Список всех действий: начните печатать", self.palette),
                                 ("Презентация F5", "Светлая тема и крупный шрифт для проектора", self.presentation)):
             b = QPushButton(text)
@@ -1426,7 +1428,8 @@ def help_html():
             ("Посмотреть один день", "клик по дню на ленте над таблицей"),
             ("Оставить несколько дней", "протянуть мышью по ленте дней; двойной клик возвращает весь период"),
             ("Сравнить спутники", "галочка «Шторка»: слева Aqua, справа VIIRS; линию можно тянуть"),
-            ("Спросить ИИ-аналитика", "вкладка «Аналитик» справа; нужен интернет, без него ответ по правилам"),
+            ("Спросить ИИ-аналитика", "кнопка «Спросить ИИ» вверху: напишите вопрос и нажмите Enter; нужен интернет, "
+                                      "без него ответ по правилам"),
             ("Спросить ИИ про строку таблицы", "выделить строку календаря и нажать Ctrl+I"),
             ("Почему данным можно или нельзя верить", "вкладка «Ограничения»"),
             ("Восстановление после пожара", "вкладка «Гари»; пусто, пока данные по гари не загружены"),

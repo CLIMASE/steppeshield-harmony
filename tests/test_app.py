@@ -286,7 +286,9 @@ class Window(unittest.TestCase):
     def test_help_and_plain_labels(self):
         w = self.win
         self.assertEqual([w.checks[k].text() for k in ("east", "north", "D", "N")], ["Восток", "Север", "День", "Ночь"])
-        self.assertEqual([b.text() for b in w.plate_buttons], ["Справка F1", "Команды Ctrl+K", "Презентация F5"])
+        self.assertEqual([b.text() for b in w.plate_buttons], ["Спросить ИИ", "Справка F1", "Команды Ctrl+K", "Презентация F5"])
+        w.plate_buttons[0].click()
+        self.assertTrue(w.inspector_dock.isVisible() and w.tabs.currentIndex() == 1)
         html = self.app_mod.help_html()
         for word in ("срабатывание спутника", "Шторка", "Ctrl+K", "F5", "не ноль", "Семей, 08–14.06.2023"):
             self.assertIn(word, html)
