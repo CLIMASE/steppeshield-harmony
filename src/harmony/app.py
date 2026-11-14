@@ -20,8 +20,8 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPen, QPolygonF,
-                           QShortcut)
+from PySide6.QtGui import (QBrush, QColor, QFont, QGuiApplication, QKeySequence, QPainter, QPainterPath, QPen,
+                           QPolygonF, QShortcut)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDockWidget, QGraphicsEllipseItem,
                                QGraphicsItem, QGraphicsPolygonItem, QGraphicsRectItem, QGraphicsScene,
                                QGraphicsSimpleTextItem, QGraphicsView, QHBoxLayout, QLabel, QLineEdit,
@@ -122,6 +122,25 @@ class MapView(QGraphicsView):
         lines = [(project(lon, 46), project(lon, 56)) for lon in range(60, 90, 2)]     # graticule, 2° steps
         lines += [(project(60, lat), project(88, lat)) for lat in range(46, 57, 2)]
         self.frame = [self.scene().addLine(a[0], a[1], b[0], b[1], pen) for a, b in lines]
+        # oblast borders (OSM, display only: the pilot regions stay the contract rectangles below)
+        borders = json.loads((data_dir() / "boundaries/kz_oblasts.json").read_text(encoding="utf-8"))
+        path = QPainterPath()
+        for ln in borders["lines"]:
+            path.moveTo(*project(*ln[0]))
+            for lon, lat in ln[1:]:
+                path.lineTo(*project(lon, lat))
+        item = self.scene().addPath(path, QPen(QColor(TEXT2), 0))
+        item.setOpacity(0.5)
+        self.frame.append(item)
+        for o in borders["oblasts"]:
+            label = QGraphicsSimpleTextItem(o["name"].replace(" область", ""))
+            label.setBrush(QColor(TEXT2))
+            label.setOpacity(0.7)
+            label.setFont(QFont("Segoe UI Variable", 7))
+            label.setFlag(QGraphicsItem.ItemIgnoresTransformations)
+            label.setPos(*project(*o["label"]))
+            self.scene().addItem(label)
+            self.frame.append(label)
         contract = json.loads((data_dir() / "pilot_v1/completion/pilot_contract.json").read_text(encoding="utf-8"))
         for name, (w, s, e, n) in contract["geography"]["areas"].items():
             poly = QPolygonF([QPointF(*project(lon, lat)) for lon, lat in ((w, s), (e, s), (e, n), (w, n))])
@@ -267,6 +286,9 @@ class MapView(QGraphicsView):
             painter.drawLine(QPointF(x, y - 4), QPointF(x, y))
         painter.setPen(QColor(TEXT))
         painter.drawText(QRectF(18 + bar, y - 9, 90, 14), Qt.AlignLeft | Qt.AlignVCenter, f"{km:g} км")
+        painter.setPen(QColor(TEXT2))                # ODbL attribution for the oblast borders
+        painter.drawText(QRectF(vw - 230, vh - 18, 222, 14), Qt.AlignRight | Qt.AlignVCenter,
+                         "границы: © OpenStreetMap")
         if self.mouse is not None:
             mx, my = self.mouse.x(), self.mouse.y()
             pen = QPen(QColor(TEXT2), 0)

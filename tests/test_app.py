@@ -210,6 +210,11 @@ class Window(unittest.TestCase):
         w.question.clear()
         self.assertGreater(w.map.scale_denominator(), 0)
 
+    def test_oblast_borders_layer(self):
+        labels = [it.text() for it in self.win.map.frame if hasattr(it, "text")]
+        self.assertIn("Абайская", labels)                  # 2022 reform: Semey is in Abai oblast
+        self.assertEqual(sum(1 for t in labels if t not in ("EAST", "NORTH")), 20)
+
     def test_presentation_mode(self):
         w, m = self.win, self.app_mod
         frame, items = len(w.map.frame), len(w.map.scene().items())

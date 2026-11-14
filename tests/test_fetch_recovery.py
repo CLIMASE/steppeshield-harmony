@@ -43,6 +43,14 @@ class Pure(unittest.TestCase):
         self.assertEqual(fr.pick_controls({"a"}, cls, elev, 320, recent_fire={"a"}), [])
         self.assertEqual(fr.pick_controls({"c"}, dict(cls, _dominant="cropland"), elev, 300, set()), [])
 
+    def test_parts_respect_appeears_limit(self):
+        cs = [(f"g{i}", "grid", 50.0, 80.0) for i in range(2500)]
+        split = fr.parts("survey_burn", cs)
+        self.assertEqual([n for n, _ in split], ["survey_burn_p0", "survey_burn_p1", "survey_burn_p2"])
+        self.assertTrue(all(len(c) <= fr.MAX_COORDS for _, c in split))
+        self.assertEqual(sum((c for _, c in split), []), cs)
+        self.assertEqual(fr.parts("x", cs[:1000]), [("x", cs[:1000])])
+
 
 if __name__ == "__main__":
     unittest.main()

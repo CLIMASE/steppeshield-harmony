@@ -14,6 +14,7 @@ Stops (exit 2) instead of guessing when the area check fails or a step returns t
 """
 import csv
 import hashlib
+import http.client
 import json
 import math
 import os
@@ -102,36 +103,88 @@ def call(path, token, body=None, raw=False):
                                  method="POST" if body is not None else "GET",
                                  headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"})
     opener = urllib.request.build_opener(NoRedirect)
-    for attempt in range(4):
+    post = body is not None
+    redirect = None                          # bundle files redirect to S3: fetched without the token, retried too
+    for attempt in range(8):                 # ~14 min of retries in total
         try:
+            if redirect:
+                with urllib.request.urlopen(redirect, timeout=600) as r:
+                    return r.read()
             with opener.open(req, timeout=120) as r:
                 data = r.read()
             return data if raw else json.loads(data)
         except urllib.error.HTTPError as e:
-            if e.code in (301, 302, 303, 307):
-                with urllib.request.urlopen(e.headers["Location"], timeout=600) as r:   # no auth header
-                    return r.read()
+            if e.code in (301, 302, 303, 307) and not redirect:
+                redirect = e.headers["Location"]
+                continue
             if e.code in (401, 403):
-                sys.exit("AppEEARS token missing or expired: run scripts\\appeears_login.py")
-            if (e.code < 500 and e.code != 429) or attempt == 3:      # 429 = slow down, retried
+                sys.exit("download link expired, re-run" if redirect
+                         else "AppEEARS token missing or expired: run scripts\\appeears_login.py")
+            # a POST is never resent on 5xx: the server may have created the task already (orphan task)
+            if (e.code < 500 and e.code != 429) or (post and e.code != 429) or attempt == 7:
+                print(f"AppEEARS {e.code} on {path}: {e.read()[:2000].decode('utf-8', 'replace')}", flush=True)
                 raise
+        except (urllib.error.URLError, TimeoutError, ConnectionError, http.client.HTTPException) as e:
+            if post or attempt == 7:             # network gone mid-POST: stop; re-run resubmits only parts without id
+                raise
+            print(f"network error on {path}: {e}; retry", flush=True)
         time.sleep(30 * (attempt + 1))
 
 
+MAX_COORDS = 1000                        # AppEEARS limit per point request (HTTP 400 above it)
+
+
+def parts(name, coords, size=MAX_COORDS):
+    """[(task name, coords)]: one task up to `size` points, else name_p0, name_p1, … of at most `size` each."""
+    if len(coords) <= size:
+        return [(name, coords)]
+    return [(f"{name}_p{k}", coords[i:i + size]) for k, i in enumerate(range(0, len(coords), size))]
+
+
 def task(work, name, token, layers, coords, start, end):
-    """Submit once (task id kept in work/<name>.task), wait, download CSVs. Returns {file name: path}."""
+    """Submit every part first (ids kept in work/<part>.task), then wait for each and download its CSVs.
+    Returns {part/file name: path} over all parts."""
+    split = parts(name, coords)
+    known = None
+    for part, cs in split:
+        id_file = work / f"{part}.task"
+        if not id_file.exists():
+            params = {"dates": [{"startDate": start.strftime("%m-%d-%Y"), "endDate": end.strftime("%m-%d-%Y")}],
+                      "layers": [{"product": p, "layer": l} for p, l in layers],
+                      "coordinates": [{"id": i, "category": c, "latitude": la, "longitude": lo}
+                                      for i, c, la, lo in cs]}
+            # the name carries the burn and a hash of the exact request, so reuse can only pick the same request
+            digest = hashlib.sha256(json.dumps(params, sort_keys=True).encode()).hexdigest()[:10]
+            tname = f"{BURN['burn_id']}_{part}_{digest}"
+            if known is None:   # a POST that timed out may still have created the task: reuse it, never orphan it
+                # ponytail: assumes GET /task lists the user's tasks in one page (AppEEARS API doc; not paginated here)
+                known = {t.get("task_name"): t.get("task_id") for t in call("task", token)
+                         if isinstance(t, dict) and t.get("status") not in ("error", "deleted")}
+            if known.get(tname):
+                id_file.write_text(known[tname], encoding="utf-8")
+                continue
+            body = {"task_type": "point", "task_name": tname, "params": params}
+            id_file.write_text(call("task", token, body)["task_id"], encoding="utf-8")
+    files = {}
+    for part, _ in split:
+        files.update({f"{part}/{n}": p for n, p in _wait_download(work, part, token).items()})
+    return files
+
+
+def _wait_download(work, name, token):
     folder = work / name
     folder.mkdir(parents=True, exist_ok=True)
     id_file = work / f"{name}.task"
-    if not id_file.exists():
-        body = {"task_type": "point", "task_name": name, "params": {
-            "dates": [{"startDate": start.strftime("%m-%d-%Y"), "endDate": end.strftime("%m-%d-%Y")}],
-            "layers": [{"product": p, "layer": l} for p, l in layers],
-            "coordinates": [{"id": i, "category": c, "latitude": la, "longitude": lo} for i, c, la, lo in coords]}}
-        id_file.write_text(call("task", token, body)["task_id"], encoding="utf-8")
     tid = id_file.read_text(encoding="utf-8").strip()
     while True:
-        status = call(f"task/{tid}", token)["status"]
+        try:
+            status = call(f"task/{tid}", token)["status"]
+        except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
+            if isinstance(e, urllib.error.HTTPError):
+                raise
+            print(f"{name}: network still down ({e}); waiting", flush=True)   # the task keeps running server-side
+            time.sleep(120)
+            continue
         print(f"{name}: {status}", flush=True)
         if status == "done":
             break
@@ -160,18 +213,22 @@ def task(work, name, token, layers, coords, start, end):
 
 
 def column(files, suffix):
-    """{point id: [(date, value)]} from the CSV that has a column ending with `suffix`."""
+    """{point id: [(date, value)]} merged over every CSV (all parts) that has a column ending with `suffix`."""
+    out, cols = {}, set()
     for path in files.values():
         with open(path, newline="", encoding="utf-8-sig") as f:
             r = csv.DictReader(f)
             col = next((c for c in r.fieldnames if c.endswith(suffix)), None)
             if col:
-                out = {}
+                cols.add(col)                    # e.g. MCD64A1_061_Burn_Date: the product is in the name
+                if len(cols) > 1:
+                    sys.exit(f"column(): several products for *{suffix}: {sorted(cols)}; one product per task")
                 for row in r:
                     v = row[col]
                     out.setdefault(row["ID"], []).append((row["Date"][:10], None if v == "" else float(v)))
-                return out
-    sys.exit(f"no column *{suffix} in {list(files)}")
+    if not cols:
+        sys.exit(f"no column *{suffix} in {list(files)}")
+    return out
 
 
 def main(work=None):
