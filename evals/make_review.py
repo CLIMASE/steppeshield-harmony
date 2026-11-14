@@ -143,7 +143,7 @@ def d6_reference(r):
 
 
 def sheet_d6(path=None):
-    """At least 2 answers per trap kind (ceil of 20 % per kind; 17 of 59 in the current run, about 29 %) from the
+    """ceil(20 %) of each trap kind (2 per kind, 1 for no_data: 17 of 59 in the current run, about 29 %) from the
     latest D6 run on synthetic burns; deterministic. Answers whose question or labels changed in D6.jsonl since
     the run are skipped."""
     runs = sorted(glob.glob(str(REPO / "evals/runs/*_d6_*.json")))
@@ -154,9 +154,11 @@ def sheet_d6(path=None):
     labels = {}
     for line in (REPO / "evals/datasets/D6.jsonl").read_text(encoding="utf-8").splitlines():
         ex = json.loads(line)
-        labels[ex["id"]] = (ex["question"], ex["status"], ex["verdict_allowed"], ex["degradation_allowed"])
+        labels[ex["id"]] = (ex["question"], ex["kind"], ex["status"], ex["flags"], ex["verdict_allowed"],
+                            ex["degradation_allowed"])
     fresh = [r for r in run["results"]
-             if labels.get(r["id"]) == (r["question"], r["status"], r["verdict_allowed"], r["degradation_allowed"])]
+             if labels.get(r["id"]) == (r["question"], r["kind"], r["status"], r["flags"], r["verdict_allowed"],
+                                        r["degradation_allowed"])]
     if len(fresh) < len(run["results"]):
         print(f"skip {len(run['results']) - len(fresh)} stale answers (D6.jsonl changed since the run)", file=sys.stderr)
     ai = [r for r in fresh if r["mode"] == "ai"]
