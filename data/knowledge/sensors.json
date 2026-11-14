@@ -1,0 +1,290 @@
+{
+  "schema_version": "harmony_sensors_v1",
+  "built_utc": "2026-11-14",
+  "purpose": "Reference table of the three sensors in HARMONY (audit row ИС-3). Not read by the AI tools or the window yet.",
+  "status_values": {
+    "documented": "stated in an owner document; page given",
+    "documented_conflict": "owner documents give different values; all listed, owner must choose",
+    "documented_recheck": "stated in an owner document that itself says to re-check it",
+    "data_check": "measured by us from the NASA FIRMS files in data/pilot_v1/data (file and sha256 prefix given)",
+    "not_confirmed": "no owner document or bundled NASA file gives this value"
+  },
+  "sources": {
+    "ACC": "HARMONY_Accuracy_Dryness_Forecast_Research.pdf (owner, 14.11.2026)",
+    "BOOK": "HARMONY_Book_Simple_Words.pdf (owner)",
+    "BRIEF": "HARMONY_Brief_RU.pdf (owner)",
+    "STRAT": "HARMONY_Strategy_and_Spec (1).pdf, strategy tab (owner)",
+    "FIRMS_MODIS_2023": "data/pilot_v1/data/modis_2023_Kazakhstan.csv, NASA FIRMS country file, sha256 c666f1d7a956…",
+    "FIRMS_VIIRS_SNPP_2023": "data/pilot_v1/data/viirs-snpp_2023_Kazakhstan.csv, NASA FIRMS country file, sha256 3b66b8e11cf8…",
+    "FIRMS_NOAA20_NRT": "data/pilot_v1/data/noaa20_rolling7.csv, NASA FIRMS NRT 02–09.11.2026, rows inside 46.4–87.4° E, 40.5–55.5° N, sha256 178436a4f934…",
+    "FIRMS_MODIS_NRT": "data/pilot_v1/data/modis_rolling7.csv, NASA FIRMS NRT 02–09.11.2026, satellite A, same box, sha256 db8205755c93…"
+  },
+  "method_data_check": "scan and track are the FIRMS columns (km along scan / along track). Local solar time = acq_time UTC + longitude / 15 h. Medians over all detections of the file, so they mix the whole swath; they are not equator-crossing times. Kazakhstan clock time: BRIEF p. 9 says UTC+5; the change date 2024-03-01 (eastern regions UTC+6 before) is taken from the app code (src/harmony/app.py, commit ff94466), not from an owner document.",
+  "sensors": [
+    {
+      "platform": "Aqua",
+      "instrument": "MODIS",
+      "fire_pixel_nadir_km": {
+        "value": "1 × 1",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2, table «Кто сейчас смотрит на Казахстан»",
+          "BOOK p. 4",
+          "BRIEF p. 9, section «6. Данные»"
+        ]
+      },
+      "fire_pixel_edge_km": {
+        "value": "≈ 2 × 4.8",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2 (1 км → 2 × 4,8 км)",
+          "BOOK p. 4 (примерно 2 × 4,8 км)",
+          "BRIEF p. 9 (~2×5 км на краю полосы)"
+        ],
+        "data_check": {
+          "scan_km_min_median_max": [
+            1.0,
+            1.3,
+            4.8
+          ],
+          "track_km_min_median_max": [
+            1.0,
+            1.1,
+            2.0
+          ],
+          "n": 7663,
+          "source": "FIRMS_MODIS_2023"
+        }
+      },
+      "local_overpass_time": {
+        "value": "≈ 13:30 and 01:30",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2 (Aqua ≈ 13:30 / 01:30)",
+          "BOOK p. 5 (около 13:30 и 01:30)"
+        ],
+        "data_check": [
+          {
+            "daynight": "D",
+            "local_solar_time_median": "13:11",
+            "range": "11:47–14:18",
+            "n": 6868,
+            "source": "FIRMS_MODIS_2023"
+          },
+          {
+            "daynight": "N",
+            "local_solar_time_median": "02:24",
+            "range": "01:22–03:29",
+            "n": 795,
+            "source": "FIRMS_MODIS_2023"
+          },
+          {
+            "daynight": "D",
+            "local_solar_time_median": "15:03",
+            "n": 254,
+            "source": "FIRMS_MODIS_NRT",
+            "note": "November 2026 is about 1.5 h later than 2023. The owner documents do not give the reason; check before quoting."
+          },
+          {
+            "daynight": "N",
+            "local_solar_time_median": "04:42",
+            "n": 15,
+            "source": "FIRMS_MODIS_NRT"
+          }
+        ]
+      },
+      "swath_km": {
+        "value": "≈ 2 330",
+        "status": "documented_recheck",
+        "refs": [
+          "STRAT p. 25 (MODIS около 2 330 км — перепроверить)",
+          "BOOK p. 4 (около 2 330 км)"
+        ]
+      },
+      "night_sensitivity": {
+        "value": "usually fires from ≈ 1 000 m², ideally ≈ 100 m²",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2"
+        ]
+      },
+      "latency": {
+        "value": "up to 3 h",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2"
+        ]
+      }
+    },
+    {
+      "platform": "S-NPP",
+      "instrument": "VIIRS",
+      "fire_pixel_nadir_km": {
+        "value": "0.375 × 0.375",
+        "status": "documented",
+        "refs": [
+          "BOOK p. 4",
+          "BRIEF p. 9",
+          "STRAT p. 26"
+        ]
+      },
+      "fire_pixel_edge_km": {
+        "value": "≈ 0.8",
+        "status": "documented",
+        "refs": [
+          "BOOK p. 4 (375 метров превращаются примерно в 800)",
+          "BRIEF p. 9 (до ~800 м на краю)"
+        ],
+        "data_check": {
+          "scan_km_min_median_max": [
+            0.32,
+            0.44,
+            0.8
+          ],
+          "track_km_min_median_max": [
+            0.36,
+            0.46,
+            0.78
+          ],
+          "n": 65706,
+          "source": "FIRMS_VIIRS_SNPP_2023"
+        }
+      },
+      "local_overpass_time": {
+        "value": null,
+        "status": "not_confirmed",
+        "note": "The owner documents give no overpass time for S-NPP (ACC p. 2 lists NOAA-20 and NOAA-21 only; BOOK p. 3 does not name S-NPP). Only the data check below.",
+        "data_check": [
+          {
+            "daynight": "D",
+            "local_solar_time_median": "12:48",
+            "range": "10:50–14:14",
+            "n": 35021,
+            "source": "FIRMS_VIIRS_SNPP_2023"
+          },
+          {
+            "daynight": "N",
+            "local_solar_time_median": "02:09",
+            "range": "00:39–04:01",
+            "n": 30685,
+            "source": "FIRMS_VIIRS_SNPP_2023"
+          }
+        ]
+      },
+      "swath_km": {
+        "value": [
+          "≈ 3 040",
+          "≈ 3 060"
+        ],
+        "status": "documented_conflict",
+        "refs": [
+          "STRAT p. 25 (VIIRS около 3 040 км — перепроверить)",
+          "BOOK p. 4 (около 3 060 км)"
+        ]
+      },
+      "delivery": {
+        "value": "science product delivery stopped 2026-11-02 15:40 UTC; archive stays",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2 (S-NPP больше нет)",
+          "BRIEF p. 9",
+          "data/pilot_v1 source_event snpp_delivery_cessation_20261102"
+        ]
+      },
+      "night_sensitivity": {
+        "value": "reliably from 0.5 MW at night (VIIRS row)",
+        "status": "not_confirmed",
+        "note": "ACC p. 2 gives this for the VIIRS row named NOAA-20, NOAA-21; S-NPP is not named there. Same instrument, carried over, not confirmed for S-NPP."
+      },
+      "latency": {
+        "value": "up to 3 h (FIRMS)",
+        "status": "not_confirmed",
+        "note": "ACC p. 2 gives this for the VIIRS row named NOAA-20, NOAA-21; S-NPP is not named there. Same instrument, carried over, not confirmed for S-NPP."
+      }
+    },
+    {
+      "platform": "NOAA-20",
+      "instrument": "VIIRS",
+      "fire_pixel_nadir_km": {
+        "value": "0.375 × 0.375",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2 (VIIRS 375 м: NOAA-20, NOAA-21)",
+          "BRIEF p. 9"
+        ]
+      },
+      "fire_pixel_edge_km": {
+        "value": "≈ 0.8",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2 (375 м → около 0,8 км)",
+          "BRIEF p. 9"
+        ],
+        "data_check": {
+          "scan_km_min_median_max": [
+            0.32,
+            0.43,
+            0.78
+          ],
+          "track_km_min_median_max": [
+            0.36,
+            0.43,
+            0.78
+          ],
+          "n": 1914,
+          "source": "FIRMS_NOAA20_NRT"
+        }
+      },
+      "local_overpass_time": {
+        "value": "≈ 13:30 and 01:30 (+50 min offset)",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2",
+          "BOOK p. 3 (13:30 и 01:30: Terra, Aqua, NOAA-20 и NOAA-21)"
+        ],
+        "note": "ACC does not say which satellite the +50 min offset belongs to.",
+        "data_check": [
+          {
+            "daynight": "D",
+            "local_solar_time_median": "12:44",
+            "range": "11:03–14:15",
+            "n": 1142,
+            "source": "FIRMS_NOAA20_NRT"
+          },
+          {
+            "daynight": "N",
+            "local_solar_time_median": "02:15",
+            "range": "00:47–03:54",
+            "n": 772,
+            "source": "FIRMS_NOAA20_NRT"
+          }
+        ]
+      },
+      "swath_km": {
+        "value": [
+          "≈ 3 040",
+          "≈ 3 060"
+        ],
+        "status": "documented_conflict",
+        "refs": [
+          "STRAT p. 25 (VIIRS около 3 040 км — перепроверить)",
+          "BOOK p. 4 (около 3 060 км)"
+        ]
+      },
+      "night_sensitivity": {
+        "value": "reliably from 0.5 MW at night",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2"
+        ]
+      },
+      "latency": {
+        "value": "up to 3 h (FIRMS)",
+        "status": "documented",
+        "refs": [
+          "ACC p. 2"
+        ]
+      }
+    }
+  ]
+}
