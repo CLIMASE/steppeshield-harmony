@@ -172,6 +172,27 @@ class Store(_Fixture, unittest.TestCase):
         statuses = {r[0] for r in self.conn.execute("SELECT status FROM recovery_result")}
         self.assertTrue(statuses <= set(rc.STATUSES))
 
+    def test_source_sensitive_per_point(self):
+        """Gap-filled product first; the flag is set on each unit whose status differs between products."""
+        import tempfile
+        from harmony import ingest
+        with tempfile.TemporaryDirectory() as d:
+            pts, res = self.make(d, curve(0.2, 0.3))
+            ingest.ingest_recovery(self.conn, self.burn, pts, [res])
+        hls = rc.PRIMARY_PRODUCTS[0]
+        with self.conn:
+            self.conn.execute("INSERT INTO recovery_obs SELECT burn_id, point_id, ?, obs_date, ndvi, evi, reliability "
+                              "FROM recovery_obs WHERE product='MOD13Q1.061'", (hls,))
+            self.conn.execute("DELETE FROM recovery_obs WHERE product=? AND point_id='b0' AND obs_date >= '2025'",
+                              (hls,))
+        rc.run(self.conn, "semey_2023")
+        rows = {(r["unit"], r["product"]): (r["status"], json.loads(r["flags"])["source_sensitive"])
+                for r in self.conn.execute("SELECT * FROM recovery_result WHERE vi='ndvi'")}
+        self.assertNotEqual(rows[("b0", hls)][0], rows[("b0", "MOD13Q1.061")][0])
+        self.assertTrue(rows[("b0", hls)][1] and rows[("b0", "MOD13Q1.061")][1])
+        self.assertFalse(rows[("b1", hls)][1])
+        self.assertFalse(rows[("area", hls)][1])
+
     def test_bad_files_refused_before_write(self):
         import tempfile
         from harmony import ingest

@@ -154,7 +154,9 @@ def combine_sensors(results):
 # ---- from the database (AppEEARS point samples) to stored results -----------------------------------------------
 METHOD_VERSION = "recovery_rules_v1"
 CLEAN_RELIABILITY = (0, 1)                   # MOD13/VNP13 pixel reliability: 0 good, 1 marginal; 2 snow, 3 cloud
-PRIMARY_PRODUCTS = ("MOD13Q1.061", "VNP13A1.002", "VJ113A1.002")   # first present = primary series
+# first present = primary series. MOD13Q1.061+HLS.2.0 = MODIS with the 2025 periods missing on Planetary Computer
+# filled from calibrated HLS (scripts/fetch_gap2025_hls.py, docs/gap2025_plan.md); written only when calibration passed
+PRIMARY_PRODUCTS = ("MOD13Q1.061+HLS.2.0", "MOD13Q1.061", "VNP13A1.002", "VJ113A1.002")
 
 
 def _load(conn, burn_id, product, vi):
@@ -200,7 +202,7 @@ def run(conn, burn_id, per_point=True):
     now = datetime.now(timezone.utc).isoformat(timespec="seconds").replace("+00:00", "Z")
     stored = []
     for vi in ("ndvi", "evi"):
-        by_product = {}
+        by_unit = {}
         for product in products:
             by_date = _load(conn, burn_id, product, vi)
             units = [("area", area_ids)] + ([(p["point_id"], {p["point_id"]}) for p in burned] if per_point else [])
@@ -215,15 +217,14 @@ def run(conn, burn_id, per_point=True):
                                  landcover_before=p["landcover_before"] if p else lc_before,
                                  landcover_now=p["landcover_now"] if p else lc_now,
                                  cropland=unit in crop, reburn_dates=reburn_dates)
-                if unit == "area":
-                    by_product[product] = res
+                by_unit.setdefault(unit, {})[product] = res
                 stored.append((burn_id, unit, product, vi, res))
-        if len(by_product) > 1:                       # source_sensitive on the area across sensors
-            combined = combine_sensors(by_product)
-            for i, (b, u, prod, v, r) in enumerate(stored):
-                if u == "area" and v == vi:
-                    stored[i] = (b, u, prod, v, dict(r, flags=dict(r["flags"], **{
-                        "source_sensitive": combined["flags"]["source_sensitive"]}), by_sensor=combined["by_sensor"]))
+        combined = {u: combine_sensors(r) for u, r in by_unit.items() if len(r) > 1}   # area and each point
+        for i, (b, u, prod, v, r) in enumerate(stored):
+            if v == vi and u in combined:
+                c = combined[u]
+                stored[i] = (b, u, prod, v, dict(r, flags=dict(r["flags"], source_sensitive=c["flags"][
+                    "source_sensitive"]), by_sensor=c["by_sensor"]))
     with conn:
         conn.execute("DELETE FROM recovery_result WHERE burn_id=?", (burn_id,))
         conn.executemany("INSERT INTO recovery_result VALUES(?,?,?,?,?,?,?,?,?,?)", [
