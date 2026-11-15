@@ -344,9 +344,9 @@ def _qt():
     class RefreshDialog(QDialog):
         applied = Signal(object)     # Summary, after the DB was written
 
-        def __init__(self, conn, db_path, contract, parent=None, fetch=http_fetch, get_key=None, today=None):
+        def __init__(self, conn, db_path, contract, parent=None, fetch=None, get_key=None, today=None):
             super().__init__(parent)
-            self.conn, self.db_path, self.contract, self.fetch = conn, db_path, contract, fetch
+            self.conn, self.db_path, self.contract, self.fetch = conn, db_path, contract, fetch or http_fetch
             self.get_key = get_key or _keyring_key
             self.worker, self.summary = None, None
             self.setWindowTitle("Обновить данные")

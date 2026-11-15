@@ -305,6 +305,58 @@ class Dialog(unittest.TestCase):
         self.assertEqual(c["calendar_rows"], 3 * 2 * 3)
         dlg.deleteLater()
 
+    def test_zz_ctrl_r_in_real_window(self):
+        """The real path: Ctrl+R on the main window opens the modal dialog; cancel, then a full run (a re-run of
+        test_z: every record is a duplicate), then the oracle reconciliation of the pilot on the same DB."""
+        from unittest import mock
+        from PySide6.QtCore import QDate, Qt, QTimer
+        from PySide6.QtTest import QTest
+        import pilot_oracle
+
+        def fetch(url):
+            time.sleep(0.05)
+            return fake_fetch(url)
+
+        def via_ctrl_r(cancel):
+            out = {}
+
+            def drive():
+                dlg = self.win.refresh_dlg
+                dlg.date_from.setDate(QDate(2026, 11, 8))
+                dlg.date_to.setDate(QDate(2026, 11, 12))
+                QTest.mouseClick(dlg.start_btn, Qt.LeftButton)
+                if cancel:
+                    QTest.mouseClick(dlg.cancel_btn, Qt.LeftButton)
+                self.wait(dlg)
+                out.update(log=dlg.log.toPlainText(), summary=dlg.summary)
+                dlg.reject()
+            self.win.refresh_dlg = None
+            self.win.show()
+            self.win.activateWindow()
+            self.qapp.processEvents()
+            QTimer.singleShot(200, lambda: drive() if self.win.refresh_dlg else None)
+            QTest.keyClick(self.win, Qt.Key_R, Qt.ControlModifier)     # returns when the modal dialog closes
+            self.assertIsNotNone(self.win.refresh_dlg, "Ctrl+R did not open the dialog")
+            return out
+
+        with mock.patch.object(refresh, "http_fetch", fetch), mock.patch.object(refresh, "_keyring_key", lambda: KEY):
+            before = snapshot(self.win.conn)
+            out = via_ctrl_r(cancel=True)
+            self.assertIn("Отменено", out["log"])
+            self.assertEqual(snapshot(self.win.conn), before)
+            out = via_ctrl_r(cancel=False)
+        self.assertEqual((out["summary"].added, out["summary"].duplicates), (0, 4), out["log"])
+        self.assertEqual(snapshot(self.win.conn), before)
+        self.assertNotIn(KEY, out["log"])
+        failures = []
+        rows, _, _ = pilot_oracle.recount(PILOT, CONTRACT, failures)
+        for (wid, a, d, dn, p), r in rows.items():
+            got = self.win.conn.execute("SELECT n_detections FROM observation_row WHERE window_id=? AND region_id=? "
+                                        "AND obs_date=? AND daynight=? AND platform=?",
+                                        (wid, a, d, dn, db.PLATFORM_NAME[p])).fetchone()
+            self.assertEqual(got[0], r["positive_count"])
+        self.assertEqual(failures, [])
+
 
 if __name__ == "__main__":
     unittest.main()
