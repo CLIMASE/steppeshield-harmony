@@ -35,6 +35,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
 from . import about, analyst, cards, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
+from . import semey_layer
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -254,6 +255,7 @@ class MapView(QGraphicsView):
         self.setVerticalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.points = []
         self.cells = []
+        self.semey = []                      # layer «Семей 2023: восстановление» (semey_layer.py), off by default
         self.overlay_pt = 8                  # legend, graticule, scale, crosshair, region names; F5 sets 11
         self.tilt = False                    # perspective view (TILT), opt-in from the layers menu: it renders 2.5x
                                              # the area and warps it, ~2x slower per pan/zoom frame than flat
@@ -511,6 +513,17 @@ class MapView(QGraphicsView):
             self.grid.append(frame)
         self.grid_counts = {"size_km": size, "cells": {p: sum(p in by for by in seen.values()) for p in plats},
                             "only": only_n}
+
+    def show_semey(self, on):
+        """Layer «Семей 2023: восстановление»: burn outline + 200 points with rule status (semey_layer.py)."""
+        self._cache = None
+        for it in self.semey:
+            self.scene().removeItem(it)
+        self.semey = semey_layer.items(project, TEXT) if on else []
+        for it in self.semey:
+            self.scene().addItem(it)
+        self.viewport().update()
+        return len(self.semey)
 
     def show_ml(self, rows):
         """Experimental ML layer: 10 km cells with a model estimate. Yellow = above the norm (coverage unknown),
@@ -872,6 +885,9 @@ class MapView(QGraphicsView):
             note += f" · вне вида: {self.out_of_view} (колесо мыши — отдалить)"
         if self.cells:                           # the ML layer is on: say what its frames mean
             note += " · ML: жёлтая рамка — выше нормы, пунктир — вывод зависит от спутника"
+        if self.semey:                           # Semey legend top-left, under the longitude labels
+            semey_layer.draw_legend(painter, ui, self.dashboard[0] if self.dashboard is not None else 44 * k,
+                                    18 * k, BG, TEXT)
         painter.setFont(ui)
         fm = painter.fontMetrics()
         legend_w = (sum(fm.horizontalAdvance(FILTER_RU[p]) + 28 * k for p in PLATFORM_STYLE)
@@ -1593,6 +1609,7 @@ class MainWindow(QMainWindow):
         self.map.mode_box.adjustSize()           # the new font size (13 pt in F5) must fit the longest mode name
         self.map._draw_frame()
         self.map.show_detections(fs, self.map.highlight, keep_footprint=True)
+        self.map.show_semey(self.semey_box.isChecked())
         self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         sel = [i.row() for i in self.calendar.selectionModel().selectedRows()]
         self.calendar.show_rows(fs)              # unblocks its own signals: block for the re-selection only
@@ -2157,6 +2174,8 @@ class MainWindow(QMainWindow):
             a.triggered.connect(lambda _=False, key=key: self.map.set_mode(key))
             group.addAction(a)
         check("Наклон 3D (медленнее)", self.map.tilt, lambda on: self.map.set_tilt(on))
+        check("Семей 2023: восстановление", self.semey_box.isChecked(), self.semey_box.setChecked,
+              self.semey_box.toolTip())
         check("Эксперимент ML", self.ml_box.isChecked(), self.ml_box.setChecked, self.ml_box.toolTip())
         check("Шторка Aqua | VIIRS", self.curtain_box.isChecked(), lambda on: self.show_tab("Сравнение" if on else "Карта"))
         menu.addSeparator()
@@ -2350,6 +2369,12 @@ class MainWindow(QMainWindow):
         self.checks["nrt"].setToolTip("Оперативные данные NRT: приходят за часы, обычно позже их заменяет архив")
         self.window_box.currentTextChanged.connect(self._window_changed)
         lay.addWidget(QLabel("СЛОИ"))
+        self.semey_box = QCheckBox("Семей 2023: восстановление")
+        self.semey_box.setToolTip("Пожар Семей орманы 08.06.2023: контур гари (MCD64A1, ячейки 1 км) и 200 точек гари "
+                                  "со статусом по правилам recovery_rules_v1 (MODIS MOD13Q1). " + semey_layer.summary()
+                                  + ". Не прогноз; от фильтра не зависит.")
+        self.semey_box.toggled.connect(self.map.show_semey)
+        lay.addWidget(self.semey_box)
         self.ml_box = QCheckBox("Эксперимент ML")
         self.ml_box.setToolTip("Ожидаемое число обнаружений по замороженной норме (5–95%). Жёлтая рамка — выше нормы, "
                                "покрытие неизвестно; пунктир — вывод зависит от спутника. Не аномалия и не замена "
