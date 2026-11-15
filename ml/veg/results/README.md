@@ -26,3 +26,14 @@ Limits beyond those in `report_veg.json`:
 - Land cover of fires in 2022 and 2023 comes from the 2020 CCI map (amendment 5).
 - 381 of 500 cells used: 102 cropland, 14 without a clean composite inside 64 days, 2 second fires, 1 short history.
 - Two interim runs (150 and 300 points, amendment 4) were looked at before this run; neither met the rule.
+
+## Accuracy in plain terms (computed after the result, descriptive only, not part of the protocol)
+
+Same 135 test rows, model_F.txt and rows.csv of this folder. "Recovered" = R ≥ 0.9 (an illustration threshold chosen
+after the run; 55 % of test rows are recovered).
+
+| | MAE | RMSE | error ≤ 0.1 | error ≤ 0.2 | recovered / not guessed right |
+|---|---|---|---|---|---|
+| LightGBM F | 0.231 | 0.289 | 29 % | 53 % | 41 % |
+| No change (R = 1) | 0.228 | 0.295 | 34 % | 58 % | 55 % |
+| Train mean by horizon | 0.233 | 0.289 | 30 % | 52 % | 45 % |
