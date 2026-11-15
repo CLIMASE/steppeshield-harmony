@@ -18,7 +18,7 @@ jobs:
       - name: Pilot oracle
         run: python -X utf8 oracle/pilot_oracle.py
       - name: Install GUI and test dependencies
-        run: python -m pip install --disable-pip-version-check "PySide6==6.12.0" "numpy==2.5.4"
+        run: python -m pip install --disable-pip-version-check "PySide6==6.12.0" "numpy==2.5.4" "tifffile==2026.11.12" "planetary-computer==1.0.0" "pystac-client==0.9.1"
       - name: Unit and window tests
         env:
           QT_QPA_PLATFORM: offscreen
