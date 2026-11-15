@@ -24,7 +24,7 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QGuiApplication, QKeySequence, QLinearGradient,
+from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QGuiApplication, QKeySequence, QLinearGradient,
                            QPainter,
                            QPainterPath, QPen, QPixmap, QPolygonF, QShortcut, QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QGraphicsEllipseItem,
@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import about, analyst, cards, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
+from . import about, analyst, burn_layer, cards, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
 from . import semey_layer
 from .filters import FilterState
 from .paths import data_dir, user_db_path
@@ -256,6 +256,7 @@ class MapView(QGraphicsView):
         self.points = []
         self.cells = []
         self.semey = []                      # layer «Семей 2023: восстановление» (semey_layer.py), off by default
+        self.burns = []                      # layer «Восстановление гарей» (burn_layer.py), off by default
         self.overlay_pt = 8                  # legend, graticule, scale, crosshair, region names; F5 sets 11
         self.tilt = False                    # perspective view (TILT), opt-in from the layers menu: it renders 2.5x
                                              # the area and warps it, ~2x slower per pan/zoom frame than flat
@@ -556,6 +557,17 @@ class MapView(QGraphicsView):
             self.scene().addItem(item)
             self.cells.append(item)
         return len(self.cells)
+
+    def show_burns(self, on):
+        """Layer «Восстановление гарей»: measured recovery of the v2 burns (burn_layer.py), never a forecast."""
+        self._cache = None
+        for it in self.burns:
+            self.scene().removeItem(it)
+        self.burns = burn_layer.items(project, TEXT2) if on else []
+        for it in self.burns:
+            self.scene().addItem(it)
+        self.viewport().update()
+        return len(self.burns)
 
     def _geom(self):
         """Tilt geometry for the current viewport: (ox, oy, wide, deep, T, T inverse) or None when flat. The scene
@@ -892,6 +904,10 @@ class MapView(QGraphicsView):
         fm = painter.fontMetrics()
         legend_w = (sum(fm.horizontalAdvance(FILTER_RU[p]) + 28 * k for p in PLATFORM_STYLE)
                     + fm.horizontalAdvance(note))
+        if self.burns:                           # burns legend above the scale row (between the cards when docked)
+            bx = self.dashboard[0] if self.dashboard is not None else 6
+            bb = vh - 14 - 3 * QFontMetricsF(mono).height() if self.dashboard is not None else vh - 54 * k
+            burn_layer.draw_legend(painter, ui, bx, bb, BG, TEXT2)
         if self.dashboard is not None:           # the cards carry the legend; scale and sources between them
             self._scale_and_sources(painter, mono, bar, km, k, *self.dashboard)
             painter.restore()
@@ -1611,6 +1627,7 @@ class MainWindow(QMainWindow):
         self.map.show_detections(fs, self.map.highlight, keep_footprint=True)
         self.map.show_semey(self.semey_box.isChecked())
         self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
+        self.map.show_burns(self.burns_box.isChecked())
         sel = [i.row() for i in self.calendar.selectionModel().selectedRows()]
         self.calendar.show_rows(fs)              # unblocks its own signals: block for the re-selection only
         self.calendar.blockSignals(True)
@@ -2177,6 +2194,7 @@ class MainWindow(QMainWindow):
         check("Семей 2023: восстановление", self.semey_box.isChecked(), self.semey_box.setChecked,
               self.semey_box.toolTip())
         check("Эксперимент ML", self.ml_box.isChecked(), self.ml_box.setChecked, self.ml_box.toolTip())
+        check("Восстановление гарей", self.burns_box.isChecked(), self.burns_box.setChecked, self.burns_box.toolTip())
         check("Шторка Aqua | VIIRS", self.curtain_box.isChecked(), lambda on: self.show_tab("Сравнение" if on else "Карта"))
         menu.addSeparator()
         for k in ("D", "N", "standard", "nrt"):
@@ -2381,6 +2399,12 @@ class MainWindow(QMainWindow):
                                "данных; пустые ячейки не заполняются.")
         self.ml_box.toggled.connect(lambda _: self.refresh(self.bus.fs))
         lay.addWidget(self.ml_box)
+        self.burns_box = QCheckBox("Восстановление гарей")
+        self.burns_box.setToolTip(f"{burn_layer.summary()} (исследование растительности v2): зелень гари относительно "
+                                  "несгоревших соседей по сезонам после пожара, до пожара = 1,00. Измерение MODIS "
+                                  "NDVI, не прогноз; от фильтра не зависит.")
+        self.burns_box.toggled.connect(self.map.show_burns)
+        lay.addWidget(self.burns_box)
         self.curtain_box = QCheckBox("Шторка")
         self.curtain_box.setToolTip("Слева от линии — только Aqua (MODIS), справа — только VIIRS (S-NPP, NOAA-20); "
                                     "общий масштаб и центр. Линию можно тянуть мышью.")
