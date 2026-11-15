@@ -34,7 +34,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
                                QMainWindow, QPushButton, QTableWidget, QTableWidgetItem, QTabWidget, QTextBrowser,
                                QVBoxLayout, QWidget, QHeaderView, QMessageBox, QFileDialog, QMenu)
 
-from . import about, analyst, cards, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
+from . import about, analyst, cards, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools, unrecovered
 from .filters import FilterState
 from .paths import data_dir, user_db_path
 
@@ -1847,6 +1847,10 @@ class MainWindow(QMainWindow):
             row.addStretch(1)
             lay.addLayout(row)
         self.pills["Карта"].setChecked(True)
+        b = self.pills["unrecovered"] = cards.Pill("Гари, которые не восстановились")   # ecologist list (unrecovered.py)
+        b.setCheckable(False)
+        b.clicked.connect(lambda: unrecovered.open_panel(self))
+        lay.addWidget(b, 0, Qt.AlignLeft)
         stops = self._stops()
         chips = QGridLayout()                    # two rows: whole words fit the 300 px panel
         chips.setSpacing(6)
