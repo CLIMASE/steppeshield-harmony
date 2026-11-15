@@ -1705,7 +1705,7 @@ class MainWindow(QMainWindow):
         cmds += [(f"{'снять' if cb.isChecked() else 'включить'} {FILTER_RU[k]}", lambda cb=cb: cb.setChecked(not cb.isChecked()))
                  for k, cb in self.checks.items()]
         cmds += [("весь период окна", lambda: self.set_day_range(None)),
-                 ("экспорт CSV/JSON (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
+                 ("экспорт CSV/JSON/GeoJSON (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
                  ("презентация (F5)", self.presentation), ("фокус: только карта (F11)", self.focus_mode),
                  ("слой «Эксперимент ML»", lambda: self.ml_box.setChecked(not self.ml_box.isChecked())),
                  ("шторка спутников (Aqua | VIIRS)", lambda: self.curtain_box.setChecked(not self.curtain_box.isChecked())),
@@ -2167,7 +2167,7 @@ class MainWindow(QMainWindow):
         for k in ("D", "N", "standard", "nrt"):
             check(FILTER_RU[k], self.checks[k].isChecked(), self.checks[k].setChecked, self.checks[k].toolTip())
         menu.addSeparator()
-        menu.addAction("Экспорт CSV/JSON… (Ctrl+E)", self.export_dialog)
+        menu.addAction("Экспорт CSV/JSON/GeoJSON… (Ctrl+E)", self.export_dialog)
         menu.addAction("Справка PDF… (Ctrl+P)", self.report_dialog)
         menu.addAction("Презентация (F5)", self.presentation)
         menu.addAction("О программе", self.show_about)
@@ -2367,7 +2367,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.curtain_box)
         lay.addStretch(1)
         self.export_btn = QPushButton("Экспорт…")
-        self.export_btn.setToolTip("CSV + metadata.json + trace.json текущего фильтра (Ctrl+E)")
+        self.export_btn.setToolTip("CSV + metadata.json + trace.json + GeoJSON (QGIS/ArcGIS) текущего фильтра (Ctrl+E)")
         self.export_btn.clicked.connect(self.export_dialog)
         lay.addWidget(self.export_btn)
         self.report_btn = QPushButton("Справка PDF…")
@@ -2492,9 +2492,9 @@ class MainWindow(QMainWindow):
         self._update_cards(fs)
 
     def export_to(self, folder):
-        """Write calendar.csv, metadata.json, trace.json for the current filter (same filter as the views)."""
-        files = export.write(self.bus.fs, folder)
-        self.statusBar().showMessage(f"Экспорт: {len(files)} файла в {folder}", 8000)
+        """Write calendar.csv, metadata.json, trace.json and the GeoJSON files for the current filter."""
+        files = export.write(self.bus.fs, folder) + export.write_geojson(self.bus.fs, folder, self.conn)
+        self.statusBar().showMessage(f"Экспорт, файлов: {len(files)} (CSV, JSON, GeoJSON) в {folder}", 8000)
         return files
 
     def export_dialog(self):

@@ -73,3 +73,92 @@ def write(fs, folder):
     for name, data in build(fs).items():
         (folder / name).write_bytes(data)
     return [folder / n for n in FILES]
+
+
+# ---- GeoJSON (RFC 7946): WGS84, [lon, lat], UTF-8; opens in QGIS / ArcGIS ------------------------------------------
+# No Shapefile: pyshp is not installed and no dependency is added (DECISIONS.md 2026-11-15); QGIS saves GeoJSON as SHP.
+GEOJSON_FILES = ("detections.geojson", "burns_recovery.geojson", "recovery_points.geojson")
+
+
+def collection(features, source, description_ru):
+    """FeatureCollection with foreign members `source`, `generated_utc`, `description_ru` (RFC 7946 §6.1)."""
+    from datetime import datetime, timezone
+    return {"type": "FeatureCollection", "source": source, "description_ru": description_ru,
+            "generated_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), "features": features}
+
+
+def point(lon, lat, props):
+    return {"type": "Feature", "geometry": {"type": "Point", "coordinates": [lon, lat]}, "properties": props}
+
+
+def geojson_bytes(fc):
+    return json.dumps(fc, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+
+
+def _num(v):
+    try:
+        return float(v)
+    except (TypeError, ValueError):
+        return None
+
+
+def detections_geojson(fs):
+    """Fire detections behind the exported calendar rows: the same set as trace.json of build(fs)."""
+    cal, trace, _ = _pilot()
+    refs = {d for r in select_rows(cal["rows"], fs) for d in r["detection_refs"]}
+    feats = []
+    for k in sorted(refs):
+        d = trace["detections"][k]
+        raw = d["source_rows"][0]
+        rec = raw["raw_record"]
+        hhmm = d["time_utc_hhmm"]
+        feats.append(point(d["longitude"], d["latitude"], {
+            "id": k, "date_utc": d["date_utc"], "time_utc": f"{hhmm[:2]}:{hhmm[2:]}", "platform": d["platform"],
+            "satellite": rec.get("satellite"), "instrument": rec.get("instrument"), "version": rec.get("version"),
+            "frp_mw": _num(rec.get("frp")), "confidence": rec.get("confidence") or None, "daynight": d["daynight"],
+            "source": f"{raw['source']}:{raw['line']}",
+            "description_ru": f"Термоточка {d['date_utc']} {hhmm[:2]}:{hhmm[2:]} UTC, {rec.get('satellite')} "
+                              f"{rec.get('instrument')}, FRP {rec.get('frp') or '—'} МВт"}))
+    return collection(feats, "NASA FIRMS MODIS/VIIRS, pilot_v1 snapshot; filter " + fs.digest(),
+                      "Термоточки текущего фильтра (обнаружения спутников, не подтверждённые пожары)")
+
+
+def burns_geojson():
+    """463 burns with measured recovery R_k (vegetation study v2), or None when the data file is absent."""
+    p = data_dir() / "ml/burns_veg2_v1.json"
+    if not p.is_file():
+        return None
+    doc = json.loads(p.read_text(encoding="utf-8"))
+    feats = [point(b["lon"], b["lat"], {
+        "id": b["point_id"], "fire_year": b["fire_year"], "fire_date": b["fire_date"],
+        "r_1": b["R_1"], "r_2": b["R_2"], "r_3": b["R_3"], "source": "veg2",
+        "description_ru": "Гарь: зелень относительно несгоревших соседей (NDVI), до пожара = 1; измерение, не прогноз"})
+        for b in doc["burns"]]
+    return collection(feats, doc.get("source", "ml/veg2"), "Восстановление гарей (измерено MODIS NDVI)")
+
+
+def recovery_points_geojson(conn):
+    """Burn and control points of the recovery study (e.g. Semey) from the DB, or None when there are none."""
+    rs = conn.execute("SELECT p.*, b.name, b.fire_date FROM recovery_point p JOIN burn_area b USING(burn_id) "
+                      "ORDER BY p.burn_id, p.point_id").fetchall()
+    if not rs:
+        return None
+    feats = [point(r["lon"], r["lat"], {
+        "id": f"{r['burn_id']}/{r['point_id']}", "burn_id": r["burn_id"], "burn_name": r["name"],
+        "fire_date": r["fire_date"], "role": r["role"], "landcover_before": r["landcover_before"],
+        "landcover_now": r["landcover_now"], "source": "recovery_point",
+        "description_ru": f"{r['name']}: {'точка гари' if r['role'] == 'burn' else 'контрольная точка'}"}) for r in rs]
+    return collection(feats, "HARMONY DB recovery_point", "Точки исследования восстановления гарей")
+
+
+def write_geojson(fs, folder, conn=None):
+    """detections.geojson always; burns_recovery / recovery_points only when that data exists. Returns paths."""
+    folder = Path(folder)
+    folder.mkdir(parents=True, exist_ok=True)
+    out = []
+    for name, fc in zip(GEOJSON_FILES, (detections_geojson(fs), burns_geojson(),
+                                        recovery_points_geojson(conn) if conn is not None else None)):
+        if fc is not None:
+            (folder / name).write_bytes(geojson_bytes(fc))
+            out.append(folder / name)
+    return out

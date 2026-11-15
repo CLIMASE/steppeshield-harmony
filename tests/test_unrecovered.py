@@ -115,6 +115,7 @@ class Panel(unittest.TestCase):
         self.assertEqual(dlg.table.rowCount(), n)
         self.assertIn(f": {n}", dlg.findChildren(app.QLabel)[0].text())
         self.assertIn("Гарь x", dlg.table.item(0, 0).text())
+        self.assertTrue(dlg.geojson_button.isVisible() and dlg.geojson_button.text() == "Экспорт GeoJSON")
         dlg.centre(0)
         qapp.processEvents()
         r = dlg.items[dlg.table.item(0, 0).data(256)]

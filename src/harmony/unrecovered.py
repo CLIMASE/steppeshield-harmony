@@ -91,6 +91,15 @@ def to_csv(items):
     return buf.getvalue().encode("utf-8")
 
 
+def to_geojson(items):
+    """GeoJSON bytes (RFC 7946, [lon, lat]) with the same rows and fields as to_csv."""
+    from .export import collection, geojson_bytes, point
+    feats = [point(r["lon"], r["lat"], {**{c: r[c] for c in COLUMNS if c not in ("lat", "lon")},
+                                       "description_ru": f"Гарь {r['fire_year']} не восстановилась: {green_text(r)}"})
+             for r in items]
+    return geojson_bytes(collection(feats, "HARMONY: ml/veg2 rows.csv + DB recovery_result", RULE_RU))
+
+
 def green_text(r):
     if r["r_last"] is not None:
         return f"{r['r_last']:.0%} (до этого {r['r_prev']:.0%})"
@@ -170,25 +179,32 @@ def open_panel(win):
     table.cellClicked.connect(centre)
     dlg.finished.connect(lambda _: marker and win.map.scene().removeItem(marker[0]))
 
-    def export_csv():
-        path, _ = QFileDialog.getSaveFileName(dlg, "Экспорт CSV", "harmony_unrecovered_burns.csv", "CSV (*.csv)")
+    def export_file(kind="csv"):
+        ext, conv = {"csv": ("csv", to_csv), "geojson": ("geojson", to_geojson)}[kind]
+        path, _ = QFileDialog.getSaveFileName(dlg, f"Экспорт {ext.upper()}", f"harmony_unrecovered_burns.{ext}",
+                                              f"{ext.upper()} (*.{ext})")
         if path:
             try:
-                Path(path).write_bytes(to_csv(items))
+                Path(path).write_bytes(conv(items))
                 win.statusBar().showMessage(f"Экспорт: {len(items)} гарей в {path}", 8000)
             except OSError as e:
                 QMessageBox.warning(dlg, "Экспорт", f"Не удалось сохранить: {e}")
 
     btns = QHBoxLayout()
     exp = QPushButton("Экспорт CSV")
-    exp.clicked.connect(export_csv)
+    exp.clicked.connect(lambda: export_file("csv"))
+    exp_geo = QPushButton("Экспорт GeoJSON")
+    exp_geo.setToolTip("Точки WGS84 для QGIS / ArcGIS")
+    exp_geo.clicked.connect(lambda: export_file("geojson"))
     close = QPushButton("Закрыть")
     close.clicked.connect(dlg.close)
     btns.addStretch(1)
     btns.addWidget(exp)
+    btns.addWidget(exp_geo)
     btns.addWidget(close)
     lay.addLayout(btns)
     dlg.table, dlg.items, dlg.centre, dlg.export_button, dlg.marker = table, items, centre, exp, marker
+    dlg.geojson_button = exp_geo
     dlg.resize(760, 460)
     dlg.show()
     return dlg
