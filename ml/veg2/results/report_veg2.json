@@ -1,0 +1,87 @@
+{
+ "prereg": "ml/veg2/PREREG_VEG2.md",
+ "seed": 20261114,
+ "cells": {
+  "selected": 760,
+  "read": 760,
+  "dropped": {
+   "cropland": 141,
+   "fewer than 2 usable controls": 138,
+   "no clean composite after the fire": 12,
+   "second fire in the same year": 4,
+   "pre-fire seasons": 2
+  },
+  "used": 463
+ },
+ "rows": {
+  "train": 945,
+  "val": 165,
+  "test": 186
+ },
+ "target": "R_k = season median of q = burn / unburned controls in year fire+k, over its pre-fire mean",
+ "test_mae": {
+  "pooled": {
+   "B0_R_equals_1": 0.077,
+   "B1_train_mean": 0.0752,
+   "B2_ridge": 0.0753,
+   "LGBM_F": 0.0743
+  },
+  "k1": {
+   "B0_R_equals_1": 0.0877,
+   "B1_train_mean": 0.085,
+   "B2_ridge": 0.0782,
+   "LGBM_F": 0.0832
+  },
+  "k2": {
+   "B0_R_equals_1": 0.0627,
+   "B1_train_mean": 0.0619,
+   "B2_ridge": 0.0636,
+   "LGBM_F": 0.0611
+  },
+  "k3": {
+   "B0_R_equals_1": 0.0707,
+   "B1_train_mean": 0.0698,
+   "B2_ridge": 0.0836,
+   "LGBM_F": 0.0709
+  }
+ },
+ "best_baseline": "B1_train_mean",
+ "baseline_val_mae": {
+  "B0_R_equals_1": 0.0557,
+  "B1_train_mean": 0.0527,
+  "B2_ridge": 0.0577
+ },
+ "lgbm": {
+  "grid": {
+   "num_leaves": 15,
+   "min_data_in_leaf": 10
+  },
+  "val_mae": 0.0514,
+  "trees": 16,
+  "importance_gain": {
+   "drop_q": 902.8,
+   "t_season_prev": 229.1,
+   "p_winter_prev": 206.5,
+   "ctrl_baseline": 189.0,
+   "dnbr": 159.6,
+   "frp_sum": 139.0,
+   "p_season_prev": 114.3,
+   "pre_sd": 88.2
+  }
+ },
+ "dnbr_missing_filled_with_train_median_for_ridge": 0,
+ "test_clusters": 67,
+ "test_clusters_1deg": 57,
+ "F_minus_best_baseline": {
+  "mae_diff": -0.0009,
+  "ci90": [
+   -0.0024,
+   0.0007
+  ],
+  "ci90_1deg_clusters": [
+   -0.0025,
+   0.0008
+  ]
+ },
+ "success_rule_met": false
+}
