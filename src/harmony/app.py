@@ -37,6 +37,7 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDoc
 from . import about, analyst, cards, db, export, fire_objects, fonts, ingest, passes, report, static_mask, tools
 from .filters import FilterState
 from .paths import data_dir, user_db_path
+from . import basemap                    # context layers: settlements, rivers and lakes, forest
 
 # Design tokens (strategy, "Дизайн-язык").
 # Light = "paper" (#F3F1EC, text #1A1D21) for projector and print; signal yellow darkened to keep 3:1 on paper.
@@ -260,6 +261,7 @@ class MapView(QGraphicsView):
         self.dashboard = None                # (left, right) screen x free between the bottom cards: no legend row
         self.relief = ReliefItem()
         self.scene().addItem(self.relief)
+        self.basemap = basemap.Basemap(self.scene(), project, lambda: (BG, TEXT, TEXT2, self.overlay_pt))
         self.out_of_view = 0                 # shown points outside the view (count_out, 150 ms after the view settles)
         self._count_timer = QTimer(self)
         self._count_timer.setSingleShot(True)
@@ -844,6 +846,7 @@ class MapView(QGraphicsView):
         painter.save()
         vw, vh = self.viewport().width(), self.viewport().height()
         k = self.overlay_pt / 8                  # F5: every overlay grows with its font
+        self.basemap.draw_legend(painter, self)  # context layers on: right, over the sources line
         mono = QFont(fonts.load(), self.overlay_pt)
         ui = QFont("Segoe UI Variable", self.overlay_pt)
         painter.setFont(mono)
@@ -916,7 +919,8 @@ class MapView(QGraphicsView):
         painter.setFont(mono)
         painter.setPen(QColor(TEXT2))                # ODbL attribution for the oblast borders
         painter.drawText(QRectF(vw - 430 * k, vh - 18 * k, 422 * k, 14 * k), Qt.AlignRight | Qt.AlignVCenter,
-                         "границы: © OpenStreetMap" + (" · рельеф: Copernicus DEM GLO-90 (ESA)" if self.relief.areas else ""))
+                         "границы: © OpenStreetMap" + (" · рельеф: Copernicus DEM GLO-90 (ESA)" if self.relief.areas else "")
+                         + self.basemap.sources())
         painter.restore()
 
     def _scale_and_sources(self, painter, mono, bar, km, k, left, right):
@@ -956,7 +960,7 @@ class MapView(QGraphicsView):
             painter.drawText(QRectF(lx + lh, y - lh / 2 - 2, tw + 4, lh), Qt.AlignLeft | Qt.AlignVCenter, text)
             lx += lh + tw + 16
         painter.setPen(QColor(TEXT2))
-        src = "границы © OpenStreetMap" + (" · рельеф Copernicus DEM GLO-90 (ESA)" if self.relief.areas else "")
+        src = "границы © OpenStreetMap" + (" · рельеф Copernicus DEM GLO-90 (ESA)" if self.relief.areas else "") + self.basemap.sources()
         if self.mouse is not None:               # the old status-bar readout; Ctrl+C copies the point under the cursor
             src = self.readout_text(self.mouse) + "  ·  " + src
         painter.drawText(QRectF(left, vh - 6 - lh, max(10, right - left), lh), Qt.AlignLeft | Qt.AlignVCenter,
@@ -2158,6 +2162,10 @@ class MainWindow(QMainWindow):
             group.addAction(a)
         check("Наклон 3D (медленнее)", self.map.tilt, lambda on: self.map.set_tilt(on))
         check("Эксперимент ML", self.ml_box.isChecked(), self.ml_box.setChecked, self.ml_box.toolTip())
+        for key, text in basemap.LAYERS.items():  # context layers (basemap.py): display only, never counted
+            if key in self.map.basemap.items:
+                check(text, self.map.basemap.visible(key),
+                      lambda on, key=key: self.map.basemap.set_visible(self.map, key, on), basemap.SOURCE[key])
         check("Шторка Aqua | VIIRS", self.curtain_box.isChecked(), lambda on: self.show_tab("Сравнение" if on else "Карта"))
         menu.addSeparator()
         for k in ("D", "N", "standard", "nrt"):
