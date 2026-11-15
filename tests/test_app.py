@@ -1006,7 +1006,7 @@ class Window(unittest.TestCase):
             self.assertFalse(w.checks["NOAA-20"].isChecked())
         finally:
             w.checks["NOAA-20"].setChecked(True)
-        self.assertIn("экспорт CSV/JSON (Ctrl+E)", [t for t, _ in w.commands()])
+        self.assertIn("экспорт CSV/JSON/GeoJSON (Ctrl+E)", [t for t, _ in w.commands()])
 
     def test_oblast_borders_layer(self):
         labels = [it.text() for it in self.win.map.frame if hasattr(it, "text")]
