@@ -85,11 +85,37 @@ def area_ha(n_burned, km=GRID_KM):
     return n_burned * km * km * 100.0
 
 
-def pick_controls(candidates, burn_class, elev, burn_elev, recent_fire):
-    """Research control rules: same MCD12Q1 class, not burned for 10 years, elevation within 100 m, not cropland."""
-    return sorted(i for i in candidates if IGBP.get(burn_class.get(i)) == burn_class["_dominant"]
+def pick_controls(candidates, burn_class, elev, burn_elev, recent_fire, classes=IGBP):
+    """Research control rules: same land-cover class, not burned for 10 years, elevation within 100 m, not cropland.
+    `classes` maps the raw class code to the recovery vocabulary (MCD12Q1 IGBP here, ESA CCI in fetch_recovery_pc)."""
+    return sorted(i for i in candidates if classes.get(burn_class.get(i)) == burn_class["_dominant"]
                   and burn_class["_dominant"] != "cropland" and i not in recent_fire
                   and elev.get(i) is not None and abs(elev[i] - burn_elev) < ELEV_M)
+
+
+def burned_points(burn_doy, fire):
+    """Grid points with an MCD64A1 burn day from 15 days before to 45 days after the fire day."""
+    lo, hi = (fire.timetuple().tm_yday - 15, fire.timetuple().tm_yday + 45)
+    return {i for i, vals in burn_doy.items() if any(v is not None and lo <= v <= hi for _, v in vals)}
+
+
+def sample_burn(burned, pts, rnd):
+    """(interior points, burn sample of at most MAX_BURN, control candidates in the 1-5 km ring)."""
+    core = interior(burned, pts)
+    return core, sorted(rnd.sample(sorted(core), min(MAX_BURN, len(core)))), ring(burned, pts)
+
+
+def choose_controls(burn_pts, candidates, lc_first, elev, recent, rnd, classes=IGBP):
+    """(dominant class, burn elevation, controls of at most MAX_CONTROL); (None, None, []) without class or height.
+    Same random generator as sample_burn, called after it: the order of draws is part of the selection."""
+    found = [classes.get(lc_first.get(i)) for i in burn_pts]
+    dominant = statistics.mode([c for c in found if c]) if any(found) else None
+    known = [elev[i] for i in burn_pts if i in elev]
+    if not burn_pts or not known or dominant is None:
+        return None, None, []
+    burn_elev = statistics.median(known)
+    ctrl = pick_controls(candidates, {**lc_first, "_dominant": dominant}, elev, burn_elev, recent, classes)
+    return dominant, burn_elev, sorted(rnd.sample(ctrl, min(MAX_CONTROL, len(ctrl))))
 
 
 # ---- AppEEARS ---------------------------------------------------------------------------------------------------
@@ -261,19 +287,15 @@ def main(work=None):
 
     burn_f = task(work, "survey_burn", token, [("MCD64A1.061", "Burn_Date")], coords,
                   date(fire.year, fire.month, 1), date(fire.year, min(12, fire.month + 2), 28))
-    burn_doy = column(burn_f, "Burn_Date")
-    lo, hi = (fire.timetuple().tm_yday - 15, fire.timetuple().tm_yday + 45)     # fire date + up to 6 weeks
-    burned = {i for i, vals in burn_doy.items() if any(v is not None and lo <= v <= hi for _, v in vals)}
+    burned = burned_points(column(burn_f, "Burn_Date"), fire)
     est = area_ha(len(burned))
     ref = BURN["reference_area_ha"]
     print(f"burned grid points: {len(burned)}, area ≈ {est:.0f} ha (reference {ref} ha)", flush=True)
     if not (1 - AREA_TOL) * ref <= est <= (1 + AREA_TOL) * ref:
         print(f"STOP: area {est:.0f} ha outside ±{AREA_TOL:.0%} of {ref} ha — needs the owner's decision")
         sys.exit(2)
-    core = interior(burned, pts)
     rnd = random.Random(SEED)
-    burn_pts = sorted(rnd.sample(sorted(core), min(MAX_BURN, len(core))))
-    candidates = ring(burned, pts)
+    core, burn_pts, candidates = sample_burn(burned, pts, rnd)
     # one AppEEARS task for land cover, elevation and fire history, only at the burn sample and the control ring
     # (AppEEARS runs a user's tasks one at a time: 8 grid-wide parts per product would cost hours)
     site = sorted(set(burn_pts) | candidates)
@@ -285,19 +307,14 @@ def main(work=None):
     lc_last = {i: int(v[-1][1]) for i, v in lc.items() if v and v[-1][1] is not None}
     dem = window(column(site_f, "SRTMGL1_DEM"), date(2000, 2, 11), date(2000, 2, 21))
     elev = {i: v[0][1] for i, v in dem.items() if v and v[0][1] > -1000}   # SRTM void fill -32768 = unknown
-    classes = [IGBP.get(lc_first.get(i)) for i in burn_pts]
-    dominant = statistics.mode([c for c in classes if c]) if any(classes) else None
-    known = [elev[i] for i in burn_pts if i in elev]
-    if not burn_pts or not known or dominant is None:
-        print("STOP: no interior burn points with land cover and elevation — needs the owner's decision")
-        sys.exit(2)
-    burn_elev = statistics.median(known)
-    print(f"interior burn points: {len(core)} (using {len(burn_pts)}), dominant class {dominant}, "
-          f"ring candidates {len(candidates)}", flush=True)
     hist = window(column(site_f, "Burn_Date"), date(fire.year - 10, 1, 1), date(fire.year, 12, 31))
     recent = {i for i, vals in hist.items() if i in candidates and any(v > 0 for _, v in vals)}
-    ctrl = pick_controls(candidates, {**lc_first, "_dominant": dominant}, elev, burn_elev, recent)
-    ctrl = sorted(rnd.sample(ctrl, min(MAX_CONTROL, len(ctrl))))
+    dominant, burn_elev, ctrl = choose_controls(burn_pts, candidates, lc_first, elev, recent, rnd)
+    if dominant is None:
+        print("STOP: no interior burn points with land cover and elevation — needs the owner's decision")
+        sys.exit(2)
+    print(f"interior burn points: {len(core)} (using {len(burn_pts)}), dominant class {dominant}, "
+          f"ring candidates {len(candidates)}", flush=True)
     print(f"control points: {len(ctrl)} (burned in 10 years: {len(recent)})", flush=True)
     if len(ctrl) < 20 or len(burn_pts) < 20:
         print("STOP: fewer than 20 burn or control points — needs the owner's decision")

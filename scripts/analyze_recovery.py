@@ -196,9 +196,12 @@ def hypotheses(results, dnbr, d2026):
     forest = [r for r in results.values() if r["landcover_before"] == "forest"]
     judged = [r for r in forest if evaluable(r)]
     changed = [r for r in forest if r["status"] == "cover_change"]
-    h4 = {"reading": "forest = MCD12Q1 forest before the fire; no verdict when no forest point could be judged",
+    now_known = sum(bool(r.get("landcover_now")) for r in forest)
+    h4 = {"reading": "forest = land cover forest before the fire; no verdict when no forest point could be judged "
+                     "or when no forest point has a land-cover class after the fire (cover_change cannot be set)",
           "forest_points": len(forest), "evaluable_forest_points": len(judged), "cover_change": len(changed),
-          "verdict": None if not judged else ("supported" if changed else "refuted")}
+          "forest_points_with_landcover_now": now_known,
+          "verdict": None if not judged or not (changed or now_known) else ("supported" if changed else "refuted")}
     return {"H1": h1, "H2": h2, "H3": h3, "H4": h4}
 
 
