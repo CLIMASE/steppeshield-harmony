@@ -37,3 +37,11 @@ after the run; 55 % of test rows are recovered).
 | LightGBM F | 0.231 | 0.289 | 29 % | 53 % | 41 % |
 | No change (R = 1) | 0.228 | 0.295 | 34 % | 58 % | 55 % |
 | Train mean by horizon | 0.233 | 0.289 | 30 % | 52 % | 45 % |
+
+## Version 2 (after the talk, owner's decision of 15.11)
+
+A new protocol written before any new data, with a new untouched test set (another part of the country or the
+2024 fires), never re-tuned on the 2023 test above. Planned changes: R relative to an unburned neighbour (the
+control rule of `recovery.py`, removes the weather of the year), several pixels per burn instead of one, more
+fires and years (MODIS since 2000, `fetch_veg_pc.py`), burn severity dNBR from the MOD13Q1 bands, the July–October
+2025 composites from AppEEARS.
