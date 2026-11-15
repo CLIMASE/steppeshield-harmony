@@ -1006,7 +1006,7 @@ class Window(unittest.TestCase):
             self.assertFalse(w.checks["NOAA-20"].isChecked())
         finally:
             w.checks["NOAA-20"].setChecked(True)
-        self.assertIn("экспорт CSV/JSON/GeoJSON (Ctrl+E)", [t for t, _ in w.commands()])
+        self.assertIn("экспорт CSV/JSON/GeoJSON/Shapefile (Ctrl+E)", [t for t, _ in w.commands()])
 
     def test_oblast_borders_layer(self):
         labels = [it.text() for it in self.win.map.frame if hasattr(it, "text")]
@@ -1186,7 +1186,9 @@ class Window(unittest.TestCase):
             w.window_box.setCurrentIndex(idx)
             try:
                 with tempfile.TemporaryDirectory() as d:
-                    w.export_to(d)
+                    files = {p.name for p in w.export_to(d)}
+                    self.assertTrue({"calendar.csv", "detections.geojson", "detections_shp.zip"} <= files)
+                    self.assertEqual([p.name for p in w.export_to(d, 2)][0], "detections_shp.zip")
                     with open(Path(d) / "calendar.csv", encoding="utf-8", newline="") as f:
                         got = [(r["date_utc"], r["daynight"], r["area_id"], name[r["platform"]],
                                 int(r["positive_count"]) if r["positive_count"] else None,
