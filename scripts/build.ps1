@@ -21,6 +21,7 @@ python -m PyInstaller "$root\main.py" --name SteppeShield-HARMONY --noconfirm --
     --add-data "$root\data\boundaries;data\boundaries" --add-data "$root\data\fonts;data\fonts" `
     --add-data "$root\data\passes;data\passes" --add-data "$root\data\static_mask;data\static_mask" `
     --add-data "$root\data\relief;data\relief" --add-data "$root\data\basemap;data\basemap" `
+    --add-data "$root\data\recovery;data\recovery" `
     --add-data "$root\src\harmony\prompts;harmony\prompts" `
     --distpath "$root\build\dist" --workpath "$root\build\work" --specpath "$root\build"
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
