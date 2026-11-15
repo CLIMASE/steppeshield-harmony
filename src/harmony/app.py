@@ -871,7 +871,7 @@ class MapView(QGraphicsView):
         painter.save()
         vw, vh = self.viewport().width(), self.viewport().height()
         k = self.overlay_pt / 8                  # F5: every overlay grows with its font
-        self.basemap.draw_legend(painter, self)  # context layers on: right, over the sources line
+        ctx_h = self.basemap.draw_legend(painter, self)   # context layers on: right, over the sources line
         mono = QFont(fonts.load(), self.overlay_pt)
         ui = QFont("Segoe UI Variable", self.overlay_pt)
         painter.setFont(mono)
@@ -910,7 +910,7 @@ class MapView(QGraphicsView):
         if self.burns:                           # burns legend above the scale row (between the cards when docked)
             bx = self.dashboard[0] if self.dashboard is not None else 6
             bb = vh - 14 - 3 * QFontMetricsF(mono).height() if self.dashboard is not None else vh - 54 * k
-            burn_layer.draw_legend(painter, ui, bx, bb, BG, TEXT2)
+            burn_layer.draw_legend(painter, ui, bx, bb - (ctx_h + 4 if ctx_h else 0), BG, TEXT2)   # above the context row
         if self.dashboard is not None:           # the cards carry the legend; scale and sources between them
             self._scale_and_sources(painter, mono, bar, km, k, *self.dashboard)
             painter.restore()
