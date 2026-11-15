@@ -57,3 +57,10 @@ over May–September of fire year − 1 minus the lowest NBR within 64 days, NBR
   k = 3 of 2022 fires and k = 2 of 2023 fires cannot be scored.
 - CCI land cover after 2020 is the 2020 map.
 - Only places that did not burn again through 2025.
+
+## Amendment 1 (2026-11-15, after the cells were picked, before any NDVI was read)
+
+- Control rule: a control is fire-free when its own 0.01° cell had no VIIRS detection in 2012–2025; its
+  8 neighbours are not checked. Reason: with the neighbours checked only 47 % of the 760 cells had 2 or more
+  fire-free controls (steppe burns often); with the cell itself 96 % do. Only the count of usable controls was
+  looked at, no vegetation value.
