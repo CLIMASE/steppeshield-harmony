@@ -1,8 +1,9 @@
 """Ecologist panel "Гари, которые не восстановились": burns that lag behind their unburned neighbours, measured only.
 
 Sources (both optional; an absent source adds no rows):
-- vegetation study v2, `ml/veg2/results/rows.csv`: R_k = greenness of the burn relative to unburned controls in fire
-  year + k over its pre-fire level (`ml/veg2/PREREG_VEG2.md`). R = 1: as green as before the fire.
+- vegetation study v2, `data/ml/burns_veg2_v1.json` (built from `ml/veg2/results/rows.csv`): R_k = greenness of the
+  burn relative to unburned controls in fire year + k over its pre-fire level (`ml/veg2/PREREG_VEG2.md`). R = 1: as
+  green as before the fire.
 - recovery rules (`recovery.py`) stored in the DB: area status `not_recovering`. `insufficient` is never listed.
 
 Rule (DECISIONS.md, 2026-11-15): a v2 burn is listed when R < 0.9 in each of its last two measured seasons. No
@@ -14,13 +15,15 @@ import json
 import statistics
 from pathlib import Path
 
+from .paths import data_dir
 from .recovery import PRIMARY_PRODUCTS
 
 R_LOW = 0.9
 RULE_RU = (f"Правило: два последних измеренных сезона подряд зелень гари ниже {R_LOW:.0%} от её уровня до пожара "
            "(относительно несгоревших соседей) или статус «не восстанавливается». Только измерения, без прогноза; "
            "«мало данных» сюда не попадает.")
-VEG2_CSV = Path(__file__).resolve().parents[2] / "ml/veg2/results/rows.csv"
+VEG2_CSV = Path(__file__).resolve().parents[2] / "ml/veg2/results/rows.csv"   # full precision, checkout only
+VEG2_JSON = "ml/burns_veg2_v1.json"          # under data_dir(): shipped, R_k rounded to 3 decimals
 COLUMNS = ("id", "name", "lat", "lon", "fire_year", "last_year", "r_last", "r_prev", "ndvi_deficit_last", "source")
 SRC_RU = {"veg2": "исследование зелени v2", "recovery": "правила восстановления"}
 
@@ -31,24 +34,33 @@ def lagging(series):
     return len(ks) >= 2 and ks[-1] - ks[-2] == 1 and series[ks[-1]] < R_LOW and series[ks[-2]] < R_LOW
 
 
-def from_veg2(path=VEG2_CSV):
-    path = Path(path)
-    if not path.is_file():
-        return []
+def _veg2_series(path):
+    """{point_id: (meta, {k: R_k})}. JSON = the shipped data/ml/burns_veg2_v1.json (same file as the burns layer and
+    the GeoJSON export, present in the exe); CSV = ml/veg2/results/rows.csv (source checkout only)."""
     burns = {}
+    if path.suffix == ".json":
+        for b in json.loads(path.read_text(encoding="utf-8"))["burns"]:
+            burns[b["point_id"]] = (b, {k: b[f"R_{k}"] for k in (1, 2, 3) if b.get(f"R_{k}") is not None})
+        return burns
     with path.open(encoding="utf-8", newline="") as f:
         for r in csv.DictReader(f):
             if not r["y"].strip():                # blank = not measured: never a value
                 continue
-            b = burns.setdefault(r["point_id"], {"meta": r, "R": {}})
-            b["R"][int(r["k"])] = float(r["y"])
+            burns.setdefault(r["point_id"], (r, {}))[1][int(r["k"])] = float(r["y"])
+    return burns
+
+
+def from_veg2(path=None):
+    path = Path(path) if path is not None else data_dir() / VEG2_JSON
+    if not path.is_file():
+        return []
     out = []
-    for pid, b in burns.items():
-        if lagging(b["R"]):
-            m, ks = b["meta"], sorted(b["R"])
+    for pid, (m, R) in _veg2_series(path).items():
+        if lagging(R):
+            ks = sorted(R)
             fy = int(m["fire_year"])
             out.append({"id": pid, "name": "", "lat": float(m["lat"]), "lon": float(m["lon"]), "fire_year": fy,
-                        "last_year": fy + ks[-1], "r_last": b["R"][ks[-1]], "r_prev": b["R"][ks[-2]],
+                        "last_year": fy + ks[-1], "r_last": R[ks[-1]], "r_prev": R[ks[-2]],
                         "ndvi_deficit_last": None, "source": "veg2"})
     return out
 
@@ -77,7 +89,7 @@ def from_db(conn):
     return out
 
 
-def rows(conn, path=VEG2_CSV):
+def rows(conn, path=None):
     return sorted(from_db(conn) + from_veg2(path), key=lambda r: (r["r_last"] is not None, r["r_last"] or 0))
 
 
@@ -97,7 +109,7 @@ def to_geojson(items):
     feats = [point(r["lon"], r["lat"], {**{c: r[c] for c in COLUMNS if c not in ("lat", "lon")},
                                        "description_ru": f"Гарь {r['fire_year']} не восстановилась: {green_text(r)}"})
              for r in items]
-    return geojson_bytes(collection(feats, "HARMONY: ml/veg2 rows.csv + DB recovery_result", RULE_RU))
+    return geojson_bytes(collection(feats, "HARMONY: data/ml/burns_veg2_v1.json (ml/veg2) + DB recovery_result", RULE_RU))
 
 
 def green_text(r):

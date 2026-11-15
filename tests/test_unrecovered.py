@@ -60,11 +60,11 @@ class Rule(unittest.TestCase):
         self.assertEqual(u.from_veg2(REPO / "no_such.csv"), [])
 
     def test_real_veg2_file(self):
-        if not u.VEG2_CSV.is_file():
-            self.skipTest("rows.csv not in this checkout")
-        got = u.from_veg2()
+        got = u.from_veg2()                                          # shipped data/ml/burns_veg2_v1.json
         self.assertEqual(len(got), 15)                               # counted when the rule was fixed (2026-11-15)
         self.assertTrue(all(r["r_last"] < u.R_LOW and r["r_prev"] < u.R_LOW for r in got))
+        if u.VEG2_CSV.is_file():                                     # full-precision source: same burns
+            self.assertEqual(sorted(r["id"] for r in u.from_veg2(u.VEG2_CSV)), sorted(r["id"] for r in got))
 
     def test_db_statuses(self):
         conn = db.connect(":memory:")
