@@ -1,5 +1,6 @@
 """Map context layers (basemap.py, data/basemap): loaders, toggles, z-order, sources line. Offscreen Qt."""
 import json
+import math
 import os
 import sys
 import time
@@ -32,7 +33,70 @@ class Files(unittest.TestCase):
 
     def test_files_small(self):
         for f in DATA.iterdir():
-            self.assertLess(f.stat().st_size, 3_000_000, f.name)
+            self.assertLess(f.stat().st_size, 15_000_000 if f.name.startswith("imagery") else 3_000_000, f.name)
+
+    def test_imagery_meta(self):
+        path = DATA / "imagery_v1.json"
+        if not path.exists():
+            self.skipTest("imagery layer not built")
+        m = json.loads(path.read_text(encoding="utf-8"))
+        self.assertIn("MCD43A4", m["source"])
+        self.assertIn("doi:10.5067/MODIS/MCD43A4.061", m["source"])
+        self.assertIn("no restrictions on use", m["license"])
+        self.assertEqual(len(m["dates"]), 4)
+        self.assertLess(m["missing_px_after_fill"], 0.005 * m["size_px"][0] * m["size_px"][1])   # grey gaps < 0.5 %
+        from PySide6.QtGui import QImage
+        img = QImage(str(DATA / "imagery_v1.jpg"))
+        self.assertEqual([img.width(), img.height()], m["size_px"])
+
+
+class ImageryBuilder(unittest.TestCase):
+    """scripts/build_basemap.py imagery steps on a tiny fake MODIS tile (no network)."""
+
+    @classmethod
+    def setUpClass(cls):
+        sys.path.insert(0, str(REPO / "scripts"))
+        import build_basemap
+        cls.b = build_basemap
+
+    def test_resample_composite_fill_stretch(self):
+        import numpy as np
+        b = self.b
+        n = 12                                                   # 12 px per tile side (real: 1200)
+        tile = np.zeros((n, n, 3), np.int16)
+        tile[..., 0] = np.arange(n)[None, :] * 100               # band 0 = column x 100
+        tile[..., 1] = np.arange(n)[:, None] * 100               # band 1 = row x 100
+        tile[..., 2] = b.NODATA
+        tile[3, 4, 2] = 500
+        grid = b.imagery_grid((62.0, 45.5, 64.0, 47.0), km=5.0)   # inside tile h22 v04
+        out = b.resample({(22, 4): tile}, grid, km=5.0)
+        H, W = grid[3], grid[2]
+        self.assertEqual(out.shape, (H, W, 3))
+        x0, y0 = grid[:2]
+        for r, c in ((0, 0), (H // 2, W // 3), (H - 1, W - 1)):   # each output pixel = tile pixel under its centre
+            lon = math.degrees((x0 + (c + 0.5) * 5) / (b.R_KM * b.C50))
+            lat = math.degrees(math.asin(-(y0 + (r + 0.5) * 5) * b.C50 / b.R_KM))
+            sx = b.R_M * math.radians(lon) * math.cos(math.radians(lat))
+            sy = b.R_M * math.radians(lat)
+            px = b.TILE_M / n
+            col = int((sx - (b.X_MIN + 22 * b.TILE_M)) // px)
+            row = int(((b.Y_MAX - 4 * b.TILE_M) - sy) // px)
+            self.assertEqual((out[r, c, 0], out[r, c, 1]), (col * 100, row * 100))
+        self.assertTrue((out[..., 2] == -1).sum() > 0)            # NODATA -> -1
+        self.assertTrue((b.resample({(23, 4): tile}, grid, km=5.0) == -1).all())   # no tile under the grid
+
+        stack = np.array([[[[100, -1, 7]]], [[[300, -1, -1]]], [[[200, 50, -1]]]])
+        self.assertEqual(b.composite(stack)[0, 0].tolist(), [200, 50, 7])          # median of the valid dates
+        self.assertEqual(b.composite(np.full((2, 1, 1, 1), -1))[0, 0, 0], -1)
+
+        rgb = np.full((3, 3, 3), 1000)
+        rgb[1, 1] = -1
+        filled, left = b.fill(rgb)
+        self.assertEqual((filled[1, 1].tolist(), left), ([1000] * 3, 0))
+        self.assertEqual(b.fill(np.full((2, 2, 3), -1))[1], 4)                    # nothing to fill from
+
+        s = b.stretch(np.array([-1, 0, b.STRETCH_MAX, 2 * b.STRETCH_MAX]))
+        self.assertEqual(s.tolist(), [b.MISSING_GREY, 0, 255, 255])
 
     def test_forest_meta(self):
         path = DATA / "forest_v1.json"

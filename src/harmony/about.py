@@ -59,6 +59,8 @@ DATA = [
     ("ESA WorldCover 10 м, 2021", "слой «Лес» (доля деревьев в ячейке 2 км)",
      "CC BY 4.0: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by "
      "ESA WorldCover consortium"),
+    ("NASA MODIS MCD43A4 v061 (NBAR, 500 м), лето 2024", "слой «Снимок MODIS (лето)», медиана 4 дат, 1 км",
+     "без ограничений (NASA EOSDIS); Schaaf, Wang 2021, NASA LP DAAC, doi:10.5067/MODIS/MCD43A4.061"),
 ]
 SOFTWARE = [
     ("Python 3.12", "PSF License 2.0"),
