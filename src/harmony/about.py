@@ -55,6 +55,10 @@ DATA = [
     ("Copernicus DEM GLO-90 (ESA)", "рельеф карты (отмывка, высоты преувеличены в 10 раз — картинка, не измерение)",
      "свободная лицензия Copernicus DEM: © DLR e.V. 2010-2014 и © Airbus Defence and Space GmbH 2014-2018, "
      "предоставлено в рамках COPERNICUS Европейским союзом и ЕКА"),
+    ("Natural Earth 5.1.2", "слои «Населённые пункты», «Реки и озёра»", "общественное достояние (public domain)"),
+    ("ESA WorldCover 10 м, 2021", "слой «Лес» (доля деревьев в ячейке 2 км)",
+     "CC BY 4.0: © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by "
+     "ESA WorldCover consortium"),
 ]
 SOFTWARE = [
     ("Python 3.12", "PSF License 2.0"),

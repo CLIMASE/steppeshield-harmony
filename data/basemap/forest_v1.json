@@ -1,0 +1,25 @@
+{
+ "schema": "harmony_basemap_forest_v1",
+ "source": "ESA WorldCover 10 m 2021 v200, © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+ "license": "CC-BY-4.0",
+ "via": "Microsoft Planetary Computer, collection esa-worldcover, COG overview 4",
+ "class": "10 Tree cover",
+ "clip": "Kazakhstan, Natural Earth 5.1.2 admin-0 (public domain)",
+ "built": "2026-11-15",
+ "projection": "sphere_cea_lat50 scene km (harmony.app.project)",
+ "px_km": 2.0,
+ "scene_rect_km": [
+  3322.0266,
+  -8161.9334,
+  2920.0,
+  1714.0
+ ],
+ "size_px": [
+  1460,
+  857
+ ],
+ "alpha": "share < 0.05: 0; else min(200, 60 + 300 * share)",
+ "tiles_used": 62,
+ "cells_ge_05": 33368,
+ "cells_ge_30": 12548
+}
