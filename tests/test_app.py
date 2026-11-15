@@ -383,7 +383,7 @@ class Window(unittest.TestCase):
         self.assertIsNotNone(cache)
         # the cache carries the screen overlays: the scale bar (TEXT, 2 px) starts between the bottom cards
         dpr = img.devicePixelRatio()
-        x, h = m.dashboard[0] + 2, m.viewport().height()
+        x, h = m.dashboard[0] + 2, round(m.dashboard[2])     # the band over the bottom cards
         col = {img.pixelColor(int(x * dpr), int(y * dpr)).name().upper() for y in range(h - 70, h)}
         self.assertIn(self.app_mod.TEXT.upper(), col)
         m.mouse = QPoint(300, 300)

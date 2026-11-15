@@ -1,16 +1,17 @@
 """Map context layers (data/basemap, scripts/build_basemap.py): settlements, rivers and lakes, forest, MODIS imagery.
 
 Display only: never counted, never sent to the analyst. All three sit under the fire layers (z below the cell strips
-at -0.6 and the points at 0) and above the relief (-10). Colours are read from the window theme at paint time, so a
-theme switch only needs the usual re-render. The MODIS summer image sits just over the relief (-9), under everything
-else, at IMAGERY_OPACITY. Settlement labels are drawn in screen pixels with a halo, by tier
+at -0.6 and the points at 0) and above the pilot relief (-8.5). Colours are read from the window theme at paint time,
+so a theme switch only needs the usual re-render. The MODIS summer image (on by default since the window redesign) is
+the lowest layer (-9), at IMAGERY_OPACITY; the relief multiplies over it as grey hill shade, and the dark theme mutes
+the picture (grey copy plus the colour at 45 %). Settlement labels are drawn in screen pixels with a halo, by tier
 (capitals always, towns of 50k+ from ~1.2 km per px, the rest from ~0.5 km per px) and never over another label.
 """
 import json
 import math
 
 from PySide6.QtCore import QPointF, QRectF, Qt
-from PySide6.QtGui import QColor, QFont, QFontMetricsF, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
+from PySide6.QtGui import QColor, QFont, QFontMetricsF, QImage, QPainter, QPainterPath, QPen, QPixmap, QPolygonF
 from PySide6.QtWidgets import QGraphicsItem
 
 from . import fonts
@@ -18,7 +19,7 @@ from .paths import data_dir
 
 LAYERS = {"towns": "Населённые пункты", "water": "Реки и озёра", "forest": "Лес (доля деревьев)",
           "imagery": "Снимок MODIS (лето)"}
-DEFAULT = {"towns": True, "water": False, "forest": False, "imagery": False}
+DEFAULT = {"towns": True, "water": False, "forest": False, "imagery": True}   # imagery on: window redesign look
 SOURCE = {"towns": "города © Natural Earth", "water": "реки, озёра © Natural Earth",
           "forest": "лес © ESA WorldCover",   # full CC BY credit: «О программе»
           "imagery": "снимок NASA MODIS MCD43A4, лето 2024"}
@@ -163,6 +164,8 @@ class ImageryItem(QGraphicsItem):
             p = self.levels[-1]
             self.levels.append(p.scaled(max(1, p.width() // 2), max(1, p.height() // 2),
                                         Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+        self.grey = [QPixmap.fromImage(lv.toImage().convertToFormat(QImage.Format_Grayscale8)) for lv in self.levels]
+        self.style = None                    # Basemap: () -> (BG, ...); a dark BG mutes the picture
         self._rect = QRectF(*meta["scene_rect_km"])
         self.setZValue(-9)
         self.setOpacity(IMAGERY_OPACITY)
@@ -172,9 +175,14 @@ class ImageryItem(QGraphicsItem):
 
     def paint(self, p, option, widget=None):
         want = self._rect.width() * math.hypot(p.worldTransform().m11(), p.worldTransform().m12())
-        pm = next((lv for lv in reversed(self.levels) if lv.width() >= want), self.levels[0])
+        k = next((i for i in range(len(self.levels) - 1, -1, -1) if self.levels[i].width() >= want), 0)
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
-        p.drawPixmap(self._rect, pm, QRectF(pm.rect()))
+        if self.style is not None and QColor(self.style()[0]).lightness() < 100:
+            # dark theme: desaturated and dimmed (grey copy, then the colour at 45 %), as the reference's muted map
+            p.setOpacity(0.85)                   # absolute: the layer opacity is for the paper theme
+            p.drawPixmap(self._rect, self.grey[k], QRectF(self.grey[k].rect()))
+            p.setOpacity(0.45)
+        p.drawPixmap(self._rect, self.levels[k], QRectF(self.levels[k].rect()))
 
 
 class Basemap:
@@ -194,6 +202,7 @@ class Basemap:
         imagery = load_imagery()
         if imagery:
             self.items["imagery"] = ImageryItem(*imagery)
+            self.items["imagery"].style = style
         for key, it in self.items.items():
             it.setVisible(DEFAULT[key])
             scene.addItem(it)
@@ -230,7 +239,7 @@ class Basemap:
         vw, vh = view.viewport().width(), view.viewport().height()
         lh = QFontMetricsF(QFont(fonts.load(), pt)).height()          # the sources line font (MapView._overlays)
         if view.dashboard is not None:
-            x, y = view.dashboard[1] - w, vh - 14 - 3 * lh - h
+            x, y = view.dashboard[1] - w, view.dashboard[2] - 14 - 3 * lh - h
         else:
             x, y = vw - 8 - w, vh - 22 * pt / 8 - h
         p.save()

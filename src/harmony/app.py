@@ -24,7 +24,8 @@ from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 from PySide6.QtCore import QEvent, QObject, QPointF, QRectF, QSettings, Qt, QTimer, Signal
-from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QGuiApplication, QKeySequence, QLinearGradient,
+from PySide6.QtGui import (QActionGroup, QBrush, QColor, QFont, QFontMetricsF, QGuiApplication, QImage, QKeySequence,
+                           QLinearGradient,
                            QPainter,
                            QPainterPath, QPen, QPixmap, QPolygonF, QShortcut, QTransform)
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDockWidget, QGraphicsEllipseItem,
@@ -42,11 +43,14 @@ from . import basemap                    # context layers: settlements, rivers a
 
 # Design tokens (strategy, "Дизайн-язык").
 # Light = "paper" (#F3F1EC, text #1A1D21) for projector and print; signal yellow darkened to keep 3:1 on paper.
-THEMES = {"dark": {"BG": "#0E0F10", "PANEL": "#17191B", "LINE": "#2A2D31", "TEXT": "#EDEDED", "TEXT2": "#8E949B",
-                   "FOCUS": "#F2C200"},
+# Window redesign (owner's reference shots, 2026-11-15): near-black glass dashboard; TEXT2 lifted to #9AA0A7 so grey
+# text keeps >= 4.5:1 on the glass cards; NEG = a falling day-to-day change (orange; darker on paper for 4.5:1).
+THEMES = {"dark": {"BG": "#0E0F11", "PANEL": "#16181B", "LINE": "#2A2D31", "TEXT": "#EDEDED", "TEXT2": "#9AA0A7",
+                   "FOCUS": "#F2C200", "NEG": "#F28C28"},
           "light": {"BG": "#F3F1EC", "PANEL": "#E8E5DE", "LINE": "#C8C3B8", "TEXT": "#1A1D21", "TEXT2": "#5B636C",
-                    "FOCUS": "#9E7E00"}}
-BG, PANEL, LINE, TEXT, TEXT2, FOCUS = (THEMES["dark"][k] for k in ("BG", "PANEL", "LINE", "TEXT", "TEXT2", "FOCUS"))
+                    "FOCUS": "#9E7E00", "NEG": "#A3520F"}}
+BG, PANEL, LINE, TEXT, TEXT2, FOCUS, NEG = (THEMES["dark"][k] for k in ("BG", "PANEL", "LINE", "TEXT", "TEXT2", "FOCUS",
+                                                                          "NEG"))
 STOP = "#D93A2B"
 
 
@@ -141,12 +145,18 @@ QLineEdit {{ background: {BG}; border: 1px solid {LINE}; padding: 3px 6px; }}
 QTableWidget::item:selected {{ background: {LINE}; color: {TEXT}; border: 1px solid {FOCUS}; }}
 QDockWidget::title {{ background: {PANEL}; color: {TEXT2}; padding: 4px 8px; border-bottom: 1px solid {LINE}; }}
 QComboBox, QTextBrowser {{ background: {BG}; border: 1px solid {LINE}; border-radius: 2px; padding: 2px 4px; }}
-QTabBar::tab {{ background: {PANEL}; color: {TEXT2}; padding: 4px 10px; border-bottom: 1px solid {LINE}; }}
-QTabBar::tab:selected {{ color: {TEXT}; border-bottom: 1px solid {FOCUS}; }}
+QTabBar::tab {{ background: transparent; color: {TEXT2}; padding: 5px 12px; margin: 4px 2px; border-radius: 12px; }}
+QTabBar::tab:selected {{ color: {TEXT}; background: {LINE}; }}
+QTabWidget::pane {{ border: none; }}
 QStatusBar {{ background: {PANEL}; color: {TEXT2}; border-top: 1px solid {LINE}; font-family: "IBM Plex Mono", Consolas; }}
 QCheckBox::indicator {{ width: {round(pt * 1.45)}px; height: {round(pt * 1.45)}px; }}
 QCheckBox::indicator:checked {{ background: {TEXT}; border: 1px solid {TEXT}; }}
 QCheckBox::indicator:unchecked {{ background: {BG}; border: 1px solid {TEXT2}; }}
+QScrollBar:vertical {{ background: transparent; width: 8px; margin: 2px; border: none; }}
+QScrollBar::handle:vertical {{ background: {LINE}; border-radius: 3px; min-height: 30px; }}
+QScrollBar::handle:vertical:hover {{ background: {TEXT2}; }}
+QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical {{ height: 0; border: none; }}
+QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical {{ background: transparent; }}
 """
 
 
@@ -184,10 +194,16 @@ class _NoWheelCombo(QComboBox):
 TILT = (0.34, 0.55)
 
 
+def _grey(pm):
+    return QPixmap.fromImage(pm.toImage().convertToFormat(QImage.Format_Grayscale8))
+
+
 class ReliefItem(QGraphicsItem):
     """Shaded relief (data/relief, scripts/build_relief.py), already in scene km: placed, never warped at run time.
     Keeps full, half and quarter width copies and draws the smallest one that still has a pixel per screen pixel, so a
-    zoomed-out map does not resample a 3000 px image on every render."""
+    zoomed-out map does not resample a 3000 px image on every render.
+    Redesign look: drawn as grey shading. Over the MODIS image it multiplies (hill shade on the picture, z just
+    above the image); without the image the dark theme shows it muted grey, the paper theme as before."""
 
     def __init__(self):
         super().__init__()
@@ -199,7 +215,7 @@ class ReliefItem(QGraphicsItem):
                 full = QPixmap(str(data_dir() / "relief" / a["file"]))
                 if full.isNull():
                     continue
-                levels = [full]
+                levels = [_grey(full)]
                 for _ in range(2):
                     p = levels[-1]
                     levels.append(p.scaled(max(1, p.width() // 2), max(1, p.height() // 2),
@@ -208,7 +224,8 @@ class ReliefItem(QGraphicsItem):
         self._rect = QRectF()
         for r, _ in self.areas:
             self._rect = self._rect.united(r)
-        self.setZValue(-10)
+        self.over_imagery = lambda: False        # MapView: is the MODIS image on under it
+        self.setZValue(-8.5)                     # over the image (-9), under every other layer
 
     def boundingRect(self):
         return self._rect
@@ -216,12 +233,17 @@ class ReliefItem(QGraphicsItem):
     def paint(self, p, option, widget=None):
         sx = math.hypot(p.worldTransform().m11(), p.worldTransform().m12())     # device px per scene km
         p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        multiply = self.over_imagery()
+        if multiply:
+            p.setCompositionMode(QPainter.CompositionMode_Multiply)
+        elif BG == THEMES["dark"]["BG"]:
+            p.setOpacity(0.42)                   # muted grey shading on the near-black map
         for r, levels in self.areas:
             want = r.width() * sx
             pm = next((lv for lv in reversed(levels) if lv.width() >= want), levels[0])
             p.drawPixmap(r, pm, QRectF(pm.rect()))
             f = 0.08 * min(r.width(), r.height())     # soft edge: the relief fades into the map, no hard box
-            bg, clear = QColor(BG), QColor(BG)
+            bg, clear = QColor("#FFFFFF" if multiply else BG), QColor("#FFFFFF" if multiply else BG)
             clear.setAlpha(0)
             for a, b, box in ((r.topLeft(), QPointF(r.left() + f, r.top()), QRectF(r.left(), r.top(), f, r.height())),
                               (r.topRight(), QPointF(r.right() - f, r.top()), QRectF(r.right() - f, r.top(), f, r.height())),
@@ -261,10 +283,12 @@ class MapView(QGraphicsView):
         self.overlay_pt = 8                  # legend, graticule, scale, crosshair, region names; F5 sets 11
         self.tilt = False                    # perspective view (TILT), opt-in from the layers menu: it renders 2.5x
                                              # the area and warps it, ~2x slower per pan/zoom frame than flat
-        self.dashboard = None                # (left, right) screen x free between the bottom cards: no legend row
+        self.dashboard = None                # (left, right, bottom, top): the free band over the bottom cards (scale,
+                                             # legend, sources) and the y under the title; None = no cards
         self.relief = ReliefItem()
         self.scene().addItem(self.relief)
         self.basemap = basemap.Basemap(self.scene(), project, lambda: (BG, TEXT, TEXT2, self.overlay_pt))
+        self.relief.over_imagery = lambda: self.basemap.visible("imagery")
         self.out_of_view = 0                 # shown points outside the view (count_out, 150 ms after the view settles)
         self._count_timer = QTimer(self)
         self._count_timer.setSingleShot(True)
@@ -801,7 +825,7 @@ class MapView(QGraphicsView):
             k = self.overlay_pt / 8
             p.setFont(QFont("Segoe UI Variable", self.overlay_pt))
             p.setPen(QColor(TEXT))
-            ty = 130 if self.dashboard is not None else 20    # below the title and the icon buttons
+            ty = self.dashboard[3] if self.dashboard is not None else 20    # below the title and the icon buttons
             p.drawText(QRectF(cx - 158 * k, ty, 150 * k, 16 * k), Qt.AlignRight | Qt.AlignVCenter, "Aqua (MODIS) ◀")
             p.drawText(QRectF(cx + 8, ty, 170 * k, 16 * k), Qt.AlignLeft | Qt.AlignVCenter, "▶ VIIRS (S-NPP, NOAA-20)")
         self._overlays(p)                        # legend, scale, sources: screen space, never in the moving picture
@@ -902,14 +926,15 @@ class MapView(QGraphicsView):
             note += " · ML: жёлтая рамка — выше нормы, пунктир — вывод зависит от спутника"
         if self.semey:                           # Semey legend top-left, under the longitude labels
             semey_layer.draw_legend(painter, ui, self.dashboard[0] if self.dashboard is not None else 44 * k,
-                                    18 * k, BG, TEXT)
+                                    self.dashboard[3] if self.dashboard is not None else 18 * k, BG, TEXT)
         painter.setFont(ui)
         fm = painter.fontMetrics()
         legend_w = (sum(fm.horizontalAdvance(FILTER_RU[p]) + 28 * k for p in PLATFORM_STYLE)
                     + fm.horizontalAdvance(note))
         if self.burns:                           # burns legend above the scale row (between the cards when docked)
             bx = self.dashboard[0] if self.dashboard is not None else 6
-            bb = vh - 14 - 3 * QFontMetricsF(mono).height() if self.dashboard is not None else vh - 54 * k
+            bb = (self.dashboard[2] - 14 - 3 * QFontMetricsF(mono).height() if self.dashboard is not None
+                  else vh - 54 * k)
             burn_layer.draw_legend(painter, ui, bx, bb - (ctx_h + 4 if ctx_h else 0), BG, TEXT2)   # above the context row
         if self.dashboard is not None:           # the cards carry the legend; scale and sources between them
             self._scale_and_sources(painter, mono, bar, km, k, *self.dashboard)
@@ -955,16 +980,21 @@ class MapView(QGraphicsView):
                          + self.basemap.sources())
         painter.restore()
 
-    def _scale_and_sources(self, painter, mono, bar, km, k, left, right):
-        """Dashboard: scale bar (true at the bottom edge of a tilted map) and the data sources, between the cards."""
-        vh = self.viewport().height()
+    def _scale_and_sources(self, painter, mono, bar, km, k, left, right, bottom, top=0):
+        """Dashboard: scale bar (true at the bottom edge of a tilted map) and the data sources, over the cards."""
+        vh = bottom
         painter.setFont(mono)
         lh = painter.fontMetrics().height()
         y = vh - 10 - 2 * lh
         x = left
         back = QColor(BG)
-        back.setAlpha(190)
-        painter.fillRect(QRectF(left - 6, y - lh, max(10, right - left) + 6, vh - y + lh), back)
+        back.setAlpha(170)
+        band = QPainterPath()                    # a soft rounded band, like the glass cards
+        band.addRoundedRect(QRectF(left - 10, y - lh - 2, max(10, right - left) + 14, vh - y + lh + 4), 10, 10)
+        painter.save()
+        painter.setRenderHint(QPainter.Antialiasing)
+        painter.fillPath(band, back)
+        painter.restore()
         painter.setPen(QPen(QColor(TEXT), 2))
         painter.drawLine(QPointF(x, y), QPointF(x + bar, y))
         for t in (x, x + bar / 2, x + bar):
@@ -1867,38 +1897,29 @@ class MainWindow(QMainWindow):
         w = QWidget()
         w.setObjectName("sidebar")
         lay = QVBoxLayout(w)
-        lay.setContentsMargins(16, 14, 12, 14)
+        lay.setContentsMargins(16, 16, 12, 14)
         lay.setSpacing(10)
         brand = cards.label("STEPPESHIELD", 11, "TEXT", QFont.DemiBold)
         bf = brand.font()
         bf.setLetterSpacing(QFont.AbsoluteSpacing, 3)
         brand.setFont(bf)
+        brand.setFixedHeight(34)                 # level with the pill bar over the map
         lay.addWidget(brand)
-        self.pills = {}
-        for names in (("Карта", "Календарь", "Сравнение", "ИИ"), ("После пожара",)):
-            row = QHBoxLayout()
-            row.setSpacing(2)
-            for name in names:
-                b = cards.Pill(name)
-                b.clicked.connect(lambda _=False, name=name: self.show_tab(name))
-                row.addWidget(b)
-                self.pills[name] = b
-            row.addStretch(1)
-            lay.addLayout(row)
-        self.pills["Карта"].setChecked(True)
+        self.pills = {}                          # the view pills live over the map (_build_overlays)
         b = self.pills["unrecovered"] = cards.Pill("Гари, которые не восстановились")   # ecologist list (unrecovered.py)
         b.setCheckable(False)
+        b.restyle()                              # outlined: a button, not a tab
+        b.setToolTip("Список гарей, где зелень два сезона подряд ниже 90 % от уровня до пожара (измерения, не прогноз)")
         b.clicked.connect(lambda: unrecovered.open_panel(self))
         lay.addWidget(b, 0, Qt.AlignLeft)
         stops = self._stops()
-        chips = QGridLayout()                    # two rows: whole words fit the 300 px panel
+        chips = QHBoxLayout()                    # one chip per satellite: its own count in the filter
         chips.setSpacing(6)
-        self.chips = [cards.Chip(f"{len(PLATFORM_STYLE)} спутника", "Aqua, S-NPP, NOAA-20"),
-                      cards.Chip("2 прибора", "MODIS (Aqua) и VIIRS (S-NPP, NOAA-20): разный пиксель, не складываются"),
-                      cards.Chip("2 области", "Области пилота: Восток и Север (прямоугольники контракта)"),
-                      cards.Chip(f"{len(WINDOWS)} окна", "Периоды пилота:\n" + "\n".join(WINDOWS))]
-        for n, ch in enumerate(self.chips):
-            chips.addWidget(ch, n // 2, n % 2)
+        self.chips = {}
+        for plat in PLATFORM_STYLE:
+            ch = cards.Chip(plat, f"{plat}: обнаружений в фильтре (каждый спутник отдельно, не складываются)")
+            chips.addWidget(ch)
+            self.chips[plat] = ch
         lay.addLayout(chips)
         status = QHBoxLayout()
         status.setSpacing(8)
@@ -1906,16 +1927,32 @@ class MainWindow(QMainWindow):
         self.status_work = cards.StatusCard("ok", "Без остановки", "Событий остановки доставки в данных нет. Последняя "
                                             "запись в снимке: " + ", ".join(f"{p} {utc_text(last[p])}" for p in
                                                                             PLATFORM_STYLE if p in last))
-        self.status_stop = cards.StatusCard("stop", "Остановлен", "Доставка данных остановлена: " + ", ".join(
+        self.status_stop = cards.StatusCard("stop", "Остановлены", "Доставка данных остановлена: " + ", ".join(
             f"{p} с {utc_text(s)}" for p, s in stops.items()))
         self.status_work.value.setText(str(len(PLATFORM_STYLE) - len(stops)))
         self.status_stop.value.setText(str(len(stops)))
         status.addWidget(self.status_work)
         status.addWidget(self.status_stop)
         lay.addLayout(status)
-        self.passes_card = cards.Card(radius=14)
+        self.kpi_card = cards.Card(radius=18)    # "Детекций за период": the lead satellite big, every one a line
+        kl = QVBoxLayout(self.kpi_card)
+        kl.setContentsMargins(16, 12, 14, 12)
+        kl.setSpacing(4)
+        row, arrow = cards.title_row("Детекций за период", "Строки календаря периода")
+        arrow.clicked.connect(lambda: self.show_tab("Календарь"))
+        kl.addLayout(row)
+        self.kpi_big = QLabel()
+        self.kpi_big.setStyleSheet("background: transparent;")
+        self.kpi_big.setWordWrap(True)           # the other satellites wrap under the big number on a narrow column
+        kl.addWidget(self.kpi_big)
+        self.kpi_lines = cards.DayLines()
+        self.kpi_lines.setToolTip("Обнаружения по дням, у каждого спутника своя линия; разрыв — нет записей "
+                                  "(наблюдаемость неизвестна), не ноль")
+        kl.addWidget(self.kpi_lines)
+        lay.addWidget(self.kpi_card)
+        self.passes_card = cards.Card(radius=18)
         pl = QVBoxLayout(self.passes_card)
-        pl.setContentsMargins(14, 12, 14, 12)
+        pl.setContentsMargins(16, 12, 14, 12)
         row, arrow = cards.title_row("Пролёты над районом", "Шаг к следующему пролёту (Alt+→)")
         arrow.clicked.connect(lambda: self.step_pass(1))
         pl.addLayout(row)
@@ -1926,7 +1963,6 @@ class MainWindow(QMainWindow):
         pl.addWidget(self.passes_big)
         self.pass_lanes = cards.PassLanes()
         pl.addWidget(self.pass_lanes)
-        lay.addWidget(self.passes_card)
         relief = QPixmap(str(data_dir() / "relief/east.jpg"))
         grid = QGridLayout()
         grid.setSpacing(8)
@@ -1944,6 +1980,7 @@ class MainWindow(QMainWindow):
             grid.addWidget(card, k // 2, k % 2)
             self.sat_cards[plat] = card
         lay.addLayout(grid)
+        lay.addWidget(self.passes_card)          # under the satellite cards: the column scrolls on small screens
         lay.addStretch(1)
         scroll = QScrollArea()                   # small screens: the column scrolls instead of squeezing the cards
         scroll.setWidget(w)
@@ -1953,17 +1990,21 @@ class MainWindow(QMainWindow):
         scroll.setMinimumWidth(290)
         return scroll
 
+    TABS = ("Карта", "Календарь", "Сравнение", "После пожара", "ИИ-аналитик", "Данные")
+
     def show_tab(self, name):
-        """Left-column pills: Карта (map only), Календарь (full table), Сравнение (curtain), ИИ, После пожара."""
+        """Top pills: Карта (map only), Календарь (full table), Сравнение (curtain), После пожара (recovery tab),
+        ИИ-аналитик (question box), Данные (limits of the data for this filter)."""
+        name = {"ИИ": "ИИ-аналитик"}.get(name, name)
         for n, b in self.pills.items():
             b.setChecked(n == name)
         self.timeline_dock.setVisible(name == "Календарь")
         if self.curtain_box.isChecked() != (name == "Сравнение"):
             self.curtain_box.setChecked(name == "Сравнение")
-        if name in ("ИИ", "После пожара"):
+        if name in ("ИИ-аналитик", "После пожара", "Данные"):
             self.inspector_dock.show()
-            self.tabs.setCurrentIndex(1 if name == "ИИ" else 3)
-            if name == "ИИ":
+            self.tabs.setCurrentIndex({"ИИ-аналитик": 1, "Данные": 2, "После пожара": 3}[name])
+            if name == "ИИ-аналитик":
                 self.question.setFocus()
 
     def _chip_button(self, parent):
@@ -1974,10 +2015,25 @@ class MainWindow(QMainWindow):
         return b
 
     def _build_overlays(self):
-        """Cards over the map (children of the map view, so they never scroll with it)."""
+        """Cards over the map (children of the map view, so they never scroll with it): pill bar, title and chips,
+        warnings on the right, calendar and day chart at the bottom, zoom buttons, the selected point's card."""
         m = self.map
         m.mode_box.hide()                        # the map mode is in the layers menu; auto by scale stays the default
-        self.ov_title = cards.label("Мониторинг пожаров", 26, "TEXT", QFont.Light, cards.NUM)
+        self.pill_bar = cards.Card(m, radius=19, alpha=205)
+        pb = QHBoxLayout(self.pill_bar)
+        pb.setContentsMargins(4, 3, 4, 3)
+        pb.setSpacing(2)
+        tips = {"Карта": "Только карта", "Календарь": "Полная таблица календаря (Ctrl+J)",
+                "Сравнение": "Шторка: слева Aqua, справа VIIRS", "После пожара": "Восстановление гарей",
+                "ИИ-аналитик": "Вопрос ИИ о данных на экране (Ctrl+I)", "Данные": "Ограничения данных фильтра"}
+        for name in self.TABS:
+            b = cards.Pill(name)
+            b.setToolTip(tips[name])
+            b.clicked.connect(lambda _=False, name=name: self.show_tab(name))
+            pb.addWidget(b)
+            self.pills[name] = b
+        self.pills["Карта"].setChecked(True)
+        self.ov_title = cards.label("Пожары · Казахстан", 28, "TEXT", QFont.Light, cards.NUM)
         self.ov_title.setParent(m)
         self.region_chip = self._chip_button(m)
         rm = QMenu(self.region_chip)
@@ -1991,30 +2047,29 @@ class MainWindow(QMainWindow):
             pm.addAction(name, lambda name=name: self.window_box.setCurrentText(name))
         self.period_chip.setMenu(pm)
         self.period_chip.setToolTip("Период пилота (UTC)")
-        self.clock_chip = cards.label("", 8, "TEXT", family="IBM Plex Mono")
-        self.clock_chip.setParent(m)
+        self.clock_chip = QLabel(m)              # styled in _restyle_cards
         self.icon_buttons = []
         for icon, tip, slot in (("search", "Команды и поиск (Ctrl+K)", self.palette),
                                 ("layers", "Слои, режим карты, фильтры", self._layers_menu),
-                                ("bell", "Внимание: остановки данных, пустые строки", self._toggle_alerts),
+                                ("bell", "Предупреждения: остановки данных, пустые строки", self._toggle_alerts),
                                 ("help", "Справка (F1)", self.show_help)):
             b = cards.IconButton(icon, tip, m)
             b.clicked.connect(lambda _=False, slot=slot: slot())
             self.icon_buttons.append(b)
-        self.alerts_card = cards.Card(m, radius=16)
+        self.alerts_card = cards.Card(m, radius=20)
         al = QVBoxLayout(self.alerts_card)
-        al.setContentsMargins(14, 12, 14, 14)
+        al.setContentsMargins(16, 14, 16, 16)
         al.setSpacing(8)
         self.alerts_count = cards.label("0", 9, "TEXT2")
-        row, _ = cards.title_row("Внимание", right=self.alerts_count)
+        row, _ = cards.title_row("Предупреждения", right=self.alerts_count)
         al.addLayout(row)
         self.alerts_box = QVBoxLayout()
         self.alerts_box.setSpacing(8)
         al.addLayout(self.alerts_box)
         self.fire_marker = cards.FireMarker(m)
-        self.popup = cards.Card(m, radius=12)
+        self.popup = cards.Card(m, radius=16)
         pp = QVBoxLayout(self.popup)
-        pp.setContentsMargins(12, 10, 12, 10)
+        pp.setContentsMargins(14, 10, 14, 12)
         pp.setSpacing(2)
         self.popup_title, self.popup_arrow = cards.title_row("Точки за", "Строки календаря этого дня")
         self.popup_arrow.clicked.connect(lambda: self.show_tab("Календарь"))
@@ -2025,16 +2080,36 @@ class MainWindow(QMainWindow):
         self.popup_rest.setStyleSheet("background: transparent;")
         for wdg in (self.popup_sub, self.popup_big, self.popup_rest):
             pp.addWidget(wdg)
-        self.popup.setFixedWidth(150)
+        self.popup.setFixedWidth(160)
         self.popup_cell = None
+        # selected point: dashed ring on the ground and a glass card beside it (satellite, time, FRP, confidence)
+        self.det_ring = cards.DetRing(m)
+        self.det_ring.hide()
+        self.det_card = cards.Card(m, radius=18)
+        dl = QVBoxLayout(self.det_card)
+        dl.setContentsMargins(16, 12, 14, 14)
+        dl.setSpacing(2)
+        row, arrow = cards.title_row("Точка", "Карточка точки в инспекторе (F4)")
+        arrow.clicked.connect(lambda: (self.inspector_dock.show(), self.tabs.setCurrentIndex(0)))
+        self.det_title = row.itemAt(0).widget()
+        dl.addLayout(row)
+        self.det_sub = cards.label("", 8, "TEXT2")
+        self.det_big = QLabel()
+        self.det_big.setStyleSheet("background: transparent;")
+        self.det_conf = cards.label("", 8, "TEXT2", wrap=True)
+        for wdg in (self.det_sub, self.det_big, self.det_conf):
+            dl.addWidget(wdg)
+        self.det_card.setFixedWidth(220)
+        self.det_card.hide()
+        self._det_at = None
         self.zoom_pill = cards.ZoomPill(m)
         self.zoom_pill.zoom_in.connect(lambda: self._zoom(1.25))
         self.zoom_pill.zoom_out.connect(lambda: self._zoom(0.8))
         self.zoom_pill.fit.connect(m.fit)
-        self.cal_card = cards.Card(m, radius=16)
+        self.cal_card = cards.Card(m, radius=20)
         cl = QVBoxLayout(self.cal_card)
-        cl.setContentsMargins(16, 12, 16, 12)
-        row, arrow = cards.title_row("Календарь", "Полная таблица календаря (строки, файлы NASA)")
+        cl.setContentsMargins(18, 14, 18, 14)
+        row, arrow = cards.title_row("Календарь горения", "Полная таблица календаря (строки, файлы NASA)")
         arrow.clicked.connect(lambda: self.show_tab("Календарь"))
         cl.addLayout(row)
         self.cal_big = QLabel()
@@ -2043,18 +2118,18 @@ class MainWindow(QMainWindow):
         self.cal_grid = cards.CalendarGrid()
         self.cal_grid.picked.connect(self._grid_pick)
         cl.addWidget(self.cal_grid)
-        self.week_card = cards.Card(m, radius=16)
+        self.week_card = cards.Card(m, radius=20)
         wl = QVBoxLayout(self.week_card)
-        wl.setContentsMargins(16, 12, 16, 12)
-        wl.setSpacing(6)
-        row, arrow = cards.title_row("Точки за неделю", "Экспорт CSV текущего фильтра (Ctrl+E)")
+        wl.setContentsMargins(18, 14, 18, 12)
+        wl.setSpacing(4)
+        row, arrow = cards.title_row("Детекций по дням", "Экспорт CSV текущего фильтра (Ctrl+E)")
         arrow.clicked.connect(self.export_dialog)
         wl.addLayout(row)
         self.week_big = QLabel()
         self.week_big.setStyleSheet("background: transparent;")
         wl.addWidget(self.week_big)
-        self.week_bars = cards.Bars()
-        wl.addWidget(self.week_bars)
+        self.week_bars = cards.DayChart()
+        wl.addWidget(self.week_bars, 1)
         self.week_note = cards.label("Приборы не складываются", 8, "TEXT2", wrap=True)
         wl.addWidget(self.week_note)
         self.toast = cards.label("", 9, "TEXT")
@@ -2068,7 +2143,7 @@ class MainWindow(QMainWindow):
         self._restyle_cards()
 
     def _restyle_cards(self):
-        for ch in getattr(self, "chips", []):
+        for ch in getattr(self, "chips", {}).values():
             ch.restyle()
         for b in getattr(self, "pills", {}).values():
             b.restyle()
@@ -2078,26 +2153,46 @@ class MainWindow(QMainWindow):
             self.zoom_pill.restyle()
         for wdg in (self.filters_dock.widget(), self.map) if hasattr(self, "filters_dock") else (self.map,):
             cards.restyle(wdg)
-        chip = (f"QToolButton {{ color: {TEXT}; background: {PANEL}; border: 1px solid {LINE}; border-radius: 12px; "
-                f"padding: 6px 12px; font-size: 9pt; font-weight: 600; }} QToolButton::menu-indicator {{ image: none; }}")
+        edge = "rgba(255,255,255,0.10)" if BG == THEMES["dark"]["BG"] else "rgba(0,0,0,0.14)"
+        glass = QColor(PANEL)
+        glass.setAlpha(215)
+        chip = (f"QToolButton {{ color: {TEXT}; background: {glass.name(QColor.HexArgb)}; border: 1px solid {edge}; "
+                f"border-radius: 15px; padding: 6px 14px; font-size: 9pt; }} "
+                f"QToolButton::menu-indicator {{ image: none; }}")
         for b in (getattr(self, "region_chip", None), getattr(self, "period_chip", None)):
             if b is not None:
                 b.setStyleSheet(chip)
+        if hasattr(self, "clock_chip"):          # the clock sits on the map: a glass pill keeps it readable
+            self.clock_chip.setStyleSheet(f"color: {TEXT2}; background: {glass.name(QColor.HexArgb)}; border: 1px solid "
+                                          f"{edge}; border-radius: 13px; padding: 5px 12px; font-size: 8pt; "
+                                          f"font-family: '{fonts.load()}';")
         if hasattr(self, "filters_dock"):
             self.filters_dock.widget().setStyleSheet(f"QScrollArea, #sidebar {{ background: {BG}; border: none; }}")
         self.map.viewport().update()
         self.update()
 
     def _place_overlays(self):
-        """Fixed cards: title and chips top-left, icons top-right, alerts under them, calendar and week cards at the
-        bottom corners, zoom pill above the calendar card."""
+        """Pill bar and icons on top, the big title and chips under the pills, warnings top-right, calendar and day
+        chart along the bottom, zoom buttons above the calendar; scale, legend and sources in a band over the cards."""
         if not hasattr(self, "cal_card"):
             return
         m, pad = self.map, 24
         w, h = m.width(), m.height()
+        narrow = w < 1000                        # e.g. 1366 px with the inspector open
+        for name in self.TABS:
+            self.pills[name].set_compact(narrow)
+        self.pill_bar.layout().activate()
+        self.pill_bar.adjustSize()
+        self.pill_bar.move(pad, 16)
+        x = w - pad
+        for b in reversed(self.icon_buttons):
+            x -= b.width()
+            b.move(x, 16)
+            x -= 8
+        top = 16 + self.pill_bar.height() + 16
         self.ov_title.adjustSize()
-        self.ov_title.move(pad + 4, 16)
-        y = 16 + self.ov_title.height() + 8
+        self.ov_title.move(pad + 2, top)
+        y = top + self.ov_title.height() + 8
         x = pad
         for b in (self.region_chip, self.period_chip):
             b.adjustSize()
@@ -2105,37 +2200,50 @@ class MainWindow(QMainWindow):
             x += b.width() + 8
         self.clock_chip.adjustSize()
         self.clock_chip.move(x + 6, y + (self.region_chip.height() - self.clock_chip.height()) // 2)
-        x = w - pad
-        for b in reversed(self.icon_buttons):
-            x -= b.width()
-            b.move(x, 18)
-            x -= 8
-        aw = 252
-        self.alerts_card.setFixedWidth(aw)
-        lay = self.alerts_card.layout()
-        lay.activate()
-        ah = lay.totalHeightForWidth(aw) if lay.hasHeightForWidth() else -1   # wrapped lines count
-        self.alerts_card.setFixedHeight(max(ah, lay.totalSizeHint().height()))
-        self.alerts_card.move(w - pad - aw, 18 + 38 + 14)
-        cw = max(420, min(560, int(w * 0.42)))
+        under_title = y + self.region_chip.height() + 14
+        # bottom row: the calendar and the day chart side by side, the same height
+        cw = max(400 if narrow else 420, min(600, int(w * 0.46)))
         self.cal_card.setFixedWidth(cw)
         self.cal_card.adjustSize()
-        self.cal_card.move(pad, h - pad - self.cal_card.height())
-        self.week_card.setFixedWidth(aw)
-        self.week_card.adjustSize()
-        self.week_card.move(w - pad - aw, h - pad - self.week_card.height())
+        ch = max(self.cal_card.height(), 232)
+        self.cal_card.setFixedHeight(ch)
+        bottom_y = h - pad - ch
+        self.cal_card.move(pad, bottom_y)
+        ww = w - 2 * pad - cw - 16
+        self.week_card.setFixedSize(max(260, ww), ch)
+        self.week_card.move(w - pad - self.week_card.width(), bottom_y)
         self.zoom_pill.adjustSize()
-        self.zoom_pill.move(pad, self.cal_card.y() - 14 - self.zoom_pill.height())
-        free = (self.cal_card.geometry().right() + 20, self.week_card.x() - 16)
-        if m.dashboard != free:
-            m.dashboard = free
+        self.zoom_pill.move(pad, bottom_y - 14 - self.zoom_pill.height())
+        # warnings: top-right, down to the band over the bottom cards; details fold away when space is short
+        aw = 300 if w >= 1300 else 264
+        self.alerts_card.setFixedWidth(aw)
+        ay = under_title if narrow else 16 + 38 + 16     # narrow: under the title chips, never over them
+        room = bottom_y - 60 - ay
+        lay = self.alerts_card.layout()
+        items = [self.alerts_box.itemAt(i).widget() for i in range(self.alerts_box.count())]
+        for compact in (False, True):
+            for it in items:
+                if isinstance(it, cards.AlertItem):
+                    it.set_compact(compact)
+            lay.activate()
+            ah = lay.totalHeightForWidth(aw) if lay.hasHeightForWidth() else -1   # wrapped lines count
+            ah = max(ah, lay.totalSizeHint().height())
+            if ah <= room:
+                break
+        self.alerts_card.setFixedHeight(min(ah, max(room, 80)))
+        self.alerts_card.move(w - pad - aw, ay)
+        for card in (self.alerts_card, self.cal_card, self.week_card):   # over the ground marks (fire ring)
+            card.raise_()
+        band = (self.zoom_pill.geometry().right() + 24, w - pad - 4, bottom_y - 10, under_title)
+        if m.dashboard != band:
+            m.dashboard = band
             m._cache = None
             m.viewport().update()
         self._place_anchored()
 
     def _place_anchored(self):
         """Cards pinned to the ground: the fire marker on the largest fire object, the day card beside the points of
-        its calendar cell. Hidden when their spot is off screen."""
+        its calendar cell, the selected point's ring and card. Hidden when their spot is off screen."""
         if not hasattr(self, "popup"):
             return
         m = self.map
@@ -2147,8 +2255,25 @@ class MainWindow(QMainWindow):
             self.fire_marker.setVisible(view.contains(s))
         else:
             self.fire_marker.hide()
+        det = getattr(self, "_det_at", None)
+        if det is not None:
+            s = m.to_screen(QPointF(*project(*det)))
+            self.det_ring.move(round(s.x()) - 48, round(s.y()) - 48)
+            self.det_card.adjustSize()
+            x = s.x() - self.det_card.width() - 30
+            if x < 8:                            # no room on the left: the right side
+                x = s.x() + 40
+            y = min(max(70, s.y() + 10), m.height() - self.det_card.height() - 8)
+            self.det_card.move(round(x), round(y))
+            on = view.contains(s)
+            self.det_ring.setVisible(on)
+            self.det_card.setVisible(on)
+            self.det_card.raise_()
+        else:
+            self.det_ring.hide()
+            self.det_card.hide()
         at = getattr(self, "_popup_at", None)
-        if at is not None and self.popup_cell is not None:
+        if at is not None and self.popup_cell is not None and det is None:
             s = m.to_screen(QPointF(*project(*at)))
             self.popup.adjustSize()
             x = min(max(8, s.x() - self.popup.width() - 70), m.width() - self.popup.width() - 8)
@@ -2309,10 +2434,10 @@ class MainWindow(QMainWindow):
         if not hasattr(self, "cal_card"):
             return
         regions = sorted(fs.region_ids or [])
-        self.region_chip.setText("◎  " + (" + ".join(FILTER_RU[r] for r in regions) if regions else "все") + "  ⌄")
+        self.region_chip.setText((" + ".join(FILTER_RU[r] for r in regions) if regions else "все") + "   ▾")
         wfs = self._window_fs(fs)
         last = wfs.date_to - timedelta(days=1)
-        self.period_chip.setText(f"▦  {wfs.date_from:%d}–{last:%d.%m.%Y}  ⌄")
+        self.period_chip.setText(f"{wfs.date_from:%d}–{last:%d.%m.%Y}   ▾")
         self._tick()
         # status: a delivery stop counts only inside the filter's period; a satellite without rows there says so
         lo, hi = fs.date_from.isoformat(), fs.date_to.isoformat()
@@ -2333,16 +2458,42 @@ class MainWindow(QMainWindow):
         empty = sum(r["positive_count"] is None for r in self.calendar.rows)
         self.cal_big.setText(cards.big_text(len(self.calendar.rows), f" /{empty}", 22)
                              + f"<span style='color:{TEXT2}; font-size:8pt'>&nbsp;&nbsp;строк / без записей</span>")
-        # week card: each satellite's own count, the largest first
+        # day chart and KPI: each satellite's own count, the largest first; a day without records is None, not 0
         own = sorted(((p, int(self.source_counts[p])) for p in plats if self.source_counts.get(p, "").isdigit()),
                      key=lambda x: -x[1])
+        fdays = [(fs.date_from + timedelta(days=k)).isoformat() for k in range((fs.date_to - fs.date_from).days)]
+        where, params = tools._where(fs, *tools._clamp(fs), "acq_date", "region_id")
+        by = {}
+        for plat, day, n in self.conn.execute(f"SELECT platform, acq_date, count(*) FROM detection WHERE {where} "
+                                              f"GROUP BY platform, acq_date", params):
+            by[(plat, day)] = n
+        series = {p: [by.get((p, d)) for d in fdays] for p in plats if p in dict(own)}
+        for p, chip in self.chips.items():
+            n = self.source_counts.get(p, "")
+            chip.set_value(cards.num(int(n)) if n.isdigit() else ("нет" if p in fs.platforms else "выкл"), p)
+            chip.setToolTip(f"{p}: " + (f"обнаружений в фильтре {n}" if n.isdigit() else
+                                        "в фильтре нет записей — наблюдаемость неизвестна, не ноль"
+                                        if p in fs.platforms else "не выбран в фильтре")
+                            + " (каждый спутник отдельно, не складываются)")
+        last_by = dict(self.conn.execute(f"SELECT platform, max(acq_utc) FROM detection WHERE {where} "
+                                         f"GROUP BY platform", params).fetchall())
+        for p, card in self.sat_cards.items():
+            t = last_by.get(p)
+            card.set_last(f"{datetime.fromisoformat(t.replace('Z', '+00:00')) + timedelta(hours=5):%d.%m, %H:%M} "
+                          "UTC+5" if t else "нет записей в фильтре")
         if own:
             rest = "".join(f"  ·  {p} {cards.num(n)}" for p, n in own[1:])
-            self.week_big.setText(cards.big_text(cards.num(own[0][1]), f" {own[0][0]}{rest}", 22))
+            self.week_big.setText(cards.big_text(cards.num(own[0][1]), f"  {own[0][0]}", 26))
             self.week_big.setToolTip(" · ".join(f"{p}: {n}" for p, n in own) + " — каждый спутник отдельно")
+            self.kpi_big.setText(cards.big_text(cards.num(own[0][1]), f"  {own[0][0]}{rest}", 26))
+            self.kpi_big.setToolTip(self.week_big.toolTip())
         else:
-            self.week_big.setText(cards.big_text("нет", "", 22))
-        self.week_bars.set(own)
+            self.week_big.setText(cards.big_text("нет", "", 26))
+            self.kpi_big.setText(cards.big_text("нет", "  записей в фильтре", 26))
+        self.week_bars.set(own, fdays, series, own[0][0] if own else None)
+        self.week_bars.setToolTip((f"{own[0][0]} по дням: число и изменение к предыдущему дню; " if own else "")
+                                  + "тонкие линии — другие спутники, каждый свой; «нет» — нет записей, не ноль")
+        self.kpi_lines.set(fdays, series)
         self._nodata = [p for p in plats if p not in dict(own)]
         self._week_note()
         # passes card: observed passes per day over the chosen areas, lanes by time of day
@@ -2355,46 +2506,72 @@ class MainWindow(QMainWindow):
                              for p in PLATFORM_STYLE])
         for p, card in self.sat_cards.items():
             card.set_on(p in fs.platforms)
-        # alerts
+        # warnings, grouped: only existing alerts; the badge is how many rows / groups / burns an item is about
         while self.alerts_box.count():
             it = self.alerts_box.takeAt(0)
             if it.widget():
                 it.widget().hide()
                 it.widget().deleteLater()
-        items = []
-        for p, s in getattr(self, "_stops_in", {}).items():      # only a stop inside the filter's period
+        now = datetime.now(timezone.utc)
+        groups_out = []                          # (group title, [(colour, title, sub, tip, slot, badge, when)])
+        stop_items = []
+        for p, s_ in getattr(self, "_stops_in", {}).items():     # only a stop inside the filter's period
             rest = [q for q in PLATFORM_STYLE if q != p and q not in self._stops() and self.SAT_INFO[q][0] == self.SAT_INFO[p][0]]
-            items.append((cards.T["STOP"], f"{p} остановлен", f"{utc_text(s)}" + (
-                f"\n{self.SAT_INFO[p][0]} дальше: {', '.join(rest)}" if rest else ""), "", self._open_limits))
+            age = now - datetime.fromisoformat(s_.replace("Z", "+00:00"))
+            when = (f"{age.days} дн назад · " if age.days >= 1 else "") + utc_text(s_)
+            stop_items.append((cards.T["STOP"], f"{p} остановлен", f"{utc_text(s_)}" + (
+                f"\n{self.SAT_INFO[p][0]} дальше: {', '.join(rest)}" if rest else ""), "", self._open_limits, 1,
+                when))
+        if stop_items:
+            groups_out.append(("Остановки доставки", stop_items))
         groups = {}
         for r in self.calendar.rows:
             k = (r["date_utc"], r["platform"])
             groups.setdefault(k, []).append(r["positive_count"])
         blank = [k for k, v in groups.items() if all(n is None for n in v)]
+        blank_items = []
         for day, p in blank[:2]:
-            items.append((cards.T["WARN"], f"{p} · {day[8:10]}.{day[5:7]} без записей",
-                          "Наблюдаемость неизвестна — это не ноль", "",
-                          lambda day=day: self.select_day(day)))
+            blank_items.append((cards.T["WARN"], f"{p} · {day[8:10]}.{day[5:7]} без записей",
+                                "Наблюдаемость неизвестна — это не ноль", "строк календаря без записей в этот день",
+                                lambda day=day: self.select_day(day), len(groups[(day, p)]), f"{day} UTC"))
         if len(blank) > 2:
-            items.append((cards.T["WARN"], f"Ещё {len(blank) - 2} без записей", "Спутник × день: строки «нет записей»",
-                          "", lambda: self.show_tab("Календарь")))
+            blank_items.append((cards.T["WARN"], f"Ещё {len(blank) - 2} без записей",
+                                "Спутник × день: строки «нет записей»", "", lambda: self.show_tab("Календарь"),
+                                len(blank) - 2, ""))
+        if blank_items:
+            groups_out.append(("Нет записей", blank_items))
         ml = tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else []   # only with the ML layer on
         if ml:
             groups_ml = {(r["iso_week"], r["cell_i"], r["cell_j"]) for r in ml}
             sens = {(r["iso_week"], r["cell_i"], r["cell_j"]) for r in ml if r["source_sensitive"]}
             if sens:
-                items.append((cards.T["ML"], "Пик зависит от спутника", f"{len(sens)} из {len(groups_ml)} групп "
-                              "(эксперимент ML)", "", lambda: self.ml_box.setChecked(True)))
-        for color, title, sub, tip, slot in items:
-            it = cards.AlertItem(color, title, sub, tip)
-            it.clicked.connect(slot)
-            self.alerts_box.addWidget(it)
-            it.show()                            # new children of a shown card stay hidden until shown: sizing needs them
-            it.ensurePolished()
-            for lab in it.findChildren(QLabel):
-                lab.ensurePolished()
-        self.alerts_count.setText(str(len(items)))
-        self.icon_buttons[2].dot = bool(items)
+                groups_out.append(("Эксперимент ML", [(cards.T["ML"], "Пик зависит от спутника", f"{len(sens)} из "
+                                   f"{len(groups_ml)} групп (эксперимент ML)", "", lambda: self.ml_box.setChecked(True),
+                                   len(sens), "")]))
+        try:
+            n_burns = len(unrecovered.rows(self.conn))
+        except Exception:                        # a missing study file must never break the window
+            n_burns = 0
+        if n_burns:
+            groups_out.append(("После пожара", [(cards.T["STOP"], f"Гари не восстановились: {n_burns}",
+                               "Зелень два сезона подряд ниже 90 % от уровня до пожара; измерения, не прогноз", "",
+                               lambda: unrecovered.open_panel(self), n_burns, "")]))
+        n_items = 0
+        for gtitle, its in groups_out:
+            head = cards.group_title(gtitle, len(its))
+            self.alerts_box.addWidget(head)
+            head.show()
+            for color, title, sub, tip, slot, badge, when in its:
+                it = cards.AlertItem(color, title, sub, tip, badge, when)
+                it.clicked.connect(slot)
+                self.alerts_box.addWidget(it)
+                it.show()                        # new children of a shown card stay hidden until shown: sizing needs them
+                it.ensurePolished()
+                for lab in it.findChildren(QLabel):
+                    lab.ensurePolished()
+                n_items += 1
+        self.alerts_count.setText(str(n_items))
+        self.icon_buttons[2].dot = bool(n_items)
         self.icon_buttons[2].update()
         # fire marker: the fire object with the most detections (a grouping, not a count of fires)
         if getattr(self, "_fire_fs", None) != fs:  # the marker is decoration: grouped after the filter is shown
@@ -2518,6 +2695,8 @@ class MainWindow(QMainWindow):
                                                 f"{ps.end:%Y-%m-%dT%H:%M}:00Z"))
         self._pass_select(ps)
         self.inspector.setHtml(EMPTY_CARD)           # a point or row card would describe a selection that is gone
+        self._det_at = None
+        self._place_anchored()
         lit = sum(p.opacity() == 1.0 for p in self.map.points)
         self.statusBar().showMessage(f"Пролёт {k + 1} из {len(cand)}: {pass_text(ps)} · его точек на карте: {lit}",
                                      15000)
@@ -2564,6 +2743,7 @@ class MainWindow(QMainWindow):
         n_rows = self.calendar.show_rows(fs)
         n_ml = self.map.show_ml(tools.anomaly_rows(self.conn, fs) if self.ml_box.isChecked() else [])
         self.inspector.setHtml(EMPTY_CARD)                # never keep a card from the previous filter
+        self._det_at = None                               # nor the selected point's glass card
         self.recovery_view.setHtml(recovery_html(tools.get_recovery(self.conn, fs), self.conn))
         wfs = self._window_fs(fs)
         if wfs == fs:
@@ -2810,6 +2990,7 @@ class MainWindow(QMainWindow):
         conf += f" ({CONF_RU[conf]})" if conf in CONF_RU else ""
         kind = "—" if d["type"] is None else str(d["type"])
         kind += f" ({TYPE_RU[kind]})" if kind in TYPE_RU else ""
+        self._set_det_card(d, conf)
         self.inspector.setHtml(
             f"<b>{d['platform']}</b> · {when} · {FILTER_RU[d['daynight']].lower()}<br>"
             f"{d['lat']:.4f} N {d['lon']:.4f} E · ячейка 10 км i {d['cell_i']} j {d['cell_j']}<br>"
@@ -2823,6 +3004,24 @@ class MainWindow(QMainWindow):
             + self._fire_note(det_id) + "<br><br>"
             + "<br>".join(raw)
             + "<br><br>" + self._ml_note(d))
+
+    def _set_det_card(self, d, conf):
+        """The glass card beside the selected point: satellite and D/N, time (UTC+5 and UTC), FRP, confidence class."""
+        if not hasattr(self, "det_card"):
+            return
+        self.det_title.setText(f"{d['platform']} · {FILTER_RU[d['daynight']].lower()}")
+        self.det_sub.setText(f"{kz_time(d['acq_utc'])} UTC+5 · {utc_text(d['acq_utc'])}")
+        if d["frp"] is None:
+            self.det_big.setText(cards.big_text("—", "  FRP нет", 24))
+        else:
+            whole, _, frac = f"{d['frp']:.1f}".partition(".")
+            self.det_big.setText(cards.big_text(cards.num(int(whole)), f",{frac} МВт", 24))
+        self.det_big.setToolTip("Мощность излучения пожара (FRP) из файла NASA")
+        self.det_conf.setText(f"достоверность {conf} — класс продукта, не вероятность")
+        self.det_ring.color = QColor(PLATFORM_STYLE.get(d["platform"], ("", TEXT))[1])
+        self.det_ring.update()
+        self._det_at = (d["lon"], d["lat"])
+        self._place_anchored()
 
     def _fire_note(self, det_id):
         """The point's fire object (harmony.fire_objects): first and last detection, which satellites saw it, each

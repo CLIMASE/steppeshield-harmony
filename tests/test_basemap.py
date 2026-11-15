@@ -143,6 +143,8 @@ class Layers(unittest.TestCase):
         from PySide6.QtCore import QRectF, Qt
         m.fitInView(QRectF(x0, y0, x1 - x0, y1 - y0), Qt.KeepAspectRatio)
         try:
+            for k in [k for k in b.items if k != "towns"]:      # imagery is on by default (window redesign)
+                b.set_visible(m, k, False)
             base, _ = self.grab()
             for k in [k for k in b.items if k != "towns"]:
                 b.set_visible(m, k, True)

@@ -5,14 +5,20 @@ Every number on a card is one satellite's own count: satellites are never added 
 is "нет" (no records, observability unknown), never 0."""
 import math
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
+from PySide6.QtCore import QPointF, QRect, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QBrush, QColor, QFont, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QPushButton, QToolButton, QVBoxLayout, QWidget
 
-T = {"BG": "#0E0F10", "PANEL": "#17191B", "LINE": "#2A2D31", "TEXT": "#EDEDED", "TEXT2": "#8E949B",
-     "FOCUS": "#F2C200", "OK": "#3FB950", "STOP": "#D93A2B", "WARN": "#F28C28", "ML": "#9D7CF2", "dark": True}
+T = {"BG": "#0E0F11", "PANEL": "#16181B", "LINE": "#2A2D31", "TEXT": "#EDEDED", "TEXT2": "#9AA0A7",
+     "FOCUS": "#F2C200", "OK": "#3FB950", "STOP": "#D93A2B", "WARN": "#F28C28", "NEG": "#F28C28", "ML": "#9D7CF2",
+     "dark": True}
 COLORS = {"Aqua": "#F28C28", "S-NPP": "#3D8BFD", "NOAA-20": "#22B8B0"}
 UI, NUM = "Segoe UI Variable Text", "Segoe UI Variable Display"
+
+
+def css_family(family):
+    """CSS font list: the Segoe UI Variable optical sizes fall back to plain Segoe UI (which has a Light face)."""
+    return f"'{family}', 'Segoe UI'" if family in (UI, NUM) else f"'{family}', Consolas"
 
 
 def set_tokens(**kw):
@@ -38,15 +44,44 @@ def num(n):
 
 
 def big_text(main, rest="", pt=24):
-    """Rich text: a big number and a grey "/7 строк" after it."""
-    return (f"<span style='font-family:\"{NUM}\"; font-size:{pt}pt; font-weight:300; color:{T['TEXT']}'>{main}</span>"
-            f"<span style='font-family:\"{NUM}\"; font-size:{round(pt * 0.6)}pt; color:{T['TEXT2']}'>{rest}</span>")
+    """Rich text: a big light number and a grey "/7 строк" after it. A grouped number keeps its last group grey,
+    as in the mockup ("142 580"): the value is unchanged, only the tail is dimmer."""
+    main, tail = str(main), ""
+    sep = next((ch for ch in (" ", " ") if ch in main), None)     # num() groups with a narrow space
+    if sep and main.replace(sep, "").isdigit():
+        head, tail = main.rsplit(sep, 1)
+        main = head + sep
+    fam = css_family(NUM).replace("'", "\"")             # inside a style='...' attribute
+    light = f"font-family:{fam}; font-size:{pt}pt; font-weight:300"
+    return (f"<span style='{light}; color:{T['TEXT']}'>{main}</span>"
+            + (f"<span style='{light}; color:{T['TEXT2']}'>{tail}</span>" if tail else "")
+            + f"<span style='font-family:{fam}; font-size:{round(pt * 0.5)}pt; font-weight:300; "
+              f"color:{T['TEXT2']}'>{rest}</span>")
+
+
+def backdrop(widget):
+    """Frosted glass: the map picture under a card on the map, shrunk 1/14 (drawn back scaled up and smoothed it
+    reads as a blur). None when the parent is not the map or nothing is rendered yet."""
+    m = widget.parentWidget()
+    cache = getattr(m, "_cache", None)
+    if not cache or not hasattr(m, "viewport"):
+        return None
+    pm = next(iter(cache.values()))
+    dpr = pm.devicePixelRatio()
+    tl = m.viewport().mapFrom(m, widget.pos())
+    crop = pm.copy(QRect(round(tl.x() * dpr), round(tl.y() * dpr), round(widget.width() * dpr),
+                         round(widget.height() * dpr)))
+    if crop.isNull():
+        return None
+    return crop.scaled(max(1, crop.width() // 14), max(1, crop.height() // 14), Qt.IgnoreAspectRatio,
+                       Qt.SmoothTransformation)
 
 
 class Card(QFrame):
-    """Rounded translucent card; children laid out by the caller."""
+    """Rounded card; children laid out by the caller. Over the map it is frosted glass (the map blurred under it,
+    then the panel colour); in the left column it is the plain panel colour."""
 
-    def __init__(self, parent=None, radius=16, alpha=228):
+    def __init__(self, parent=None, radius=18, alpha=228):
         super().__init__(parent)
         self.radius, self.alpha = radius, alpha
         self.tint = None                     # optional colour wash (alert items)
@@ -58,10 +93,19 @@ class Card(QFrame):
         r = QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5)
         path = QPainterPath()
         path.addRoundedRect(r, self.radius, self.radius)
-        p.fillPath(path, c("PANEL", self.alpha))
+        glass = backdrop(self) if self.alpha else None
+        if glass is not None:
+            p.save()
+            p.setClipPath(path)
+            p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+            p.drawPixmap(r, glass, QRectF(glass.rect()))
+            p.restore()
+            p.fillPath(path, c("PANEL", min(self.alpha, 196 if T["dark"] else 214)))
+        else:
+            p.fillPath(path, c("PANEL", self.alpha))
         if self.tint is not None:
             p.fillPath(path, self.tint)
-        p.setPen(QPen(QColor(255, 255, 255, 20) if T["dark"] else QColor(0, 0, 0, 30), 1))
+        p.setPen(QPen(QColor(255, 255, 255, 22) if T["dark"] else QColor(0, 0, 0, 34), 1))
         p.drawPath(path)
 
 
@@ -69,7 +113,7 @@ def _css(color, pt, weight, family):
     """Label style: the app stylesheet sets font-size on every QWidget, so the size must be in the label's own
     stylesheet (setFont alone would be overridden)."""
     w = weight.value if hasattr(weight, "value") else int(weight)
-    return (f"color: {T[color]}; background: transparent; border: none; font-family: '{family}'; "
+    return (f"color: {T[color]}; background: transparent; border: none; font-family: {css_family(family)}; "
             f"font-size: {pt}pt; font-weight: {w};")
 
 
@@ -106,7 +150,7 @@ class Arrow(QToolButton):
 def title_row(text, arrow_tip=None, right=None):
     row = QHBoxLayout()
     row.setContentsMargins(0, 0, 0, 0)
-    row.addWidget(label(text, 10, "TEXT", QFont.DemiBold))
+    row.addWidget(label(text, 10, "TEXT", QFont.Normal))
     row.addStretch(1)
     if right is not None:
         row.addWidget(right)
@@ -117,36 +161,54 @@ def title_row(text, arrow_tip=None, right=None):
 
 
 class Pill(QPushButton):
-    """Tab pill of the left column (Карта, Календарь, …)."""
+    """Tab pill of the top bar (Карта, Календарь, …): the open view is a filled capsule."""
 
     def __init__(self, text):
         super().__init__(text)
         self.setCheckable(True)
         self.setCursor(Qt.PointingHandCursor)
         self.setFocusPolicy(Qt.NoFocus)
+        self.compact = False
         self.restyle()
+
+    def set_compact(self, on):
+        """Narrow map (inspector open on a small screen): less padding so the bar clears the icon buttons."""
+        if on != self.compact:
+            self.compact = on
+            self.restyle()
 
     def restyle(self):
         self.setStyleSheet(
-            f"QPushButton {{ color: {T['TEXT2']}; background: transparent; border: none; border-radius: 14px; "
-            f"padding: 6px 12px; font-family: '{UI}'; font-size: 9pt; }}"
+            f"QPushButton {{ color: {T['TEXT2'] if self.isCheckable() else T['TEXT']}; background: transparent; "
+            f"border: 1px solid {'transparent' if self.isCheckable() else c('LINE').name()}; "
+            f"border-radius: 15px; padding: {'6px 8px' if self.compact else '6px 14px'}; font-family: {css_family(UI)}; "
+            f"font-size: 9pt; }}"
             f"QPushButton:hover {{ color: {T['TEXT']}; }}"
-            f"QPushButton:checked {{ color: {T['TEXT']}; background: {c('LINE').name()}; }}")
+            f"QPushButton:checked {{ color: {T['TEXT']}; background: {c('LINE').name()}; "
+            f"border: 1px solid {c('TEXT2', 70).name(QColor.HexArgb)}; }}")
 
 
 class Chip(QLabel):
-    """Small rounded fact chip: "3 спутн."."""
+    """Rounded chip of the left column: "3 002  S-NPP" (a number and its grey name)."""
 
     def __init__(self, text, tip=""):
         super().__init__(text)
         self.setAlignment(Qt.AlignCenter)
         self.setToolTip(tip)
-        self.setMinimumHeight(30)
+        self.setMinimumHeight(34)
+        self.value = None
         self.restyle()
+
+    def set_value(self, value, name):
+        self.value = (value, name)
+        self.setText(f"<span style='color:{T['TEXT']}'>{value}</span>&nbsp;&nbsp;"
+                     f"<span style='color:{T['TEXT2']}'>{name}</span>")
 
     def restyle(self):
         self.setStyleSheet(f"color: {T['TEXT']}; background: {c('PANEL').name()}; border: 1px solid "
-                           f"{c('LINE').name()}; border-radius: 10px; padding: 0 6px; font-size: 8pt; font-weight: 600;")
+                           f"{c('LINE').name()}; border-radius: 17px; padding: 0 8px; font-size: 9pt;")
+        if self.value:
+            self.set_value(*self.value)
 
 
 class Glyph(QWidget):
@@ -251,6 +313,8 @@ class SatIllustration(QWidget):
         p.setClipPath(path)
         if self.relief is not None and not self.relief.isNull():
             p.drawPixmap(r, self.relief, QRectF(self.relief.rect()))
+            if T["dark"]:
+                p.fillPath(path, c("BG", 130))       # muted, like the map's basemap
         else:
             p.fillPath(path, c("LINE"))
         a = math.radians(self.heading)               # clockwise from north; screen y points down
@@ -283,7 +347,9 @@ class SatCard(Card):
         row, arrow = title_row(platform, f"{platform}: строки календаря этого спутника")
         arrow.clicked.connect(lambda: self.opened.emit(platform))
         lay.addLayout(row)
-        lay.addWidget(label(f"{instrument} · {year}", 7, "TEXT2", family="IBM Plex Mono"))
+        self.last = label("", 7, "TEXT2", family="IBM Plex Mono")
+        self.last.setToolTip("Последняя запись этого спутника в фильтре, время Казахстана (UTC+5)")
+        lay.addWidget(self.last)
         lay.addWidget(SatIllustration(heading, stopped, relief), 1)
         bottom = QHBoxLayout()
         self.kind = "stop" if stopped else "ok"
@@ -292,9 +358,10 @@ class SatCard(Card):
         self.badge.setToolTip(stop_text)
         bottom.addWidget(self.badge)
         bottom.addStretch(1)
-        bottom.addWidget(label(pixel, 8, "TEXT2", family="IBM Plex Mono"))
+        bottom.addWidget(label(pixel, 7, "TEXT2", family="IBM Plex Mono"))
+        bottom.itemAt(bottom.count() - 1).widget().setToolTip(f"{instrument}, на орбите с {year}; пиксель {pixel}")
         lay.addLayout(bottom)
-        self.setMinimumHeight(150)
+        self.setMinimumHeight(156)
         self.setToolTip(f"Клик — {'убрать' if self.on else 'вернуть'} {platform} в фильтре")
 
     BADGE = {"ok": ("Без остановки", "OK"), "stop": ("Остановлен", "STOP"), "none": ("Нет данных", "TEXT2")}
@@ -306,11 +373,17 @@ class SatCard(Card):
         self.badge.setToolTip(tip)
         self.restyle()
 
+    def set_last(self, text):
+        self.last.setText(text)
+
     def restyle(self):
-        col = T[self.BADGE[self.kind][1]]
-        bg = QColor(col).darker(300) if T["dark"] else QColor(col).lighter(185)
-        self.badge.setStyleSheet(f"color: {col if T['dark'] else QColor(col).darker(140).name()}; background: {bg.name()}; "
-                                 f"border-radius: 6px; padding: 2px 6px; font-size: 7pt; font-weight: 600;")
+        """Outlined status pill, as in the mockup; the text colour keeps 4.5:1 on the card in both themes."""
+        col = QColor(T[self.BADGE[self.kind][1]])
+        txt = col.lighter(135) if T["dark"] and self.kind == "stop" else col if T["dark"] else col.darker(165)
+        edge = QColor(txt)
+        edge.setAlpha(120)
+        self.badge.setStyleSheet(f"color: {txt.name()}; background: transparent; border: 1px solid "
+                                 f"{edge.name(QColor.HexArgb)}; border-radius: 9px; padding: 1px 8px; font-size: 7pt;")
 
     def set_on(self, on):
         self.on = on
@@ -381,7 +454,7 @@ class CalendarGrid(QWidget):
                 cell = QRectF(lw + k * cw + 2, y + 1, cw - 4, rh - 4)
                 v = self.cells.get((d, dn, plat), "absent")
                 path = QPainterPath()
-                path.addRoundedRect(cell, 4, 4)
+                path.addRoundedRect(cell, 6, 6)
                 if v is None:                    # no records: hatched, never a zero
                     p.fillPath(path, c("LINE", 150))
                     p.save()
@@ -396,7 +469,7 @@ class CalendarGrid(QWidget):
                     p.drawText(cell, Qt.AlignCenter, "—")
                 else:
                     col = QColor(COLORS.get(plat, T["TEXT"]))
-                    col.setAlpha(60 + round(150 * math.log1p(v) / math.log1p(top_n)) if v else 50)
+                    col.setAlpha(34 + round(116 * math.log1p(v) / math.log1p(top_n)) if v else 34)
                     p.fillPath(path, col)
                     p.setPen(c("TEXT"))
                     p.drawText(cell, Qt.AlignCenter, num(v))
@@ -430,67 +503,190 @@ class CalendarGrid(QWidget):
             self.picked.emit(*hit)
 
 
-class Bars(QWidget):
-    """"Точки за неделю" bars: one per satellite, length on one log scale, never stacked."""
+def _day_label(d):
+    return f"{d[8:10]}.{d[5:7]}"
+
+
+class DayLines(QWidget):
+    """Left KPI card chart: one line per satellite over the days of the period, each on the same linear scale but
+    never added up. A day without records is a gap in the line (unknown), never a drop to zero."""
 
     def __init__(self):
         super().__init__()
-        self.items = []
-        self.setMinimumHeight(40)
+        self.days, self.series = [], {}
+        self.setMinimumHeight(112)
 
-    def set(self, items):
-        self.items = items
-        self.setMinimumHeight(20 * len(items))
+    def set(self, days, series):
+        self.days, self.series = days, series
         self.update()
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
-        p.setFont(font(8, QFont.DemiBold))
-        top = max([n for _, n in self.items if n] + [1])
-        x0 = 70
-        for k, (plat, n) in enumerate(self.items):
-            y = k * 20
+        p.setFont(font(7))
+        fm = p.fontMetrics()
+        vals = [v for s in self.series.values() for v in s if v]
+        top = max(vals + [1])
+        x0, x1, y0, y1 = 2, self.width() - 34, 8, self.height() - 18
+        p.setPen(QPen(c("TEXT2", 110), 1, Qt.DashLine))            # the period's highest daily value
+        p.drawLine(QPointF(x0, y0), QPointF(x1, y0))
+        p.setPen(QPen(c("LINE"), 1))
+        p.drawLine(QPointF(x0, y1), QPointF(x1, y1))
+        p.setPen(c("TEXT2"))
+        p.drawText(QRectF(x1 + 4, y0 - 7, 34, 14), Qt.AlignLeft | Qt.AlignVCenter, num(top))
+        p.drawText(QRectF(x1 + 4, y1 - 7, 34, 14), Qt.AlignLeft | Qt.AlignVCenter, "0")
+        n = len(self.days)
+        if not n:
+            return
+        xs = [x0 + (x1 - x0) * (k + 0.5) / n for k in range(n)]
+        step = max(1, math.ceil(n / max(1, (x1 - x0) // (fm.horizontalAdvance("00.00") + 8))))
+        for k in range(0, n, step):
+            p.drawText(QRectF(xs[k] - 20, y1 + 3, 40, 13), Qt.AlignCenter, _day_label(self.days[k]))
+        for plat, vs in self.series.items():
+            col = QColor(COLORS.get(plat, T["TEXT"]))
+            p.setPen(QPen(col, 1.5, Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin))
+            pts = [None if not v else QPointF(xs[k], y1 - (y1 - y0) * v / top) for k, v in enumerate(vs)]
+            for a_, b_ in zip(pts, pts[1:]):
+                if a_ is not None and b_ is not None:
+                    p.drawLine(a_, b_)
+            p.setBrush(c("PANEL"))
+            for pt in pts:
+                if pt is not None:
+                    p.drawEllipse(pt, 2.6, 2.6)
+
+
+class DayChart(QWidget):
+    """Bottom chart card "Детекций по дням": one satellite (the lead one, named on the card) per day — its value over
+    a light bar at that height and the change from the day before; the other satellites as thin lines behind, each
+    its own. A day without records says "нет", and no change is computed across it."""
+
+    def __init__(self):
+        super().__init__()
+        self.items, self.days, self.series, self.lead = [], [], {}, None
+        self.setMinimumHeight(104)
+        self.setToolTip("Логарифмическая шкала; числа — точные значения")
+
+    def set(self, items, days=(), series=None, lead=None):
+        """items: [(platform, total)] each satellite's own total, largest first (never a sum)."""
+        self.items, self.days, self.series = items, list(days), series or {}
+        self.lead = lead if lead in self.series else (items[0][0] if items else None)
+        self.update()
+
+    @staticmethod
+    def _y(v, top, y0, y1):
+        """Log scale: one big day must not flatten the others (the labels carry the exact values)."""
+        return y1 - (y1 - y0) * math.log1p(v) / math.log1p(top)
+
+    @staticmethod
+    def delta(prev, cur):
+        """Change from the day before in %, or None when either day has no records."""
+        if not prev or not cur:
+            return None
+        return round(100 * (cur - prev) / prev)
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        n = len(self.days)
+        if not n or self.lead is None:
+            return
+        vals = [v for s in self.series.values() for v in s if v]
+        top = max(vals + [1])
+        x0, x1, y0, y1 = 0, self.width(), 20, self.height() - 34    # log scale: no axis, every value is labelled
+        cw = (x1 - x0) / n
+        for k in range(1, n):                                      # day separators, as the mockup's thin ticks
+            p.setPen(QPen(c("LINE"), 1, Qt.DotLine))
+            p.drawLine(QPointF(x0 + k * cw, y0), QPointF(x0 + k * cw, y1))
+        for plat, vs in self.series.items():                       # the others, faint, each its own line
+            if plat == self.lead:
+                continue
+            col = QColor(COLORS.get(plat, T["TEXT"]))
+            col.setAlpha(150)
+            p.setPen(QPen(col, 1.2))
+            pts = [None if not v else QPointF(x0 + (k + 0.5) * cw, self._y(v, top, y0, y1)) for k, v in enumerate(vs)]
+            for a_, b_ in zip(pts, pts[1:]):
+                if a_ is not None and b_ is not None:
+                    p.drawLine(a_, b_)
+        lead = self.series[self.lead]
+        for k, v in enumerate(lead):
+            x = x0 + k * cw
+            if not v:
+                p.setPen(c("TEXT2"))
+                p.setFont(font(8))
+                p.drawText(QRectF(x + 4, y1 - 18, cw - 6, 16), Qt.AlignLeft | Qt.AlignVCenter, "нет")
+                continue
+            y = self._y(v, top, y0, y1)
+            d = self.delta(lead[k - 1] if k else None, v)
+            up = d is None or d >= 0
+            p.setPen(QPen(c("TEXT") if up else c("NEG"), 2, Qt.SolidLine, Qt.FlatCap))
+            p.drawLine(QPointF(x + 4, y), QPointF(x + cw - 4, y))
+            p.setFont(font(9, QFont.Light, NUM))
             p.setPen(c("TEXT"))
-            p.drawText(QRectF(0, y, x0, 16), Qt.AlignLeft | Qt.AlignVCenter, plat)
-            track = QRectF(x0, y + 6, self.width() - x0 - 2, 4)
-            p.setPen(Qt.NoPen)
-            p.setBrush(c("LINE"))
-            p.drawRoundedRect(track, 2, 2)
-            if n:
-                w = track.width() * math.log1p(n) / math.log1p(top)
-                p.setBrush(QColor(COLORS.get(plat, T["TEXT"])))
-                p.drawRoundedRect(QRectF(track.x(), track.y(), w, 4), 2, 2)
+            p.drawText(QRectF(x + 4, y - 18, cw - 6, 16), Qt.AlignLeft | Qt.AlignBottom, num(v))
+            p.setFont(font(7))
+            p.setPen(c("TEXT2") if up else c("NEG"))
+            p.drawText(QRectF(x + 4, y + 2, cw - 6, 13), Qt.AlignLeft | Qt.AlignTop,
+                       "—" if d is None else (f"{d:+d}%" if cw < 56 else f"{d:+d} %").replace("-", "−"))
+        p.setFont(font(7))
+        p.setPen(c("TEXT2"))
+        for k, day in enumerate(self.days):
+            p.drawText(QRectF(x0 + k * cw + 4, self.height() - 13, cw - 6, 13), Qt.AlignLeft | Qt.AlignVCenter,
+                       _day_label(day))
+
+
+def group_title(text, count):
+    """Warnings group header: "Остановки доставки  (1)"."""
+    return label(f"{text}<span style='color:{T['TEXT2']}'>&nbsp;&nbsp;({count})</span>", 9, "TEXT")
 
 
 class AlertItem(Card):
+    """One warning: a numbered badge (how many rows or objects it is about), the title, when, and the details.
+    Tinted with its colour (stop red, empty orange, ML violet) over a dark brown, as in the mockup."""
     clicked = Signal()
 
-    def __init__(self, color, title, sub, tip=""):
-        super().__init__(radius=10, alpha=0)
+    def __init__(self, color, title, sub, tip="", badge=None, when=""):
+        super().__init__(radius=14, alpha=0)
         self.color = color
         tint = QColor(color)
-        tint.setAlpha(55 if color == T["STOP"] else 22)
+        tint.setAlpha(46 if T["dark"] else 30)
         self.tint = tint
         self.setCursor(Qt.PointingHandCursor)
         self.setToolTip(tip)
         lay = QVBoxLayout(self)
-        lay.setContentsMargins(12, 8, 12, 8)
-        lay.setSpacing(3)
+        lay.setContentsMargins(12, 9, 12, 10)
+        lay.setSpacing(2)
         top = QHBoxLayout()
-        dot = QLabel("●")
-        dot.setStyleSheet(f"color: {color}; background: transparent; font-size: 8pt;")
-        top.addWidget(dot)
-        top.addWidget(label(title, 9, "TEXT", QFont.DemiBold), 1)
+        top.setSpacing(8)
+        b = QLabel("" if badge is None else str(badge))
+        dark_text = QColor(color).lightness() > 120               # white on red, dark on orange / violet: 4.5:1
+        b.setStyleSheet(f"color: {'#16181B' if dark_text else '#FFFFFF'}; background: {color}; border-radius: 8px; "
+                        f"padding: 0 5px; font-size: 7pt; font-weight: 600; min-width: 6px;")
+        b.setFixedHeight(16)
+        b.setAlignment(Qt.AlignCenter)
+        top.addWidget(b, 0, Qt.AlignTop)
+        top.addWidget(label(title, 9, "TEXT", wrap=True), 1)
         lay.addLayout(top)
-        lay.addWidget(label(sub, 8, "TEXT2", wrap=True))
+        self.when = label(when, 7, "TEXT2")
+        self.when.setContentsMargins(24, 0, 0, 0)
+        if when:
+            lay.addWidget(self.when)
+        self.sub = label(sub, 8, "TEXT2", wrap=True)
+        self.sub.setContentsMargins(24, 2, 0, 0)
+        if sub:
+            lay.addWidget(self.sub)
+
+    def set_compact(self, on):
+        """Short of room (small screens): the details go to the tooltip, the title and badge stay."""
+        self.sub.setVisible(not on and bool(self.sub.text()))
+        if on and self.sub.text() and self.sub.text() not in self.toolTip():
+            self.setToolTip((self.toolTip() + "\n" if self.toolTip() else "") + self.sub.text())
 
     def paintEvent(self, e):
         p = QPainter(self)
         p.setRenderHint(QPainter.Antialiasing)
         path = QPainterPath()
         path.addRoundedRect(QRectF(self.rect()).adjusted(0.5, 0.5, -0.5, -0.5), self.radius, self.radius)
-        p.fillPath(path, c("LINE", 120))
+        p.fillPath(path, QColor(58, 40, 36, 150) if T["dark"] else QColor(120, 70, 50, 26))
         p.fillPath(path, self.tint)
 
     def mouseReleaseEvent(self, e):
@@ -555,15 +751,15 @@ class IconButton(QToolButton):
         self.update()
 
 
-class ZoomPill(Card):
-    """+ / fit / − buttons in one rounded pill."""
+class ZoomPill(QWidget):
+    """+ / fit / − as three small round glass buttons."""
     zoom_in, zoom_out, fit = Signal(), Signal(), Signal()
 
     def __init__(self, parent=None):
-        super().__init__(parent, radius=19, alpha=215)
+        super().__init__(parent)
         lay = QHBoxLayout(self)
-        lay.setContentsMargins(6, 2, 6, 2)
-        lay.setSpacing(2)
+        lay.setContentsMargins(0, 0, 0, 0)
+        lay.setSpacing(8)
         self.buttons = []
         for text, sig, tip in (("+", self.zoom_in, "Приблизить"), ("⌖", self.fit, "Показать все точки фильтра"),
                                ("−", self.zoom_out, "Отдалить")):
@@ -572,17 +768,19 @@ class ZoomPill(Card):
             b.setToolTip(tip)
             b.setCursor(Qt.PointingHandCursor)
             b.setFocusPolicy(Qt.NoFocus)
-            b.setFixedSize(30, 30)
+            b.setFixedSize(34, 34)
             b.clicked.connect(sig.emit)
             lay.addWidget(b)
             self.buttons.append(b)
         self.restyle()
-        self.setFixedHeight(38)
+        self.setFixedHeight(34)
 
     def restyle(self):
+        edge = "rgba(255,255,255,0.10)" if T["dark"] else "rgba(0,0,0,0.14)"
         for b in self.buttons:
-            b.setStyleSheet(f"QToolButton {{ color: {T['TEXT']}; border: none; background: transparent; "
-                            f"font-size: 13pt; }} QToolButton:hover {{ color: {T['FOCUS']}; }}")
+            b.setStyleSheet(f"QToolButton {{ color: {T['TEXT']}; border: 1px solid {edge}; border-radius: 17px; "
+                            f"background: {c('PANEL', 205).name(QColor.HexArgb)}; font-size: 12pt; }} "
+                            f"QToolButton:hover {{ color: {T['FOCUS']}; }}")
 
 
 class FireMarker(QWidget):
@@ -611,3 +809,24 @@ class FireMarker(QWidget):
         flame.cubicTo(cx - 1, cy, cx + 1, cy - 4, cx, cy - 8)
         p.setBrush(QColor("#1A1A1A"))
         p.drawPath(flame)
+
+
+class DetRing(QWidget):
+    """Selected detection: a small light disc in a dashed radius circle (the mockup's selected-object mark)."""
+
+    def __init__(self, parent=None):
+        super().__init__(parent)
+        self.setFixedSize(96, 96)
+        self.setAttribute(Qt.WA_TransparentForMouseEvents)
+        self.color = QColor("#FFFFFF")
+
+    def paintEvent(self, e):
+        p = QPainter(self)
+        p.setRenderHint(QPainter.Antialiasing)
+        cx = cy = 48
+        p.setPen(QPen(QColor(255, 255, 255, 170) if T["dark"] else QColor(0, 0, 0, 150), 1, Qt.DashLine))
+        p.setBrush(QColor(255, 255, 255, 22) if T["dark"] else QColor(0, 0, 0, 14))
+        p.drawEllipse(QPointF(cx, cy), 44, 44)
+        p.setPen(QPen(QColor("#FFFFFF"), 2))
+        p.setBrush(self.color)
+        p.drawEllipse(QPointF(cx, cy), 7, 7)
