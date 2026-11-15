@@ -16,6 +16,7 @@
 | `refs/heads/claude/imagery-basemap-f92ffe` | 054b660 | c5d4389 | DECISIONS.md, app.py |
 | `refs/heads/claude/shapefile-export-afcb5c` | bfd178e | 652db9e | DECISIONS.md, STATUS.md, unrecovered.py |
 | `refs/heads/claude/recovery-range-2a71aa` | d9308d1 | 683010b | DECISIONS.md |
+| `refs/heads/claude/data-refresh-e63c50` (повторно, новый коммит) | cef7cd8 | ea5e5de | нет |
 
 Как решены конфликты: везде оставлены обе стороны.
 - `app.py`: строки импорта объединены; `self.semey` и `self.burns` рядом; в меню слоёв сначала контекстные слои (населённые пункты, реки, лес), потом Семей, ML, гари, шторка.
@@ -26,6 +27,7 @@
   - imagery-basemap уже содержала burns-layer. В конфликтах `app.py` и `DECISIONS.md` были только дубли строк из burns-layer и basemap-layers; оставлена версия интеграции. Свой код слоя «Снимок MODIS (лето)» ветка подключает через `basemap.LAYERS`, а `app.py` в её коммите не менялся.
   - shapefile-export: взяты её строки в `DECISIONS.md` (исправленная строка про GeoJSON и новая про Shapefile) и в `STATUS.md` (GeoJSON, Shapefile). В `unrecovered.py` взята функция `to_shapefile_zip`, а источник в метаданных оставлен `data/ml/burns_veg2_v1.json` (после правки 1).
   - recovery-range: одна новая строка в `DECISIONS.md`, интерфейс не меняется.
+- data-refresh, cef7cd8 (проверка обновления в настоящем окне, тест Ctrl+R, `docs/refresh/`, `scripts/check_refresh_window.py`): влита без конфликтов. В `refresh.py` изменение одно: `fetch=None`, по умолчанию берётся `http_fetch`.
 
 Сочетания клавиш: Ctrl+E (экспорт) и Ctrl+R (обновить данные) — по одному разу, повторов нет.
 
@@ -40,7 +42,7 @@
 ## Тесты
 
 `QT_QPA_PLATFORM=offscreen python -X utf8 -m unittest discover -s tests`, запуск после каждого слияния:
-222 (main) → 237 → 263 → 270 (первые 7 веток и 3 правки) → 273 (imagery) → 279 (shapefile) → **285 OK** (recovery-range, итог).
+222 (main) → 237 → 263 → 270 (первые 7 веток и 3 правки) → 273 (imagery) → 279 (shapefile) → 285 (recovery-range) → **286 OK** (data-refresh cef7cd8, итог).
 
 ## Проверка вместе (на копии базы)
 
