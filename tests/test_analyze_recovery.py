@@ -59,6 +59,9 @@ class Pure(unittest.TestCase):
         self.assertIsNone(ar.hypotheses(lone, {}, {})["H4"]["verdict"])      # no forest point judged: no verdict
         hi = {"f": {"status": "recovering", "tau": 0.02, "deficit": {2026: 0.05}, "landcover_before": "forest"}}
         self.assertEqual(ar.hypotheses(hi, {"f": 700.0}, {})["H2"]["verdict"], "supported")
+        self.assertIsNone(ar.hypotheses(hi, {}, {})["H4"]["verdict"])   # class after the fire unknown: no verdict
+        hi["f"]["landcover_now"] = "forest"
+        self.assertEqual(ar.hypotheses(hi, {}, {})["H4"]["verdict"], "refuted")
 
 
 class OnSyntheticBurn(unittest.TestCase):
