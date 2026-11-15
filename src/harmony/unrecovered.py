@@ -93,11 +93,22 @@ def to_csv(items):
 
 def to_geojson(items):
     """GeoJSON bytes (RFC 7946, [lon, lat]) with the same rows and fields as to_csv."""
-    from .export import collection, geojson_bytes, point
+    from .export import geojson_bytes
+    return geojson_bytes(_fc(items))
+
+
+def _fc(items):
+    from .export import collection, point
     feats = [point(r["lon"], r["lat"], {**{c: r[c] for c in COLUMNS if c not in ("lat", "lon")},
                                        "description_ru": f"Гарь {r['fire_year']} не восстановилась: {green_text(r)}"})
              for r in items]
-    return geojson_bytes(collection(feats, "HARMONY: ml/veg2 rows.csv + DB recovery_result", RULE_RU))
+    return collection(feats, "HARMONY: ml/veg2 rows.csv + DB recovery_result", RULE_RU)
+
+
+def to_shapefile_zip(items):
+    """Shapefile set in one .zip (shapefile.py) with the same rows and fields as to_geojson."""
+    from .shapefile import zip_bytes
+    return zip_bytes(_fc(items), "harmony_unrecovered_burns")
 
 
 def green_text(r):
@@ -180,9 +191,10 @@ def open_panel(win):
     dlg.finished.connect(lambda _: marker and win.map.scene().removeItem(marker[0]))
 
     def export_file(kind="csv"):
-        ext, conv = {"csv": ("csv", to_csv), "geojson": ("geojson", to_geojson)}[kind]
-        path, _ = QFileDialog.getSaveFileName(dlg, f"Экспорт {ext.upper()}", f"harmony_unrecovered_burns.{ext}",
-                                              f"{ext.upper()} (*.{ext})")
+        ext, conv, label = {"csv": ("csv", to_csv, "CSV"), "geojson": ("geojson", to_geojson, "GeoJSON"),
+                            "shp": ("zip", to_shapefile_zip, "Shapefile .zip")}[kind]
+        path, _ = QFileDialog.getSaveFileName(dlg, f"Экспорт {label}", f"harmony_unrecovered_burns.{ext}",
+                                              f"{label} (*.{ext})")
         if path:
             try:
                 Path(path).write_bytes(conv(items))
@@ -196,15 +208,19 @@ def open_panel(win):
     exp_geo = QPushButton("Экспорт GeoJSON")
     exp_geo.setToolTip("Точки WGS84 для QGIS / ArcGIS")
     exp_geo.clicked.connect(lambda: export_file("geojson"))
+    exp_shp = QPushButton("Экспорт Shapefile")
+    exp_shp.setToolTip("Один .zip: .shp/.shx/.dbf/.prj/.cpg, WGS84; QGIS / ArcGIS открывают его напрямую")
+    exp_shp.clicked.connect(lambda: export_file("shp"))
     close = QPushButton("Закрыть")
     close.clicked.connect(dlg.close)
     btns.addStretch(1)
     btns.addWidget(exp)
     btns.addWidget(exp_geo)
+    btns.addWidget(exp_shp)
     btns.addWidget(close)
     lay.addLayout(btns)
     dlg.table, dlg.items, dlg.centre, dlg.export_button, dlg.marker = table, items, centre, exp, marker
-    dlg.geojson_button = exp_geo
+    dlg.geojson_button, dlg.shapefile_button = exp_geo, exp_shp
     dlg.resize(760, 460)
     dlg.show()
     return dlg

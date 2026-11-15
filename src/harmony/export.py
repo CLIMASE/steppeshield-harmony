@@ -76,7 +76,7 @@ def write(fs, folder):
 
 
 # ---- GeoJSON (RFC 7946): WGS84, [lon, lat], UTF-8; opens in QGIS / ArcGIS ------------------------------------------
-# No Shapefile: pyshp is not installed and no dependency is added (DECISIONS.md 2026-11-15); QGIS saves GeoJSON as SHP.
+# Shapefile: the same layers as one .zip each, by the stdlib writer in shapefile.py (DECISIONS.md 2026-11-15).
 GEOJSON_FILES = ("detections.geojson", "burns_recovery.geojson", "recovery_points.geojson")
 
 
@@ -151,14 +151,21 @@ def recovery_points_geojson(conn):
     return collection(feats, "HARMONY DB recovery_point", "Точки исследования восстановления гарей")
 
 
-def write_geojson(fs, folder, conn=None):
-    """detections.geojson always; burns_recovery / recovery_points only when that data exists. Returns paths."""
+def _layers(fs, conn):
+    fcs = (detections_geojson(fs), burns_geojson(), recovery_points_geojson(conn) if conn is not None else None)
+    return [(name.removesuffix(".geojson"), fc) for name, fc in zip(GEOJSON_FILES, fcs) if fc is not None]
+
+
+def write_geojson(fs, folder, conn=None, shapefile=False):
+    """detections.geojson always; burns_recovery / recovery_points only when that data exists. With shapefile=True
+    the same layers go to <layer>_shp.zip instead. Returns paths."""
+    from . import shapefile as shp
     folder = Path(folder)
     folder.mkdir(parents=True, exist_ok=True)
     out = []
-    for name, fc in zip(GEOJSON_FILES, (detections_geojson(fs), burns_geojson(),
-                                        recovery_points_geojson(conn) if conn is not None else None)):
-        if fc is not None:
-            (folder / name).write_bytes(geojson_bytes(fc))
-            out.append(folder / name)
+    for stem, fc in _layers(fs, conn):
+        name, data = (f"{stem}_shp.zip", shp.zip_bytes(fc, stem)) if shapefile else (f"{stem}.geojson",
+                                                                                    geojson_bytes(fc))
+        (folder / name).write_bytes(data)
+        out.append(folder / name)
     return out

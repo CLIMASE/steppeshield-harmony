@@ -1705,7 +1705,7 @@ class MainWindow(QMainWindow):
         cmds += [(f"{'снять' if cb.isChecked() else 'включить'} {FILTER_RU[k]}", lambda cb=cb: cb.setChecked(not cb.isChecked()))
                  for k, cb in self.checks.items()]
         cmds += [("весь период окна", lambda: self.set_day_range(None)),
-                 ("экспорт CSV/JSON/GeoJSON (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
+                 ("экспорт CSV/JSON/GeoJSON/Shapefile (Ctrl+E)", self.export_dialog), ("справка PDF (Ctrl+P)", self.report_dialog),
                  ("презентация (F5)", self.presentation), ("фокус: только карта (F11)", self.focus_mode),
                  ("слой «Эксперимент ML»", lambda: self.ml_box.setChecked(not self.ml_box.isChecked())),
                  ("шторка спутников (Aqua | VIIRS)", lambda: self.curtain_box.setChecked(not self.curtain_box.isChecked())),
@@ -2167,7 +2167,7 @@ class MainWindow(QMainWindow):
         for k in ("D", "N", "standard", "nrt"):
             check(FILTER_RU[k], self.checks[k].isChecked(), self.checks[k].setChecked, self.checks[k].toolTip())
         menu.addSeparator()
-        menu.addAction("Экспорт CSV/JSON/GeoJSON… (Ctrl+E)", self.export_dialog)
+        menu.addAction("Экспорт CSV/JSON/GeoJSON/Shapefile… (Ctrl+E)", self.export_dialog)
         menu.addAction("Справка PDF… (Ctrl+P)", self.report_dialog)
         menu.addAction("Презентация (F5)", self.presentation)
         menu.addAction("О программе", self.show_about)
@@ -2367,7 +2367,7 @@ class MainWindow(QMainWindow):
         lay.addWidget(self.curtain_box)
         lay.addStretch(1)
         self.export_btn = QPushButton("Экспорт…")
-        self.export_btn.setToolTip("CSV + metadata.json + trace.json + GeoJSON (QGIS/ArcGIS) текущего фильтра (Ctrl+E)")
+        self.export_btn.setToolTip("CSV + metadata.json + trace.json, GeoJSON или Shapefile (QGIS/ArcGIS) текущего фильтра (Ctrl+E)")
         self.export_btn.clicked.connect(self.export_dialog)
         lay.addWidget(self.export_btn)
         self.report_btn = QPushButton("Справка PDF…")
@@ -2491,17 +2491,28 @@ class MainWindow(QMainWindow):
                                                   for i in range(n_rows))}
         self._update_cards(fs)
 
-    def export_to(self, folder):
-        """Write calendar.csv, metadata.json, trace.json and the GeoJSON files for the current filter."""
-        files = export.write(self.bus.fs, folder) + export.write_geojson(self.bus.fs, folder, self.conn)
-        self.statusBar().showMessage(f"Экспорт, файлов: {len(files)} (CSV, JSON, GeoJSON) в {folder}", 8000)
+    EXPORT_FORMATS = ("CSV + metadata.json + trace.json", "GeoJSON (QGIS / ArcGIS)", "Shapefile .zip (QGIS / ArcGIS)",
+                      "Все форматы")
+
+    def export_to(self, folder, fmt=3):
+        """Write the current filter in format EXPORT_FORMATS[fmt]: CSV trio, GeoJSON files, Shapefile zips or all."""
+        fs, files = self.bus.fs, []
+        if fmt in (0, 3):
+            files += export.write(fs, folder)
+        if fmt in (1, 3):
+            files += export.write_geojson(fs, folder, self.conn)
+        if fmt in (2, 3):
+            files += export.write_geojson(fs, folder, self.conn, shapefile=True)
+        self.statusBar().showMessage(f"Экспорт, файлов: {len(files)} ({self.EXPORT_FORMATS[fmt]}) в {folder}", 8000)
         return files
 
     def export_dialog(self):
-        folder = QFileDialog.getExistingDirectory(self, "Папка для экспорта")
+        from PySide6.QtWidgets import QInputDialog
+        item, ok = QInputDialog.getItem(self, "Экспорт текущего фильтра", "Формат:", list(self.EXPORT_FORMATS), 3, False)
+        folder = ok and QFileDialog.getExistingDirectory(self, "Папка для экспорта")
         if folder:
             try:
-                self.export_to(folder)
+                self.export_to(folder, self.EXPORT_FORMATS.index(item))
             except Exception as e:   # a Qt slot must not die silently; show the reason
                 QMessageBox.warning(self, "Экспорт", f"Не удалось сохранить: {e}")
 
