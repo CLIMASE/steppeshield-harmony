@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>SteppeShield HARMONY — стенд РҒЖК</title>
+<!-- A1 portrait 594 x 841 mm. Numbers: rgzhk_work_ru.md (sources there). Built to PDF by build.py. -->
+<style>
+  @page { size: 594mm 841mm; margin: 0; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; width: 594mm; height: 841mm; background: #fff; color: #1b1f23;
+               font-family: "Segoe UI", Arial, sans-serif; }
+  .poster { width: 594mm; height: 841mm; padding: 18mm 18mm 14mm; display: flex; flex-direction: column; gap: 7mm; }
+  header { border-bottom: 2.5mm solid #1b1f23; padding-bottom: 6mm; }
+  header h1 { margin: 0; font-size: 30mm; line-height: 1; letter-spacing: -0.5mm; }
+  header p { margin: 4mm 0 0; font-size: 11.5mm; color: #3b4148; line-height: 1.2; }
+  header .meta { font-size: 7.5mm; color: #5b636b; margin-top: 3mm; }
+  h2 { margin: 0 0 4mm; font-size: 12mm; display: flex; align-items: baseline; gap: 4mm; }
+  h2 .n { display: inline-block; background: #1b1f23; color: #fff; border-radius: 50%; width: 13mm; height: 13mm;
+          text-align: center; line-height: 13mm; font-size: 8.5mm; flex: none; }
+  p, li { font-size: 8mm; line-height: 1.3; margin: 0; }
+  ul { margin: 0; padding-left: 9mm; display: flex; flex-direction: column; gap: 2mm; }
+  .row { display: grid; gap: 9mm; }
+  .two { grid-template-columns: 1fr 1fr; } .three { grid-template-columns: 1fr 1fr 1fr; }
+  .nums { display: grid; grid-template-columns: repeat(3, 1fr); gap: 5mm; margin-top: 3mm; }
+  .num { border: 0.8mm solid #c9ced4; border-radius: 3mm; padding: 4mm 5mm; }
+  .num b { display: block; font-size: 15mm; line-height: 1.05; font-weight: 700; }
+  .num span { display: block; font-size: 6.6mm; color: #3b4148; line-height: 1.25; margin-top: 1.5mm; }
+  i { font-style: normal; } .aqua { color: #E07B1F; } .snpp { color: #2F6FD6; } .ok { color: #1E8E3E; } .stop { color: #C0392B; }
+  figure { margin: 0; }
+  figure img { width: 100%; display: block; border: 0.6mm solid #c9ced4; }
+  figcaption { font-size: 6.2mm; color: #3b4148; margin-top: 2mm; line-height: 1.25; }
+  table { border-collapse: collapse; width: 100%; font-size: 6.8mm; }
+  th, td { border: 0.5mm solid #c9ced4; padding: 1.8mm 3mm; text-align: left; vertical-align: top; line-height: 1.22; }
+  th { background: #eef1f4; }
+  caption { caption-side: top; text-align: left; font-weight: 600; font-size: 6.6mm; padding-bottom: 2mm; }
+  .box { background: #f3f7fd; border-left: 2mm solid #2F6FD6; padding: 4mm 6mm; }
+  .box.warn { background: #fdf3f2; border-color: #C0392B; }
+  footer { margin-top: auto; border-top: 0.8mm solid #c9ced4; padding-top: 3mm; font-size: 5.6mm; color: #5b636b; line-height: 1.3; }
+</style>
+</head>
+<body>
+<div class="poster">
+
+<header>
+  <h1>SteppeShield HARMONY</h1>
+  <p>Программа, которая честно показывает спутниковые данные NASA о пожарах в Казахстане и измеряет, восстанавливается ли земля после пожара</p>
+  <div class="meta">РҒЖК · прикладные и технические проекты · Автор(ы): [ФИО] · Руководитель: [ФИО] · [школа, город] · 2026</div>
+</header>
+
+<section class="row two">
+  <div>
+    <h2><span class="n">1</span>Проблема</h2>
+    <p>Два прибора NASA видят один пожар по-разному. Пустой день похож на «пожаров не было». А после пожара никто не смотрит, вернулся ли лес.</p>
+    <div class="nums">
+      <div class="num"><b><i class="aqua">65</i> · <i class="snpp">1 968</i></b><span>точек у MODIS и VIIRS, 8.06.2023, Семей</span></div>
+      <div class="num"><b>98 / 152</b><span>строк календаря пустые: это «не знаем», не ноль</span></div>
+      <div class="num"><b>≈55 600&nbsp;га</b><span>сгорело в Семейском бору по карте NASA (официально 63 333)</span></div>
+    </div>
+  </div>
+  <div>
+    <h2><span class="n">2</span>Решение</h2>
+    <ul>
+      <li>Каждый спутник — отдельно, числа не складываем.</li>
+      <li>Пустой день — «наблюдаемость неизвестна»; сбои спутников видны.</li>
+      <li>Любое число — до файла и строки NASA.</li>
+      <li>После пожара — зелень гари против соседнего несгоревшего леса.</li>
+      <li>Программа для Windows без интернета + сайт для всех.</li>
+    </ul>
+  </div>
+</section>
+
+<section class="row" style="grid-template-columns: 1.05fr 1fr; align-items: start">
+  <div>
+    <h2><span class="n">3</span>Как устроено</h2>
+    <figure><img src="img/05_architecture.svg" alt="Архитектура">
+      <figcaption><b>Рис. 1.</b> Архитектура: источники NASA → проверка данных → база → один фильтр → окно, ИИ-помощник, выгрузка; справа — сайт.</figcaption></figure>
+  </div>
+  <div>
+    <h2><span class="n">4</span>Интерфейс</h2>
+    <figure><img src="img/11_main_new.png" alt="Главное окно">
+      <figcaption><b>Рис. 2.</b> Главное окно: пожар в Семейском бору, каждый спутник отдельно, календарь горения.</figcaption></figure>
+    <div class="row two" style="gap:5mm; margin-top:4mm">
+      <figure><img src="img/r_curtain.png" alt="Шторка">
+        <figcaption><b>Рис. 3.</b> Шторка: слева MODIS, справа VIIRS.</figcaption></figure>
+      <figure><img src="img/12_semey_layer.png" alt="Слой Семей">
+        <figcaption><b>Рис. 4.</b> Гарь Семея: 200 точек со статусом.</figcaption></figure>
+    </div>
+  </div>
+</section>
+
+<section>
+  <h2><span class="n">5</span>Испытания и результаты</h2>
+  <div class="row" style="grid-template-columns: 1fr 1fr; align-items: start">
+    <table>
+      <caption>Таблица 1. Записанные испытания</caption>
+      <tr><th>Испытание</th><th>Результат</th></tr>
+      <tr><td>Независимый пересчёт из файлов NASA</td><td class="ok"><b>3 395 точек, 0 расхождений</b></td></tr>
+      <tr><td>Автотесты (CI, 15.11.2026)</td><td class="ok"><b>300 из 300</b></td></tr>
+      <tr><td>Запуск .exe без интернета</td><td class="ok"><b>работает</b></td></tr>
+      <tr><td>Контрольные вопросы ИИ</td><td class="ok"><b>17 из 17</b></td></tr>
+      <tr><td>Площадь гари Семея</td><td><b>−12 %</b> (допуск ±20 %)</td></tr>
+      <tr><td>Снимки 2025 (HLS), индекс EVI</td><td>R² 0,786 — порог пройден</td></tr>
+      <tr><td>Обновление данных на копии базы</td><td>+239 точек, 0 расхождений</td></tr>
+    </table>
+    <figure><img src="img/chart_coverage.svg" alt="Модели на 2025 году">
+      <figcaption><b>Рис. 5.</b> Модель «обычной активности» на 2025 годе: в «коридор 90 из 100» попало <b>92</b> у выбранной формулы против <b>83</b> у простой нормы (S-NPP, день). Сложная LightGBM не прошла правило, записанное заранее.</figcaption></figure>
+  </div>
+  <div class="nums" style="margin-top:6mm">
+    <div class="num"><b>142 · <i class="stop">19</i></b><span>лесных точек Семея: восстанавливаются · нет (19 — по снимкам 2025, «зависит от источника»)</span></div>
+    <div class="num"><b>15 из 463</b><span>гарей Казахстана два сезона не восстановились (3 %) — измерение, не прогноз</span></div>
+    <div class="num"><b>0,0743 / 0,0752</b><span>прогноз зарастания: модель не лучше среднего — честный отрицательный результат</span></div>
+  </div>
+</section>
+
+<section class="row two">
+  <div class="box warn">
+    <h2><span class="n">6</span>Ограничения</h2>
+    <ul>
+      <li>Испытаний с лесниками ещё не было.</li>
+      <li>Облака не определяем: пустой день — «не знаем».</li>
+      <li>Прогноза зарастания нет — модели не обогнали среднее.</li>
+      <li>Подсчёты точек — по двум районам пилота.</li>
+    </ul>
+  </div>
+  <div class="box">
+    <h2><span class="n">7</span>Вывод</h2>
+    <p>Прототип работает и прошёл записанные испытания. Он показывает данные NASA честно: каждый спутник отдельно, «не знаем» вместо нуля, и измеряет восстановление земли после пожара.</p>
+    <p style="margin-top:3mm; font-weight:700">NASA показывает пожар из космоса. SteppeShield показывает, что остаётся после него.</p>
+  </div>
+</section>
+
+<footer>Источники: NASA FIRMS, MCD64A1, MOD13Q1; HLS (Planetary Computer); OpenStreetMap; файлы проекта <code>oracle/pilot_oracle.py</code>, <code>ml/results/report_2025.json</code>, <code>docs/semey_recovery.md</code>, <code>ml/veg2/results/README.md</code>, CI-запуск 43739002360. Подробно — в работе <code>rgzhk_work_ru.pdf</code>.</footer>
+</div>
+</body>
+</html>

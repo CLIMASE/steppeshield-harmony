@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 540" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#1b1f23">
+  <rect width="900" height="540" fill="#ffffff"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#555c63"/></marker></defs>
+  <text x="20" y="26" font-weight="700" font-size="15">Как обучали слой ML(машинное обучение): от простого к сложному, проверка один раз</text>
+  <rect x="20" y="44" width="260" height="92" rx="6" fill="#f7f7f8" stroke="#c9cdd1"/>
+  <text x="30" y="66" font-weight="700">1. Данные</text><text x="30" y="85">архив FIRMS(точки огня NASA)</text><text x="30" y="103">по Казахстану; S-NPP 2012–2025,</text><text x="30" y="121">NOAA-20 2018–2025, Aqua отдельно</text>
+  <rect x="320" y="44" width="260" height="92" rx="6" fill="#eef4fd" stroke="#8fb3ee"/>
+  <text x="330" y="66" font-weight="700">2. Единица счёта</text><text x="330" y="85">ячейка 10 км × неделя года ×</text><text x="330" y="103">спутник × день/ночь;</text><text x="330" y="121">пустая неделя — не ноль, её нет</text>
+  <rect x="620" y="44" width="260" height="92" rx="6" fill="#fdf0ec" stroke="#e8a48c"/>
+  <text x="630" y="66" font-weight="700">3. План до расчёта</text><text x="630" y="85">PREREG(план опыта) заморожен</text><text x="630" y="103">14.11.2026, отпечаток в</text><text x="630" y="121">DECISIONS.md; 2025 год закрыт</text>
+  <path d="M280 90 H318" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/><path d="M580 90 H618" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <!-- ladder -->
+  <text x="20" y="170" font-weight="700">4. Лестница моделей: следующая берётся, только если лучше предыдущей</text>
+  <rect x="20" y="182" width="260" height="96" rx="6" fill="#fff5df" stroke="#e0a526"/>
+  <text x="30" y="204" font-weight="700">Ступень 0: сезонная норма</text><text x="30" y="223">медиана и диапазон 5–95 %</text><text x="30" y="241">по той же неделе ±1</text><text x="30" y="259">в прошлые годы</text>
+  <rect x="320" y="182" width="260" height="96" rx="6" fill="#fff5df" stroke="#e0a526"/>
+  <text x="330" y="204" font-weight="700">Ступень 1: формула счёта</text><text x="330" y="223">отрицательная биномиальная</text><text x="330" y="241">регрессия: сезон, день/ночь,</text><text x="330" y="259">ячейка, тренд года</text>
+  <rect x="620" y="182" width="260" height="96" rx="6" fill="#fff5df" stroke="#e0a526"/>
+  <text x="630" y="204" font-weight="700">Ступень 2: LightGBM</text><text x="630" y="223">(деревья решений) с теми же</text><text x="630" y="241">признаками + число прошлой</text><text x="630" y="259">недели; нужен выигрыш ≥ 2 %</text>
+  <path d="M280 230 H318" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/><path d="M580 230 H618" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <!-- train/test -->
+  <text x="20" y="312" font-weight="700">5. Обучение на прошлом, проверка на будущем</text>
+  <rect x="20" y="324" width="700" height="34" fill="#dfe8f7"/>
+  <rect x="720" y="324" width="160" height="34" fill="#f6c9b6"/>
+  <text x="30" y="346">обучение: 2012–2024 (NOAA-20: 2018–2024)</text><text x="732" y="346">проверка: 2025</text>
+  <text x="20" y="378" fill="#555c63">На 2025 год ничего не подгоняли. Его посмотрели один раз, после заморозки плана.</text>
+  <!-- results -->
+  <rect x="20" y="398" width="420" height="124" rx="6" fill="#eef7f0" stroke="#7bbf8a"/>
+  <text x="30" y="420" font-weight="700">6. Итог на 2025 году</text>
+  <text x="30" y="440">Для всех 4 рядов VIIRS(новая камера) выбрана</text>
+  <text x="30" y="458">ступень 1: она сильно лучше нормы.</text>
+  <text x="30" y="476">LightGBM не выиграл по правилу плана.</text>
+  <text x="30" y="494">Aqua 61.03: формула не сошлась (2 года</text>
+  <text x="30" y="512">обучения) — остаётся сезонная норма.</text>
+  <rect x="460" y="398" width="420" height="124" rx="6" fill="#f3f0f8" stroke="#a48fd6"/>
+  <text x="470" y="420" font-weight="700">7. Метки</text>
+  <text x="470" y="440">«выше нормы» — больше 95-го процентиля и ≥ 3 точек</text>
+  <text x="470" y="458">source_sensitive(вывод зависит от спутника) —</text>
+  <text x="470" y="476">S-NPP и NOAA-20 дают разные метки.</text>
+  <text x="470" y="494">2025: 253 из 2 139 клеток-недель днём,</text>
+  <text x="470" y="512">126 из 1 705 ночью.</text>
+</svg>

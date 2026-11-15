@@ -1,0 +1,85 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 640" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#1b1f23">
+  <rect width="900" height="640" fill="#ffffff"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#555c63"/></marker></defs>
+  <text x="20" y="26" font-weight="700" font-size="15">Общая схема HARMONY (программа на компьютере) и сайта SteppeShield (в интернете)</text>
+  <!-- external sources -->
+  <rect x="20" y="42" width="860" height="78" rx="6" fill="#f7f7f8" stroke="#c9cdd1"/>
+  <text x="32" y="62" font-weight="700">Внешние источники (нужен интернет, только по запросу человека или скрипта)</text>
+  <text x="32" y="82">FIRMS(точки огня NASA): архив по стране и Area API(запрос по прямоугольнику) · OpenAI(модель GPT) — только для ИИ-ответа</text>
+  <text x="32" y="100">Скрипты: AppEEARS и Planetary Computer(архивы снимков) · NASA POWER(погода) · OpenStreetMap(границы) · Natural Earth · Copernicus DEM</text>
+  <!-- HARMONY box -->
+  <rect x="20" y="138" width="560" height="482" rx="8" fill="#fffdf8" stroke="#e0a526" stroke-width="1.5"/>
+  <text x="34" y="160" font-weight="700" font-size="14">HARMONY — программа для Windows, работает без интернета</text>
+  <!-- warehouse -->
+  <rect x="36" y="174" width="250" height="118" rx="6" fill="#fff5df" stroke="#e0a526"/>
+  <text x="46" y="194" font-weight="700">Склад: данные в поставке</text>
+  <text x="46" y="213">папка data/: пилот(тестовый набор),</text>
+  <text x="46" y="231">31 файл с отпечатками; слои</text>
+  <text x="46" y="249">ML(машинное обучение), гарей, пролётов,</text>
+  <text x="46" y="267">границы, рельеф, подложки</text>
+  <rect x="306" y="174" width="258" height="118" rx="6" fill="#fff5df" stroke="#e0a526"/>
+  <text x="316" y="194" font-weight="700">Кладовщик: проверка и база</text>
+  <text x="316" y="213">ingest.py проверяет отпечатки и строки;</text>
+  <text x="316" y="231">одна транзакция в SQLite(база в</text>
+  <text x="316" y="249">одном файле): harmony.sqlite в</text>
+  <text x="316" y="267">%LOCALAPPDATA%\SteppeShield</text>
+  <path d="M286 233 H304" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <!-- filter bus -->
+  <rect x="36" y="306" width="528" height="52" rx="6" fill="#eef4fd" stroke="#8fb3ee"/>
+  <text x="46" y="324" font-weight="700">Один фильтр: даты, район, спутники, день/ночь, архив или NRT(быстрые)</text>
+  <text x="46" y="343">меняется фильтр — сразу обновляются карта, календарь, ИИ и выгрузка</text>
+  <path d="M435 292 V308" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <!-- showcase -->
+  <rect x="36" y="372" width="250" height="132" rx="6" fill="#eef7f0" stroke="#7bbf8a"/>
+  <text x="46" y="392" font-weight="700">Витрина: окно программы</text>
+  <text x="46" y="411">карта (QGraphicsView, холст Qt),</text>
+  <text x="46" y="429">календарь, лента дней, карточки,</text>
+  <text x="46" y="447">инспектор, слои, шторка,</text>
+  <text x="46" y="465">выгрузка CSV(таблица), GeoJSON,</text>
+  <text x="46" y="483">Shapefile, справка PDF(для печати)</text>
+  <rect x="306" y="372" width="258" height="132" rx="6" fill="#f3f0f8" stroke="#a48fd6"/>
+  <text x="316" y="392" font-weight="700">ИИ-аналитик</text>
+  <text x="316" y="411">7 инструментов только читают базу;</text>
+  <text x="316" y="429">до 6 вызовов, до 200 строк на вызов;</text>
+  <text x="316" y="447">валидатор(проверяющий код)</text>
+  <text x="316" y="465">сверяет каждое число;</text>
+  <text x="316" y="483">не прошло — карточка по правилам</text>
+  <path d="M160 354 V370" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <path d="M435 354 V370" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <!-- keys -->
+  <rect x="36" y="522" width="528" height="84" rx="6" fill="#fdf0ec" stroke="#e8a48c"/>
+  <text x="46" y="542" font-weight="700">Сейф ключей: Credential Manager(сейф паролей Windows), служба «harmony»</text>
+  <text x="46" y="560">openai_api_key — для ИИ · firms_map_key — для «Обновить данные»</text>
+  <text x="46" y="577">earthdata_token — для скриптов. Ключи не пишутся в файлы, базу,</text>
+  <text x="46" y="594">журналы и сборку. Без ключей не работают только ИИ и обновление.</text>
+  <path d="M560 120 V172" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <text x="520" y="134" fill="#6b7177" font-size="11">Ctrl+R</text>
+  <!-- site -->
+  <rect x="600" y="138" width="280" height="482" rx="8" fill="#f6f8fb" stroke="#8fb3ee" stroke-width="1.5"/>
+  <text x="614" y="160" font-weight="700" font-size="14">Сайт SteppeShield (интернет)</text>
+  <rect x="614" y="174" width="252" height="96" rx="6" fill="#eef4fd" stroke="#8fb3ee"/>
+  <text x="624" y="194" font-weight="700">Cloudflare Worker</text>
+  <text x="624" y="212">(программа сайта в облаке)</text>
+  <text x="624" y="230">каждые 3 часа просит FIRMS:</text>
+  <text x="624" y="248">VIIRS(новая камера) NRT за 7 дней,</text>
+  <text x="624" y="264">только внутри границы Казахстана</text>
+  <rect x="614" y="286" width="252" height="74" rx="6" fill="#fff5df" stroke="#e0a526"/>
+  <text x="624" y="306" font-weight="700">KV(облачное хранилище)</text>
+  <text x="624" y="324">live_firms.json, fire_events.json;</text>
+  <text x="624" y="342">сбой — остаётся прошлая копия</text>
+  <rect x="614" y="376" width="252" height="128" rx="6" fill="#eef7f0" stroke="#7bbf8a"/>
+  <text x="624" y="396" font-weight="700">Одна страница, 3 языка</text>
+  <text x="624" y="414">карта MapLibre(карты в браузере),</text>
+  <text x="624" y="432">таблица групп, выгрузка CSV и</text>
+  <text x="624" y="450">GeoJSON, исследование NDVI(зелень),</text>
+  <text x="624" y="468">случай «Семей орманы», метод</text>
+  <text x="624" y="486">ИИ на сайте нет</text>
+  <rect x="614" y="522" width="252" height="84" rx="6" fill="#f7f7f8" stroke="#c9cdd1"/>
+  <text x="624" y="542" font-weight="700">Связь с HARMONY</text>
+  <text x="624" y="561">общий источник — FIRMS; файлы</text>
+  <text x="624" y="579">данных разные; общего кода нет;</text>
+  <text x="624" y="597">страницы HARMONY на сайте пока нет</text>
+  <path d="M855 120 V172" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <path d="M740 270 V284" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <path d="M740 360 V374" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+</svg>

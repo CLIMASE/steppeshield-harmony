@@ -1,0 +1,52 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 520" font-family="Segoe UI, Arial, sans-serif" font-size="12.5" fill="#1b1f23">
+  <rect width="900" height="520" fill="#ffffff"/>
+  <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#555c63"/></marker>
+        <marker id="r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#b4441f"/></marker>
+        <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#2e8b4a"/></marker></defs>
+  <text x="20" y="26" font-weight="700" font-size="15">Как ИИ(искусственный интеллект)-аналитик отвечает и кто его проверяет</text>
+  <rect x="20" y="44" width="200" height="70" rx="6" fill="#f7f7f8" stroke="#c9cdd1"/>
+  <text x="30" y="66" font-weight="700">1. Вопрос человека</text><text x="30" y="84">«Почему у VIIRS больше</text><text x="30" y="100">точек, чем у MODIS?»</text>
+  <rect x="250" y="44" width="200" height="70" rx="6" fill="#eef4fd" stroke="#8fb3ee"/>
+  <text x="260" y="66" font-weight="700">2. Снимок фильтра</text><text x="260" y="84">программа запоминает</text><text x="260" y="100">фильтр и его отпечаток</text>
+  <rect x="480" y="44" width="200" height="70" rx="6" fill="#eef7f0" stroke="#7bbf8a"/>
+  <text x="490" y="66" font-weight="700">3. Сразу карточка</text><text x="490" y="84">по правилам из базы,</text><text x="490" y="100">без нейросети</text>
+  <path d="M220 79 H248" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/><path d="M450 79 H478" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <!-- model and tools -->
+  <rect x="20" y="150" width="330" height="150" rx="6" fill="#f3f0f8" stroke="#a48fd6"/>
+  <text x="30" y="172" font-weight="700">4. Модель GPT-6.1 Sol(модель OpenAI)</text>
+  <text x="30" y="191">получает инструкцию, 12 примеров и вопрос;</text>
+  <text x="30" y="209">сама чисел не знает — просит инструменты</text>
+  <text x="30" y="233">сеть нужна только здесь; уходят вопрос,</text>
+  <text x="30" y="251">итоги инструментов и правила;</text>
+  <text x="30" y="269">ключ лежит в Credential Manager</text>
+  <text x="30" y="287">(сейф паролей Windows)</text>
+  <rect x="400" y="150" width="480" height="150" rx="6" fill="#fff5df" stroke="#e0a526"/>
+  <text x="410" y="172" font-weight="700">5. Семь инструментов — только чтение базы</text>
+  <text x="410" y="192">get_active_filter — какой фильтр сейчас</text>
+  <text x="410" y="210">query_detections · get_coverage — точки и строки календаря</text>
+  <text x="410" y="228">get_source_events — остановки доставки</text>
+  <text x="410" y="246">get_anomaly — слой ML(машинное обучение)</text>
+  <text x="410" y="264">get_recovery — восстановление гарей</text>
+  <text x="410" y="282">search_knowledge — 17 правил и 146 выдержек</text>
+  <path d="M350 205 H398" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/><path d="M398 245 H352" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <text x="356" y="198" font-size="11" fill="#555c63">вызов</text><text x="356" y="262" font-size="11" fill="#555c63">данные</text>
+  <!-- answer -->
+  <rect x="20" y="336" width="330" height="80" rx="6" fill="#f7f7f8" stroke="#c9cdd1"/>
+  <text x="30" y="358" font-weight="700">6. Ответ строго по шаблону JSON</text>
+  <text x="30" y="377">text · evidence (основания) ·</text><text x="30" y="395">limitations (ограничения) · filter_snapshot</text>
+  <path d="M185 300 V334" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <rect x="400" y="336" width="480" height="80" rx="6" fill="#fdf0ec" stroke="#e8a48c"/>
+  <text x="410" y="358" font-weight="700">7. Валидатор(проверяющий код), без нейросети</text>
+  <text x="410" y="377">формат · тот же фильтр · основания выданы инструментами ·</text>
+  <text x="410" y="395">каждое число есть в данных · нет запрещённых фраз · нужные оговорки</text>
+  <path d="M350 376 H398" stroke="#555c63" stroke-width="1.6" marker-end="url(#a)"/>
+  <!-- outcomes -->
+  <rect x="400" y="450" width="225" height="56" rx="6" fill="#eef7f0" stroke="#7bbf8a"/>
+  <text x="410" y="472" font-weight="700" fill="#2e8b4a">Прошло: ответ ИИ</text><text x="410" y="490">заменяет карточку</text>
+  <rect x="655" y="450" width="225" height="56" rx="6" fill="#fdf0ec" stroke="#e8a48c"/>
+  <text x="665" y="472" font-weight="700" fill="#b4441f">Не прошло: 1 повтор,</text><text x="665" y="490">потом остаётся карточка</text>
+  <path d="M512 416 V448" stroke="#2e8b4a" stroke-width="1.6" marker-end="url(#g)"/><path d="M767 416 V448" stroke="#b4441f" stroke-width="1.6" marker-end="url(#r)"/>
+  <text x="20" y="452" fill="#6b7177" font-size="12">Нет ключа или сети — карточка остаётся</text>
+  <text x="20" y="470" fill="#6b7177" font-size="12">с причиной. Фильтр сменился, пока шёл</text>
+  <text x="20" y="488" fill="#6b7177" font-size="12">ответ, — ответ помечен как устаревший.</text>
+</svg>
