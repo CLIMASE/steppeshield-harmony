@@ -1,8 +1,9 @@
-"""Map context layers (data/basemap, scripts/build_basemap.py): settlements, rivers and lakes, forest.
+"""Map context layers (data/basemap, scripts/build_basemap.py): settlements, rivers and lakes, forest, MODIS imagery.
 
 Display only: never counted, never sent to the analyst. All three sit under the fire layers (z below the cell strips
 at -0.6 and the points at 0) and above the relief (-10). Colours are read from the window theme at paint time, so a
-theme switch only needs the usual re-render. Settlement labels are drawn in screen pixels with a halo, by tier
+theme switch only needs the usual re-render. The MODIS summer image sits just over the relief (-9), under everything
+else, at IMAGERY_OPACITY. Settlement labels are drawn in screen pixels with a halo, by tier
 (capitals always, towns of 50k+ from ~1.2 km per px, the rest from ~0.5 km per px) and never over another label.
 """
 import json
@@ -15,10 +16,13 @@ from PySide6.QtWidgets import QGraphicsItem
 from . import fonts
 from .paths import data_dir
 
-LAYERS = {"towns": "Населённые пункты", "water": "Реки и озёра", "forest": "Лес (доля деревьев)"}
-DEFAULT = {"towns": True, "water": False, "forest": False}
+LAYERS = {"towns": "Населённые пункты", "water": "Реки и озёра", "forest": "Лес (доля деревьев)",
+          "imagery": "Снимок MODIS (лето)"}
+DEFAULT = {"towns": True, "water": False, "forest": False, "imagery": False}
 SOURCE = {"towns": "города © Natural Earth", "water": "реки, озёра © Natural Earth",
-          "forest": "лес © ESA WorldCover"}   # full CC BY credit: «О программе»
+          "forest": "лес © ESA WorldCover",   # full CC BY credit: «О программе»
+          "imagery": "снимок NASA MODIS MCD43A4, лето 2024"}
+IMAGERY_OPACITY = 0.7
 TIER_KM_PER_PX = (math.inf, 1.2, 0.5)                # tier shown when the map is at most this many km per px
 FOREST_RGB = (46, 139, 72)                           # scripts/build_basemap.py
 
@@ -37,6 +41,14 @@ def load_forest():
     if not meta_path.exists():
         return None
     pm = QPixmap(str(data_dir() / "basemap/forest_v1.png"))
+    return None if pm.isNull() else (json.loads(meta_path.read_text(encoding="utf-8")), pm)
+
+
+def load_imagery():
+    meta_path = data_dir() / "basemap/imagery_v1.json"
+    if not meta_path.exists():
+        return None
+    pm = QPixmap(str(data_dir() / "basemap/imagery_v1.jpg"))
     return None if pm.isNull() else (json.loads(meta_path.read_text(encoding="utf-8")), pm)
 
 
@@ -139,8 +151,34 @@ class ForestItem(QGraphicsItem):
         p.drawPixmap(self._rect, self.pm, QRectF(self.pm.rect()))
 
 
+class ImageryItem(QGraphicsItem):
+    """True-colour MODIS image, already in scene km. Like the relief, keeps full, half and quarter copies and draws
+    the smallest one with a pixel per screen pixel, so a zoomed-out pan does not resample the full image."""
+
+    def __init__(self, meta, pixmap):
+        super().__init__()
+        self.meta = meta
+        self.levels = [pixmap]
+        for _ in range(2):
+            p = self.levels[-1]
+            self.levels.append(p.scaled(max(1, p.width() // 2), max(1, p.height() // 2),
+                                        Qt.IgnoreAspectRatio, Qt.SmoothTransformation))
+        self._rect = QRectF(*meta["scene_rect_km"])
+        self.setZValue(-9)
+        self.setOpacity(IMAGERY_OPACITY)
+
+    def boundingRect(self):
+        return self._rect
+
+    def paint(self, p, option, widget=None):
+        want = self._rect.width() * math.hypot(p.worldTransform().m11(), p.worldTransform().m12())
+        pm = next((lv for lv in reversed(self.levels) if lv.width() >= want), self.levels[0])
+        p.setRenderHint(QPainter.SmoothPixmapTransform, True)
+        p.drawPixmap(self._rect, pm, QRectF(pm.rect()))
+
+
 class Basemap:
-    """The three layers in one scene; a missing data file leaves its layer out (never an error at start)."""
+    """The context layers in one scene; a missing data file leaves its layer out (never an error at start)."""
 
     def __init__(self, scene, project, style):
         """style() -> (BG, TEXT, TEXT2, label pt) of the current theme."""
@@ -153,6 +191,9 @@ class Basemap:
         forest = load_forest()
         if forest:
             self.items["forest"] = ForestItem(*forest)
+        imagery = load_imagery()
+        if imagery:
+            self.items["imagery"] = ImageryItem(*imagery)
         for key, it in self.items.items():
             it.setVisible(DEFAULT[key])
             scene.addItem(it)
@@ -171,12 +212,13 @@ class Basemap:
         """Attribution of the layers on, for the sources line of the map (Natural Earth named once)."""
         ne = [w for k, w in (("towns", "города"), ("water", "реки")) if self.visible(k)]
         return ((f" · {', '.join(ne)} © Natural Earth" if ne else "")
-                + (f" · {SOURCE['forest']}" if self.visible("forest") else ""))
+                + (f" · {SOURCE['forest']}" if self.visible("forest") else "")
+                + (f" · {SOURCE['imagery']}" if self.visible("imagery") else ""))
 
     def draw_legend(self, p, view):
         """Marks of the layers on, one row in viewport px: right-aligned over the sources line of the map view
         (between the bottom cards when it has them); returns the height used."""
-        on = [k for k in LAYERS if self.visible(k)]
+        on = [k for k in LAYERS if k != "imagery" and self.visible(k)]   # a picture needs no mark
         if not on:
             return 0
         bg, text, text2, pt = self.style()
