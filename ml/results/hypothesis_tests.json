@@ -1,0 +1,29 @@
+{
+ "alpha": 0.05,
+ "note": "tests chosen after the results were known; see the paper, section 8",
+ "G2_mcnemar": {
+  "D": {
+   "snpp_only": 68,
+   "noaa20_only": 185,
+   "cell_weeks": 2139,
+   "p_two_sided": 1.0951513690686953e-13,
+   "reject_h0": true
+  },
+  "N": {
+   "snpp_only": 54,
+   "noaa20_only": 72,
+   "cell_weeks": 1705,
+   "p_two_sided": 0.12957613928638612,
+   "reject_h0": false
+  }
+ },
+ "G3_permutation": {
+  "pairs": 13,
+  "spearman": 0.791,
+  "p_one_sided": 0.000939990600093999,
+  "permutations": 100000,
+  "seed": 20261115,
+  "reject_h0": true,
+  "ties_in_dnbr": 0
+ }
+}
