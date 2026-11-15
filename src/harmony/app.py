@@ -1499,6 +1499,7 @@ class MainWindow(QMainWindow):
         # Ctrl+C with the cursor over the map copies its coordinates, whichever widget has the keyboard focus;
         # elsewhere Ctrl+C keeps its usual meaning. An app-wide filter: key events go to the focus widget.
         QApplication.instance().installEventFilter(self)
+        self._refresh_setup()
 
     def eventFilter(self, obj, e):
         if obj is self.map and e.type() == QEvent.Resize:      # app-wide filter: the map's cards follow its size
@@ -2208,8 +2209,53 @@ class MainWindow(QMainWindow):
         menu.addAction("Справка PDF… (Ctrl+P)", self.report_dialog)
         menu.addAction("Презентация (F5)", self.presentation)
         menu.addAction("О программе", self.show_about)
+        menu.addAction("Обновить данные… (Ctrl+R)", self.refresh_data_dialog)
         b = self.icon_buttons[1]
         menu.exec(b.mapToGlobal(b.rect().bottomLeft()))
+
+    # ---- «Обновить данные»: FIRMS refresh in the window (refresh.py) -------------------------------------------
+    REFRESH_PREFIX = "Обновлено, "
+
+    def _refresh_setup(self):
+        QShortcut(QKeySequence("Ctrl+R"), self, activated=self.refresh_data_dialog)
+        self._refresh_period()
+
+    def _refresh_period(self):
+        """Refreshed days (window refresh_v1) are one more period in the selector and the period chip."""
+        from . import refresh
+        span = refresh.period(self.conn)
+        old = next((n for n in WINDOWS if n.startswith(self.REFRESH_PREFIX)), None)
+        if span is None:
+            return None
+        last = span[1] - timedelta(days=1)
+        name = f"{self.REFRESH_PREFIX}{span[0]:%d.%m}–{last:%d.%m.%Y}"
+        WINDOWS.pop(old, None)                   # ponytail: module-level WINDOWS, one main window per process
+        WINDOWS[name] = span
+        i = self.window_box.findText(old) if old else -1
+        if i >= 0:
+            self.window_box.setItemText(i, name)
+        else:
+            self.window_box.addItem(name)
+            self.period_chip.menu().addAction(name, lambda: self.window_box.setCurrentText(self._refresh_name))
+        self._refresh_name = name
+        return name
+
+    def refresh_data_dialog(self):
+        from . import refresh
+        contract = json.loads((data_dir() / "pilot_v1/completion/pilot_contract.json").read_text(encoding="utf-8"))
+        dlg = refresh.RefreshDialog(self.conn, self.db_path, contract, self)
+        dlg.applied.connect(self._data_refreshed)
+        self.refresh_dlg = dlg
+        dlg.exec()
+
+    def _data_refreshed(self, summary):
+        name = self._refresh_period()
+        if name and self.window_box.currentText() != name:
+            self.window_box.setCurrentText(name)     # show what was loaded; emits the filter -> all views
+        else:
+            self.refresh(self.bus.fs)
+        self.statusBar().showMessage(f"Данные обновлены: новых обнаружений {summary.added}, "
+                                     f"повторов пропущено {summary.duplicates}", 10000)
 
     def _grid_pick(self, day, dn, plat):
         """Calendar card cell -> its first calendar row (the map lights that row's points); the day card follows."""
